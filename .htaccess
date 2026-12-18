@@ -19,8 +19,9 @@ Options -Indexes
     RewriteCond %{REQUEST_URI} !^/\.well-known/
     RewriteRule "(^|/)\." - [F]
 
-    # Paksa HTTPS otomatis saat sudah online di domain produksi (abaikan localhost / 127.0.0.1)
+    # Paksa HTTPS otomatis saat sudah online di domain produksi (abaikan localhost / 127.0.0.1 & proxy HTTPS)
     RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]
     RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1)(:\d+)?$ [NC]
     RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 </IfModule>

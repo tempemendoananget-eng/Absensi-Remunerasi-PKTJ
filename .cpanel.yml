@@ -1,0 +1,6 @@
+---
+deployment:
+  tasks:
+    - export DEPLOYPATH=/home/siap/public_html/
+    - /usr/bin/rsync -av --exclude='.git' --exclude='.cpanel.yml' --exclude='config/koneksi.php' --exclude='uploads/' --exclude='assets/uploads/' --exclude='backups/' ./ $DEPLOYPATH
+    - /bin/mkdir -p $DEPLOYPATH/uploads/data_dukung $DEPLOYPATH/assets/uploads/absensi $DEPLOYPATH/assets/uploads/wajah_master $DEPLOYPATH/backups

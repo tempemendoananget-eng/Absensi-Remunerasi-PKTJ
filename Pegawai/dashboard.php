@@ -993,12 +993,13 @@ if ($cek_col_p2v and mysqli_num_rows($cek_col_p2v) > 0) {
                                     <div id="line_master" class="scan-line"></div>
                                 </div>
                                 <div class="text-center mt-2">
+                                    <div id="teks_instruksi_master" class="small text-muted mb-2">Posisikan wajah tepat di tengah lingkaran oval...</div>
                                     <button type="button" class="btn btn-outline-primary btn-sm" onclick="mulaiKameraScan('master')">Nyalakan / Refresh Kamera</button>
                                     <button type="button" id="btn_scan_ulang_master" class="btn btn-outline-secondary btn-sm d-none" onclick="ulangScan('master')">Scan Ulang</button>
                                 </div>
                                 <input type="hidden" name="foto_wajah_master" id="foto_wajah_master">
                             </div>
-                            <button type="submit" name="simpan_wajah_awal" class="btn btn-primary w-100 fw-bold py-2">Kirim Data Wajah untuk Verifikasi Admin</button>
+                            <button type="submit" name="simpan_wajah_awal" id="btn_submit_master" class="btn btn-primary w-100 fw-bold py-2" disabled>Kirim Data Wajah untuk Verifikasi Admin</button>
                         </form>
                     </div>
                 </div>
@@ -1049,12 +1050,13 @@ if ($cek_col_p2v and mysqli_num_rows($cek_col_p2v) > 0) {
                                         <div id="line_pulang" class="scan-line"></div>
                                     </div>
                                     <div class="text-center mt-2">
+                                        <div id="teks_instruksi_pulang" class="small text-muted mb-2">Posisikan wajah tepat di tengah lingkaran oval...</div>
                                         <button type="button" class="btn btn-outline-primary btn-sm" onclick="mulaiKameraScan('pulang')">Nyalakan Kamera</button>
                                         <button type="button" id="btn_scan_ulang_pulang" class="btn btn-outline-secondary btn-sm d-none" onclick="ulangScan('pulang')">Scan Ulang</button>
                                     </div>
                                     <input type="hidden" name="foto_wajah_pulang" id="foto_wajah_pulang">
                                 </div>
-                                <button type="submit" name="absen_pulang" class="btn btn-danger w-100 py-2 fw-bold">Catat Absensi Pulang Shift Malam</button>
+                                <button type="submit" name="absen_pulang" id="btn_submit_pulang" class="btn btn-danger w-100 py-2 fw-bold" disabled>Catat Absensi Pulang Shift Malam</button>
                             </form>
                         <?php elseif (!$absen_hari_ini): ?>
                             <?php
@@ -1204,6 +1206,7 @@ if ($cek_col_p2v and mysqli_num_rows($cek_col_p2v) > 0) {
                                         <div id="line_masuk" class="scan-line"></div>
                                     </div>
                                     <div class="text-center mt-2">
+                                        <div id="teks_instruksi_wajah" class="small text-muted mb-2">Posisikan wajah tepat di tengah lingkaran oval...</div>
                                         <button type="button" class="btn btn-outline-primary btn-sm" onclick="mulaiKameraScan('masuk')">Nyalakan / Refresh Kamera</button>
                                         <button type="button" id="btn_scan_ulang_masuk" class="btn btn-outline-secondary btn-sm d-none" onclick="ulangScan('masuk')">Scan Ulang</button>
                                     </div>
@@ -1263,6 +1266,7 @@ if ($cek_col_p2v and mysqli_num_rows($cek_col_p2v) > 0) {
                                             <div id="line_masuk" class="scan-line"></div>
                                         </div>
                                         <div class="text-center mt-2">
+                                            <div id="teks_instruksi_wajah" class="small text-muted mb-2">Posisikan wajah tepat di tengah lingkaran oval...</div>
                                             <button type="button" class="btn btn-outline-primary btn-sm" onclick="mulaiKameraScan('masuk')">Nyalakan / Refresh Kamera</button>
                                             <button type="button" id="btn_scan_ulang_masuk" class="btn btn-outline-secondary btn-sm d-none" onclick="ulangScan('masuk')">Scan Ulang</button>
                                         </div>
@@ -1272,7 +1276,7 @@ if ($cek_col_p2v and mysqli_num_rows($cek_col_p2v) > 0) {
                                     <input type="hidden" name="lng_user" id="lng_user" value="0">
                                     <input type="hidden" name="akurasi_gps" id="akurasi_gps" value="">
                                     <input type="hidden" name="device_token_harian" id="harianDeviceToken" value="">
-                                    <button type="submit" name="absen_masuk_wfh_wfa" class="btn btn-success btn-touch w-100 py-2 fw-bold">
+                                    <button type="submit" name="absen_masuk_wfh_wfa" id="btn_submit_masuk" class="btn btn-success btn-touch w-100 py-2 fw-bold" disabled>
                                         <i class="bi bi-check2-circle me-1"></i>Kirim Absensi Masuk (<?= htmlspecialchars($absen_hari_ini['status_kerja']); ?>)
                                     </button>
                                 </form>
@@ -1350,12 +1354,13 @@ if ($cek_col_p2v and mysqli_num_rows($cek_col_p2v) > 0) {
                                             <div id="line_pulang" class="scan-line"></div>
                                         </div>
                                         <div class="text-center mt-2">
+                                            <div id="teks_instruksi_pulang" class="small text-muted mb-2">Posisikan wajah tepat di tengah lingkaran oval...</div>
                                             <button type="button" class="btn btn-outline-primary btn-sm" onclick="mulaiKameraScan('pulang')">Nyalakan Kamera</button>
                                             <button type="button" id="btn_scan_ulang_pulang" class="btn btn-outline-secondary btn-sm d-none" onclick="ulangScan('pulang')">Scan Ulang</button>
                                         </div>
                                         <input type="hidden" name="foto_wajah_pulang" id="foto_wajah_pulang">
                                     </div>
-                                    <button type="submit" name="absen_pulang" class="btn btn-danger btn-touch w-100 py-2 fw-bold">
+                                    <button type="submit" name="absen_pulang" id="btn_submit_pulang" class="btn btn-danger btn-touch w-100 py-2 fw-bold" disabled>
                                         <i class="bi bi-box-arrow-right me-1"></i>Catat Absensi Pulang
                                     </button>
                                 </form>
@@ -1605,7 +1610,11 @@ if ($cek_col_p2v and mysqli_num_rows($cek_col_p2v) > 0) {
     } catch (e) {}
 })();
 </script>
-<script src="scan_muka.js?v=<?= @filemtime(__DIR__ . '/scan_muka.js') ?: 2; ?>"></script>
+<script>
+window.FOTO_WAJAH_MASTER_URL = <?= json_encode($sudah_daftar_wajah ? ('../assets/uploads/wajah_master/' . $pegawai['foto_wajah_master']) : ''); ?>;
+</script>
+<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/dist/face-api.js"></script>
+<script src="scan_muka.js?v=<?= @filemtime(__DIR__ . '/scan_muka.js') ?: 4; ?>"></script>
 <script>
 // Jam Realtime
 setInterval(() => {

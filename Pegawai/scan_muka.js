@@ -1,6 +1,13 @@
 var streamAktif = null;
 var timerScan = null;
 var terkunci = false;
+var faceModelReady = false;
+var faceModelLoading = false;
+var masterDescriptorCache = null;
+var masterDescriptorStatus = 'idle'; // idle | loading | ready | invalid | missing
+
+var FACE_MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model/';
+var AMBANG_COCOK_EUCLIDEAN = 0.52; // Semakin kecil semakin mirip (orang sama umumnya 0.25 - 0.48)
 
 function cariEl() {
     for (var i = 0; i < arguments.length; i++) {
@@ -8,6 +15,146 @@ function cariEl() {
         if (el) return el;
     }
     return null;
+}
+
+function muatModelWajah(onDone) {
+    if (faceModelReady) {
+        if (onDone) onDone(true);
+        return;
+    }
+    if (typeof faceapi === 'undefined' || !faceapi.nets || !faceapi.nets.tinyFaceDetector) {
+        if (onDone) onDone(false);
+        return;
+    }
+    if (faceModelLoading) {
+        var tunggu = setInterval(function() {
+            if (!faceModelLoading) {
+                clearInterval(tunggu);
+                if (onDone) onDone(faceModelReady);
+            }
+        }, 150);
+        return;
+    }
+    faceModelLoading = true;
+    Promise.all([
+        faceapi.nets.tinyFaceDetector.loadFromUri(FACE_MODEL_URL),
+        faceapi.nets.faceLandmark68TinyNet.loadFromUri(FACE_MODEL_URL),
+        faceapi.nets.faceRecognitionNet.loadFromUri(FACE_MODEL_URL)
+    ])
+        .then(function() {
+            faceModelReady = true;
+            faceModelLoading = false;
+            if (onDone) onDone(true);
+        })
+        .catch(function() {
+            faceModelReady = false;
+            faceModelLoading = false;
+            if (onDone) onDone(false);
+        });
+}
+
+function muatDescriptorMaster(onDone) {
+    if (masterDescriptorStatus === 'ready' && masterDescriptorCache) {
+        if (onDone) onDone('ready', masterDescriptorCache);
+        return;
+    }
+    if (masterDescriptorStatus === 'invalid') {
+        if (onDone) onDone('invalid', null);
+        return;
+    }
+    var urlMaster = (window.FOTO_WAJAH_MASTER_URL || '').trim();
+    if (!urlMaster) {
+        masterDescriptorStatus = 'missing';
+        if (onDone) onDone('missing', null);
+        return;
+    }
+    if (masterDescriptorStatus === 'loading') {
+        var t = setInterval(function() {
+            if (masterDescriptorStatus !== 'loading') {
+                clearInterval(t);
+                if (onDone) onDone(masterDescriptorStatus, masterDescriptorCache);
+            }
+        }, 150);
+        return;
+    }
+
+    masterDescriptorStatus = 'loading';
+    var img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = function() {
+        var opts = new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.4 });
+        faceapi.detectSingleFace(img, opts)
+            .withFaceLandmarks(true)
+            .withFaceDescriptor()
+            .then(function(res) {
+                if (res && res.descriptor) {
+                    masterDescriptorCache = res.descriptor;
+                    masterDescriptorStatus = 'ready';
+                    if (onDone) onDone('ready', masterDescriptorCache);
+                } else {
+                    masterDescriptorStatus = 'invalid';
+                    if (onDone) onDone('invalid', null);
+                }
+            })
+            .catch(function() {
+                masterDescriptorStatus = 'invalid';
+                if (onDone) onDone('invalid', null);
+            });
+    };
+    img.onerror = function() {
+        masterDescriptorStatus = 'invalid';
+        if (onDone) onDone('invalid', null);
+    };
+    img.src = urlMaster + (urlMaster.indexOf('?') === -1 ? '?t=' : '&t=') + Date.now();
+}
+
+function cekPosisiDiLingkaran(video, guide, box) {
+    var vw = video.videoWidth || 480;
+    var vh = video.videoHeight || 360;
+    var cw = video.clientWidth || 340;
+    var ch = video.clientHeight || 255;
+
+    // Hitung proyeksi object-fit: cover + mirror scaleX(-1) ke koordinat visual layar
+    var scale = Math.max(cw / vw, ch / vh);
+    var offX = (vw * scale - cw) / 2;
+    var offY = (vh * scale - ch) / 2;
+
+    var rawCx = box.x + box.width / 2;
+    var rawCy = box.y + box.height / 2;
+    var dispCx = cw - (rawCx * scale - offX); // Cermin horizontal sesuai CSS transform: scaleX(-1)
+    var dispCy = rawCy * scale - offY;
+    var dispW  = box.width * scale;
+
+    var rx = (guide && guide.offsetWidth) ? (guide.offsetWidth / 2) : (cw * 0.228);
+    var ry = (guide && guide.offsetHeight) ? (guide.offsetHeight / 2) : (ch * 0.388);
+
+    // 1. Ukuran wajah harus proporsional dengan lingkaran oval
+    if (dispW < rx * 0.72) {
+        return { ok: false, pesan: 'Dekatkan wajah Anda ke dalam lingkaran oval' };
+    }
+    if (dispW > rx * 2.15) {
+        return { ok: false, pesan: 'Jauhkan sedikit wajah agar masuk lingkaran oval' };
+    }
+
+    // 2. Pusat wajah wajib berada tepat di dalam area tengah lingkaran oval
+    var dx = dispCx - (cw / 2);
+    var dy = dispCy - (ch / 2);
+    var tolX = rx * 0.44;
+    var tolY = ry * 0.44;
+
+    if (Math.abs(dx) > tolX) {
+        return { ok: false, pesan: dx < 0 ? 'Geser wajah ke KANAN (ke tengah lingkaran)' : 'Geser wajah ke KIRI (ke tengah lingkaran)' };
+    }
+    if (Math.abs(dy) > tolY) {
+        return { ok: false, pesan: dy < 0 ? 'Turunkan posisi wajah ke tengah lingkaran' : 'Naikkan posisi wajah ke tengah lingkaran' };
+    }
+
+    var elipsNorm = (dx * dx) / (tolX * tolX) + (dy * dy) / (tolY * tolY);
+    if (elipsNorm > 1.05) {
+        return { ok: false, pesan: 'Posisikan wajah tepat di tengah lingkaran oval' };
+    }
+
+    return { ok: true, pesan: 'Posisi wajah pas di dalam lingkaran' };
 }
 
 function mulaiKameraScan(mode) {
@@ -32,6 +179,11 @@ function mulaiKameraScan(mode) {
 
     if (!video) return;
 
+    var inp = mode === 'master'
+        ? cariEl('foto_wajah_master', 'input_foto_master')
+        : (mode === 'pulang' ? cariEl('foto_wajah_pulang', 'input_foto_pulang') : cariEl('foto_wajah_masuk', 'foto_wajah', 'input_foto_masuk'));
+    if (inp) inp.value = '';
+
     if (preview) preview.classList.add('d-none');
     video.classList.remove('d-none');
     if (guide) guide.classList.remove('detected');
@@ -41,7 +193,7 @@ function mulaiKameraScan(mode) {
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         if (badge) { badge.className = 'badge bg-danger'; badge.innerText = 'Akses Kamera Diblokir URL'; }
-        if (teks) teks.innerHTML = '<b class="text-danger">Buka aplikasi lewat http://localhost/Absensi-Remunerasi/Pegawai/dashboard.php</b>';
+        if (teks) teks.innerHTML = '<b class="text-danger">Gunakan HTTPS atau localhost agar kamera dapat diakses.</b>';
         return;
     }
 
@@ -54,31 +206,58 @@ function mulaiKameraScan(mode) {
             video.srcObject = stream;
             video.onloadedmetadata = function() {
                 video.play().catch(function() {});
-                if (badge) { badge.className = 'badge bg-primary'; badge.innerText = 'Kamera Aktif - Memindai...'; }
-                if (teks) teks.innerText = 'Posisikan wajah di tengah bingkai selama 2 detik...';
-                deteksiOtomatis(mode, video, badge, teks, guide, line, preview, btnSub, btnUlang);
+                if (badge) { badge.className = 'badge bg-info text-dark'; badge.innerText = 'Memuat AI Pengenal Wajah...'; }
+                if (teks) teks.innerText = 'Sedang memuat model verifikasi wajah (1x unduh, otomatis tersimpan di cache)...';
+
+                muatModelWajah(function(siapAI) {
+                    if (!siapAI) {
+                        if (badge) { badge.className = 'badge bg-danger'; badge.innerText = 'Gagal Memuat AI Wajah'; }
+                        if (teks) teks.innerHTML = '<b class="text-danger">Model pengenal wajah gagal dimuat. Pastikan koneksi internet aktif lalu klik Refresh Kamera.</b>';
+                        return;
+                    }
+
+                    if (mode === 'master') {
+                        if (badge) { badge.className = 'badge bg-primary'; badge.innerText = 'Arahkan Wajah ke Lingkaran...'; }
+                        if (teks) teks.innerText = 'Posisikan wajah Anda tepat di tengah lingkaran oval dengan cahaya cukup.';
+                        deteksiOtomatis(mode, video, badge, teks, guide, line, preview, btnSub, btnUlang, null);
+                    } else {
+                        if (badge) { badge.className = 'badge bg-info text-dark'; badge.innerText = 'Membaca Wajah Master...'; }
+                        muatDescriptorMaster(function(stMaster, descMaster) {
+                            if (stMaster !== 'ready' || !descMaster) {
+                                if (badge) { badge.className = 'badge bg-danger'; badge.innerText = 'Wajah Master Tidak Valid'; }
+                                if (teks) teks.innerHTML = '<b class="text-danger">Foto Wajah Master Anda tidak terbaca sebagai wajah manusia. Silakan rekam ulang melalui menu Setting Wajah.</b>';
+                                return;
+                            }
+                            if (badge) { badge.className = 'badge bg-primary'; badge.innerText = 'Arahkan Wajah ke Lingkaran...'; }
+                            if (teks) teks.innerText = 'Posisikan wajah Anda tepat di tengah lingkaran oval untuk pencocokan 1:1 dengan Wajah Master.';
+                            deteksiOtomatis(mode, video, badge, teks, guide, line, preview, btnSub, btnUlang, descMaster);
+                        });
+                    }
+                });
             };
         })
         .catch(function(err) {
             if (badge) { badge.className = 'badge bg-danger'; badge.innerText = 'Gagal: ' + err.name; }
             if (err.name === 'NotAllowedError') {
-                if (teks) teks.innerHTML = '<b class="text-danger">Izin kamera diblokir. Klik ikon pengaturan di sebelah kiri URL localhost lalu aktifkan Camera, kemudian klik Nyalakan Kamera lagi.</b>';
+                if (teks) teks.innerHTML = '<b class="text-danger">Izin kamera diblokir. Aktifkan izin Camera di browser lalu klik Nyalakan Kamera lagi.</b>';
             } else if (err.name === 'NotFoundError') {
-                if (teks) teks.innerHTML = '<b class="text-danger">Webcam tidak terdeteksi di perangkat ini. Pastikan kamera laptop/USB aktif di Windows.</b>';
+                if (teks) teks.innerHTML = '<b class="text-danger">Kamera tidak terdeteksi di perangkat ini.</b>';
             } else if (err.name === 'NotReadableError') {
-                if (teks) teks.innerHTML = '<b class="text-danger">Kamera sedang dipakai aplikasi lain (Zoom/Meet/tab lain). Tutup aplikasi lain lalu coba lagi.</b>';
+                if (teks) teks.innerHTML = '<b class="text-danger">Kamera sedang dipakai aplikasi lain. Tutup aplikasi lain lalu coba lagi.</b>';
             } else {
                 if (teks) teks.innerHTML = '<b class="text-danger">Error: ' + err.name + ' - ' + err.message + '</b>';
             }
         });
 }
 
-function deteksiOtomatis(mode, video, badge, teks, guide, line, preview, btnSub, btnUlang) {
+function deteksiOtomatis(mode, video, badge, teks, guide, line, preview, btnSub, btnUlang, descMaster) {
     if (timerScan) clearInterval(timerScan);
     var skor = 0;
+    var sedangCek = false;
+    var opts = new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.55 });
 
     timerScan = setInterval(function() {
-        if (terkunci || video.readyState < 2 || video.videoWidth === 0) return;
+        if (terkunci || sedangCek || video.readyState < 2 || video.videoWidth === 0) return;
 
         var c = document.getElementById('canvas_capture');
         if (!c) {
@@ -88,33 +267,63 @@ function deteksiOtomatis(mode, video, badge, teks, guide, line, preview, btnSub,
             document.body.appendChild(c);
         }
 
-        c.width = 80;
-        c.height = 60;
-        var ctx = c.getContext('2d');
-        ctx.drawImage(video, 0, 0, 80, 60);
-        var px = ctx.getImageData(20, 10, 40, 40).data;
-        var terang = 0;
-        for (var i = 0; i < px.length; i += 4) {
-            terang += (px[i] + px[i + 1] + px[i + 2]) / 3;
-        }
-        var rata = terang / (px.length / 4);
+        sedangCek = true;
+        faceapi.detectSingleFace(video, opts)
+            .withFaceLandmarks(true)
+            .withFaceDescriptor()
+            .then(function(res) {
+                sedangCek = false;
+                if (terkunci) return;
 
-        if (rata > 12 && rata < 252) {
-            skor++;
-            if (guide) guide.classList.add('detected');
-            if (badge) { badge.className = 'badge bg-primary'; badge.innerText = 'Wajah Terdeteksi (' + Math.min(skor * 35, 100) + '%)'; }
-            if (skor >= 3) {
-                kunciHasilScan(mode, video, c, badge, teks, line, preview, btnSub, btnUlang);
-            }
-        } else {
-            skor = 0;
-            if (guide) guide.classList.remove('detected');
-            if (badge) { badge.className = 'badge bg-warning text-dark'; badge.innerText = 'Terlalu Gelap / Kamera Tertutup'; }
-        }
+                if (!res || !res.detection || !res.detection.box || !res.descriptor) {
+                    skor = 0;
+                    if (guide) guide.classList.remove('detected');
+                    if (badge) { badge.className = 'badge bg-warning text-dark'; badge.innerText = 'Wajah Belum Terdeteksi'; }
+                    if (teks) teks.innerText = 'Arahkan wajah Anda ke kamera dengan pencahayaan yang cukup.';
+                    return;
+                }
+
+                // 1. Wajib di dalam lingkaran oval
+                var pos = cekPosisiDiLingkaran(video, guide, res.detection.box);
+                if (!pos.ok) {
+                    skor = 0;
+                    if (guide) guide.classList.remove('detected');
+                    if (badge) { badge.className = 'badge bg-warning text-dark'; badge.innerText = 'Di Luar Lingkaran'; }
+                    if (teks) teks.innerHTML = '<b class="text-warning-emphasis">' + pos.pesan + '</b>';
+                    return;
+                }
+
+                // 2. Pencocokan 1:1 dengan Wajah Master (untuk absen masuk & pulang)
+                var labelCocok = '✓ Wajah Terverifikasi';
+                if (mode !== 'master' && descMaster) {
+                    var jarak = faceapi.euclideanDistance(descMaster, res.descriptor);
+                    var persen = Math.max(0, Math.min(100, Math.round((1 - jarak) * 100)));
+                    if (jarak > AMBANG_COCOK_EUCLIDEAN) {
+                        skor = 0;
+                        if (guide) guide.classList.remove('detected');
+                        if (badge) { badge.className = 'badge bg-danger'; badge.innerText = '✗ Wajah Tidak Cocok (' + persen + '%)'; }
+                        if (teks) teks.innerHTML = '<b class="text-danger">Wajah tidak sesuai dengan Wajah Master terdaftar! Pastikan wajah Anda sendiri dan cahaya cukup.</b>';
+                        return;
+                    }
+                    labelCocok = '✓ Wajah Cocok (' + persen + '%)';
+                }
+
+                // Lolos posisi oval & pencocokan wajah
+                skor++;
+                if (guide) guide.classList.add('detected');
+                if (badge) { badge.className = 'badge bg-primary'; badge.innerText = 'Memverifikasi Wajah (' + Math.min(skor * 50, 100) + '%)'; }
+                if (teks) teks.innerText = 'Tahan posisi wajah sebentar...';
+                if (skor >= 2) {
+                    kunciHasilScan(mode, video, c, badge, teks, line, preview, btnSub, btnUlang, labelCocok);
+                }
+            })
+            .catch(function() {
+                sedangCek = false;
+            });
     }, 600);
 }
 
-function kunciHasilScan(mode, video, c, badge, teks, line, preview, btnSub, btnUlang) {
+function kunciHasilScan(mode, video, c, badge, teks, line, preview, btnSub, btnUlang, labelCocok) {
     terkunci = true;
     clearInterval(timerScan);
 
@@ -140,12 +349,11 @@ function kunciHasilScan(mode, video, c, badge, teks, line, preview, btnSub, btnU
     video.classList.add('d-none');
     if (line) line.style.display = 'none';
 
-    if (badge) { badge.className = 'badge bg-success'; badge.innerText = '✓ Wajah Terverifikasi'; }
-    if (teks) teks.innerText = 'Berhasil! Silakan klik tombol simpan di bawah.';
+    if (badge) { badge.className = 'badge bg-success'; badge.innerText = labelCocok || '✓ Wajah Terverifikasi'; }
+    if (teks) teks.innerHTML = '<span class="text-success fw-semibold">Wajah valid &amp; berada tepat di lingkaran. Silakan klik tombol simpan di bawah.</span>';
     if (btnUlang) btnUlang.classList.remove('d-none');
     if (btnSub) {
         btnSub.disabled = false;
-        btnSub.innerText = mode === 'master' ? 'Simpan & Aktifkan Data Wajah' : (mode === 'pulang' ? 'Absen Pulang Sekarang' : 'Kirim Absensi Masuk');
     }
     if (streamAktif) {
         streamAktif.getTracks().forEach(function(t) { t.stop(); });
@@ -155,33 +363,4 @@ function kunciHasilScan(mode, video, c, badge, teks, line, preview, btnSub, btnU
 
 function ulangScan(mode) {
     mulaiKameraScan(mode);
-}
-
-function toggleModeAbsen() {
-    var st = document.getElementById('status_kerja').value;
-    document.getElementById('box_lokasi').style.display = (st === 'WFO') ? 'block' : 'none';
-    var boxScan = document.getElementById('box_scan_muka');
-    var btnSub = document.getElementById('btn_submit_masuk');
-    if (st === 'Izin' || st === 'Sakit') {
-        boxScan.style.display = 'none';
-        if (streamAktif) streamAktif.getTracks().forEach(function(t) { t.stop(); });
-        clearInterval(timerScan);
-        btnSub.disabled = false;
-        btnSub.innerText = 'Kirim Pengajuan ' + st;
-    } else {
-        boxScan.style.display = 'block';
-        if (!terkunci) mulaiKameraScan('masuk');
-    }
-}
-
-function initScannerOtomatis() {
-    if (document.getElementById('video_master')) mulaiKameraScan('master');
-    else if (document.getElementById('video_masuk')) mulaiKameraScan('masuk');
-    else if (document.getElementById('video_pulang')) mulaiKameraScan('pulang');
-}
-
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initScannerOtomatis);
-} else {
-    initScannerOtomatis();
 }

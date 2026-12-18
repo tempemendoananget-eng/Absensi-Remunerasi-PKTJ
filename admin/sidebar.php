@@ -1,0 +1,643 @@
+<?php
+include_once __DIR__ . '/../config/akses_role.php';
+
+$halaman_aktif = basename($_SERVER['PHP_SELF']);
+$base_admin = '';
+
+if (!function_exists('cariFileAdmin')) {
+    function cariFileAdmin($kandidat, $default) {
+        foreach ($kandidat as $file) {
+            if (file_exists(__DIR__ . '/' . $file)) {
+                return $file;
+            }
+        }
+        return $default;
+    }
+}
+
+$link_jabatan       = cariFileAdmin(['data_jabatan.php', 'jabatan.php', 'master_jabatan.php'], 'data_jabatan.php');
+$link_pegawai       = cariFileAdmin(['data_pegawai.php', 'pegawai.php', 'master_pegawai.php'], 'data_pegawai.php');
+$link_jam_kerja     = cariFileAdmin(['master_absensi.php', 'jam_kerja.php', 'pengaturan_absensi.php'], 'master_absensi.php');
+$link_jadwal        = cariFileAdmin(['master_jadwal.php', 'jadwal_shift.php', 'plotting_shift.php'], 'master_jadwal.php');
+$link_tukar_shift   = cariFileAdmin(['tukar_shift.php', 'persetujuan_tukar_shift.php'], 'tukar_shift.php');
+$link_sanggah       = 'sanggah_absensi.php';
+$link_lokasi        = cariFileAdmin(['master_lokasi.php', 'lokasi.php', 'lokasi_absen.php'], 'master_lokasi.php');
+$link_fingerspot    = cariFileAdmin(['fingerspot.php', 'mesin_fingerspot.php'], 'fingerspot.php');
+$link_verif_absen   = cariFileAdmin(['verifikasi_absensi.php', 'verifikasi_data_dukung.php'], 'verifikasi_absensi.php');
+$link_verif_wfh_wfa = 'verifikasi_wfh_wfa.php';
+$link_rekap         = cariFileAdmin(['rekap_absensi.php', 'rekap.php', 'data_absensi.php'], 'rekap_absensi.php');
+$link_rekap_blu     = cariFileAdmin(['rekap_bulanan.php', 'rekap_kehadiran_blu.php'], 'rekap_bulanan.php');
+$link_statistik     = 'statistik_absensi.php';
+$link_radar_anomali = 'radar_anomali.php';
+$link_apel_upacara  = cariFileAdmin(['rekap_apel_upacara.php', 'apel_upacara.php'], 'rekap_apel_upacara.php');
+$link_sanggah_au    = 'sanggah_apel_upacara.php';
+$link_nilai_kinerja = cariFileAdmin(['input_nilai_kinerja.php', 'nilai_kinerja.php'], 'input_nilai_kinerja.php');
+$link_remunerasi    = cariFileAdmin(['remunerasi.php', 'hitung_remunerasi.php', 'laporan_remunerasi.php'], 'remunerasi.php');
+$link_backup        = cariFileAdmin(['backup_data.php', 'backup.php'], 'backup_data.php');
+$link_pengaturan    = cariFileAdmin(['pengaturan_login.php', 'pengaturan.php', 'ganti_background.php'], 'pengaturan_login.php');
+$link_role          = 'manajemen_role.php';
+
+// Cek hak akses & status aktif untuk grup menu Pengaturan
+$akses_backup = (!isset($koneksi) or bolehAksesMenu($koneksi, 'backup_data'));
+$akses_bg     = (!isset($koneksi) or bolehAksesMenu($koneksi, 'ganti_background'));
+$akses_role   = (!isset($koneksi) or bolehAksesMenu($koneksi, 'manajemen_role'));
+$tampil_pengaturan = ($akses_backup or $akses_bg or $akses_role);
+$is_pengaturan_aktif = in_array($halaman_aktif, [$link_backup, $link_pengaturan, $link_role]);
+
+$jml_pending_shift      = 0;
+$jml_pending_sanggah    = 0;
+$jml_pending_verif      = 0;
+$jml_pending_apel_au    = 0;
+$jml_pending_sanggah_au = 0;
+
+// Default warna tema
+$tema_menu  = '#0d6efd';
+$tema_teks  = '#ffffff';
+$tema_latar = '#f8f9fa';
+
+if (isset($koneksi) and $koneksi) {
+    $cek_tbl_ts = @mysqli_query($koneksi, "SHOW TABLES LIKE 'pengajuan_tukar_shift'");
+    if ($cek_tbl_ts and mysqli_num_rows($cek_tbl_ts) > 0) {
+        $q_cnt_ts = @mysqli_query($koneksi, "SELECT COUNT(*) AS total FROM pengajuan_tukar_shift WHERE status='Menunggu'");
+        if ($q_cnt_ts and $d_ts = mysqli_fetch_assoc($q_cnt_ts)) {
+            $jml_pending_shift = (int) $d_ts['total'];
+        }
+    }
+
+    $cek_tbl_sg = @mysqli_query($koneksi, "SHOW TABLES LIKE 'sanggah_absensi'");
+    if ($cek_tbl_sg and mysqli_num_rows($cek_tbl_sg) > 0) {
+        $q_cnt_sg = @mysqli_query($koneksi, "SELECT COUNT(*) AS total FROM sanggah_absensi WHERE status='Menunggu'");
+        if ($q_cnt_sg and $d_sg = mysqli_fetch_assoc($q_cnt_sg)) {
+            $jml_pending_sanggah = (int) $d_sg['total'];
+        }
+    }
+
+    // Hitung jumlah pengajuan data dukung & WFH/WFA yang masih menunggu verifikasi
+    $jml_pending_wfh_wfa = 0;
+    $cek_kol_sv = @mysqli_query($koneksi, "SHOW COLUMNS FROM absensi LIKE 'status_verif'");
+    if ($cek_kol_sv and mysqli_num_rows($cek_kol_sv) > 0) {
+        $st_wajib_sb = "'Cuti', 'Dinas Luar', 'Dinas Dalam', 'Izin', 'Sakit'";
+        $q_cnt_vf = @mysqli_query($koneksi, "SELECT COUNT(*) AS total FROM absensi 
+            WHERE (status_kerja IN ($st_wajib_sb) OR status IN ($st_wajib_sb)) 
+            AND (keterangan IS NULL OR keterangan NOT LIKE 'Digital Office:%')
+            AND (status_verif IS NULL OR status_verif = '' OR status_verif = 'Menunggu')");
+        if ($q_cnt_vf and $d_vf = mysqli_fetch_assoc($q_cnt_vf)) {
+            $jml_pending_verif = (int) $d_vf['total'];
+        }
+        $q_cnt_wfa = @mysqli_query($koneksi, "SELECT COUNT(*) AS total FROM absensi 
+            WHERE status_kerja IN ('WFH', 'WFA') 
+            AND (keterangan IS NULL OR keterangan NOT LIKE 'Digital Office:%')
+            AND (status_verif IS NULL OR status_verif = '' OR status_verif = 'Menunggu')");
+        if ($q_cnt_wfa and $d_wfa = mysqli_fetch_assoc($q_cnt_wfa)) {
+            $jml_pending_wfh_wfa = (int) $d_wfa['total'];
+        }
+    }
+
+        // Hitung jumlah indikasi Fake GPS / Anomali bulan berjalan
+    $jml_anomali_bln = 0;
+    $cek_col_anom_sb = @mysqli_query($koneksi, "SHOW COLUMNS FROM absensi LIKE 'flag_anomali'");
+    if ($cek_col_anom_sb && mysqli_num_rows($cek_col_anom_sb) > 0) {
+        $bln_sb_anom = date('Y-m');
+        $q_cnt_anom = @mysqli_query($koneksi, "SELECT COUNT(*) AS total FROM absensi WHERE tanggal LIKE '$bln_sb_anom%' AND flag_anomali=1");
+        if ($q_cnt_anom && $d_anom = mysqli_fetch_assoc($q_cnt_anom)) {
+            $jml_anomali_bln = (int) $d_anom['total'];
+        }
+    }
+
+    // Hitung antrean verifikasi akun baru & registrasi wajah pegawai
+    $jml_pending_akun_wajah = 0;
+    $q_cnt_aw = @mysqli_query($koneksi, "SELECT COUNT(*) AS total FROM pegawai WHERE status_akun='Menunggu' OR status_verif_wajah='Menunggu'");
+    if ($q_cnt_aw and $d_aw = mysqli_fetch_assoc($q_cnt_aw)) {
+        $jml_pending_akun_wajah = (int) $d_aw['total'];
+    }
+
+    // Hitung sanggah & data dukung web Apel/Upacara yang masih Menunggu
+    $cek_tbl_sg_au = @mysqli_query($koneksi, "SHOW TABLES LIKE 'sanggah_apel_upacara'");
+    if ($cek_tbl_sg_au and mysqli_num_rows($cek_tbl_sg_au) > 0) {
+        $q_cnt_sg_au = @mysqli_query($koneksi, "SELECT COUNT(*) AS total FROM sanggah_apel_upacara WHERE status='Menunggu'");
+        if ($q_cnt_sg_au and $d_sga = mysqli_fetch_assoc($q_cnt_sg_au)) {
+            $jml_pending_sanggah_au = (int) $d_sga['total'];
+        }
+    }
+    $cek_tbl_log_au = @mysqli_query($koneksi, "SHOW TABLES LIKE 'log_apel_upacara_pegawai'");
+    if ($cek_tbl_log_au and mysqli_num_rows($cek_tbl_log_au) > 0) {
+        $cek_kol_sv_au = @mysqli_query($koneksi, "SHOW COLUMNS FROM log_apel_upacara_pegawai LIKE 'status_verif'");
+        if ($cek_kol_sv_au and mysqli_num_rows($cek_kol_sv_au) > 0) {
+            $q_cnt_web_au = @mysqli_query($koneksi, "SELECT COUNT(*) AS total FROM log_apel_upacara_pegawai WHERE metode_absen='Web' AND status_verif='Menunggu'");
+            if ($q_cnt_web_au and $d_wau = mysqli_fetch_assoc($q_cnt_web_au)) {
+                $jml_pending_apel_au = (int) $d_wau['total'];
+            }
+        }
+    }
+
+    // Ambil pengaturan warna menu & latar belakang dari tabel pengaturan
+    $cek_tbl_pg = @mysqli_query($koneksi, "SHOW TABLES LIKE 'pengaturan'");
+    if ($cek_tbl_pg and mysqli_num_rows($cek_tbl_pg) > 0) {
+        $q_pg = @mysqli_query($koneksi, "SELECT * FROM pengaturan WHERE id=1 LIMIT 1");
+        if ($q_pg and $d_pg = mysqli_fetch_assoc($q_pg)) {
+            if (!empty($d_pg['warna_menu']))      $tema_menu  = $d_pg['warna_menu'];
+            if (!empty($d_pg['warna_teks_menu'])) $tema_teks  = $d_pg['warna_teks_menu'];
+            if (!empty($d_pg['warna_latar']))     $tema_latar = $d_pg['warna_latar'];
+        }
+    }
+}
+
+$nama_role_tampil = isset($koneksi) ? getNamaRoleAktif($koneksi) : 'Super Admin';
+?>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+<style>
+    @media screen {
+        body {
+            font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif !important;
+        }
+    }
+    .sidebar-group-label {
+        font-size: 0.67rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        opacity: 0.62;
+        padding: 10px 12px 4px;
+        margin-top: 4px;
+    }
+    @media (min-width: 768px) {
+        .sidebar,
+        div.sidebar {
+            width: 250px !important;
+            min-width: 250px !important;
+            max-width: 250px !important;
+            flex: 0 0 250px !important;
+        }
+        .container-fluid > .row {
+            flex-wrap: nowrap;
+        }
+        .container-fluid > .row > .col-md-10 {
+            flex: 1 1 0% !important;
+            width: auto !important;
+            max-width: none !important;
+            min-width: 0 !important;
+        }
+    }
+    html body,
+    body.bg-light,
+    .container-fluid {
+        background-color: <?= htmlspecialchars($tema_latar); ?> !important;
+    }
+    .card {
+        border: 1px solid rgba(15, 23, 42, 0.06) !important;
+        border-radius: 0.95rem !important;
+        box-shadow: 0 4px 18px rgba(15, 23, 42, 0.05) !important;
+    }
+    .card-header {
+        border-top-left-radius: 0.95rem !important;
+        border-top-right-radius: 0.95rem !important;
+        border-bottom: 1px solid #eef2f6 !important;
+    }
+    .table thead th {
+        background-color: #f8fafc;
+        color: #334155;
+        font-weight: 700;
+        border-bottom-color: #e2e8f0;
+    }
+    .table-hover tbody tr:hover {
+        background-color: #f8fafc;
+    }
+    .form-control, .form-select {
+        border-radius: 0.55rem;
+        border-color: #cbd5e1;
+    }
+    .form-control:focus, .form-select:focus {
+        border-color: #3b82f6;
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.14);
+    }
+    .btn {
+        border-radius: 0.55rem;
+        transition: transform 0.12s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+    }
+    .btn-group > .btn {
+        border-radius: 0;
+    }
+    .btn-group > .btn:first-child {
+        border-top-left-radius: 0.55rem;
+        border-bottom-left-radius: 0.55rem;
+    }
+    .btn-group > .btn:last-child {
+        border-top-right-radius: 0.55rem;
+        border-bottom-right-radius: 0.55rem;
+    }
+    .modal-content {
+        border: 0;
+        border-radius: 1rem;
+        box-shadow: 0 20px 45px rgba(15, 23, 42, 0.18);
+    }
+    .sidebar,
+    div.sidebar {
+        background: linear-gradient(180deg, <?= htmlspecialchars($tema_menu); ?> 0%, <?= htmlspecialchars($tema_menu); ?>ee 100%) !important;
+        background-color: <?= htmlspecialchars($tema_menu); ?> !important;
+        color: <?= htmlspecialchars($tema_teks); ?> !important;
+        box-shadow: 4px 0 20px rgba(15, 23, 42, 0.08);
+    }
+    /* Desktop: Sidebar mengunci tinggi layar (100vh), menu tengah scroll mandiri, Logout terkunci di bawah */
+    @media (min-width: 768px) {
+        .sidebar,
+        div.sidebar {
+            position: sticky;
+            top: 0;
+            height: 100vh;
+            max-height: 100vh;
+            overflow: hidden;
+        }
+    }
+    .sidebar-menu-scroll {
+        flex: 1 1 auto;
+        overflow-y: auto;
+        overflow-x: hidden;
+        padding-right: 4px;
+        scrollbar-width: thin;
+        scrollbar-color: rgba(255, 255, 255, 0.35) transparent;
+    }
+    .sidebar-menu-scroll::-webkit-scrollbar {
+        width: 5px;
+    }
+    .sidebar-menu-scroll::-webkit-scrollbar-thumb {
+        background-color: rgba(255, 255, 255, 0.35);
+        border-radius: 999px;
+    }
+    .sidebar a,
+    .sidebar h5,
+    .sidebar small,
+    .sidebar div {
+        color: <?= htmlspecialchars($tema_teks); ?> !important;
+    }
+    .sidebar a {
+        text-decoration: none;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 9px 13px;
+        border-radius: 10px;
+        margin-bottom: 3px;
+        font-weight: 500;
+        font-size: 0.875rem;
+        transition: all 0.16s ease;
+    }
+    .sidebar a:hover,
+    .sidebar a.active {
+        background-color: <?= htmlspecialchars($tema_teks); ?> !important;
+        color: <?= htmlspecialchars($tema_menu); ?> !important;
+        font-weight: 700;
+        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.12);
+    }
+    .sidebar a:hover i,
+    .sidebar a.active i {
+        color: <?= htmlspecialchars($tema_menu); ?> !important;
+    }
+    .sidebar .menu-parent-active {
+        background-color: rgba(255, 255, 255, 0.18) !important;
+        font-weight: 700;
+    }
+    .sidebar .submenu-box {
+        padding-left: 12px;
+        margin-left: 10px;
+        border-left: 2px solid rgba(255, 255, 255, 0.35);
+        margin-bottom: 6px;
+    }
+    .sidebar .submenu-box a {
+        padding: 7px 12px;
+        font-size: 0.83rem;
+        margin-bottom: 3px;
+    }
+    .btn-primary {
+        background-color: <?= htmlspecialchars($tema_menu); ?> !important;
+        border-color: <?= htmlspecialchars($tema_menu); ?> !important;
+        color: <?= htmlspecialchars($tema_teks); ?> !important;
+    }
+
+    /* Mobile Top Bar & Slide-out Drawer untuk HP (< 768px) */
+    .admin-mobile-topbar {
+        display: none;
+    }
+    .admin-sidebar-backdrop {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.55);
+        backdrop-filter: blur(2px);
+        z-index: 1040;
+    }
+    .admin-sidebar-backdrop.show {
+        display: block;
+    }
+
+    @media (max-width: 767.98px) {
+        body {
+            padding-top: 58px;
+        }
+        .admin-mobile-topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 58px;
+            padding: 0 14px;
+            background: <?= htmlspecialchars($tema_menu); ?> !important;
+            color: <?= htmlspecialchars($tema_teks); ?> !important;
+            box-shadow: 0 3px 14px rgba(15, 23, 42, 0.16);
+            z-index: 1035;
+        }
+        .sidebar,
+        div.sidebar {
+            position: fixed !important;
+            top: 0;
+            left: -285px;
+            bottom: 0;
+            width: 270px !important;
+            max-width: 82vw;
+            height: 100dvh;
+            overflow: hidden;
+            z-index: 1050;
+            transition: left 0.24s ease;
+        }
+        .sidebar.open-mobile,
+        div.sidebar.open-mobile {
+            left: 0 !important;
+        }
+        .col-md-10,
+        .flex-grow-1 {
+            width: 100% !important;
+            padding: 14px !important;
+        }
+    }
+</style>
+
+<!-- Mobile Top Header (HP) -->
+<div class="admin-mobile-topbar no-print">
+    <div class="d-flex align-items-center gap-2">
+        <button type="button" class="btn btn-sm border-0 p-1 px-2" onclick="toggleAdminSidebarMobile()" style="background: rgba(255,255,255,0.18); color: <?= htmlspecialchars($tema_teks); ?>;">
+            <i class="bi bi-list fs-4"></i>
+        </button>
+        <div class="lh-1">
+            <div class="fw-bold" style="font-size: 0.95rem;">SIAP PKTJ</div>
+            <small style="font-size: 0.7rem; opacity: 0.85;"><?= htmlspecialchars($nama_role_tampil); ?></small>
+        </div>
+    </div>
+    <a href="../auth/logout.php" class="btn btn-sm btn-light fw-semibold" style="color: <?= htmlspecialchars($tema_menu); ?>;">
+        <i class="bi bi-box-arrow-right"></i>
+    </a>
+</div>
+<div id="adminSidebarBackdrop" class="admin-sidebar-backdrop no-print" onclick="toggleAdminSidebarMobile()"></div>
+
+<div id="adminSidebarDrawer" class="col-md-2 sidebar p-3 d-flex flex-column no-print" style="background-color: <?= htmlspecialchars($tema_menu); ?> !important; color: <?= htmlspecialchars($tema_teks); ?> !important;">
+    <!-- 1. Header Atas (Tetap) -->
+    <div class="d-flex justify-content-between align-items-start pb-2 mb-2 border-bottom border-light border-opacity-25 flex-shrink-0">
+        <div>
+            <h5 class="fw-bold mb-0"><i class="bi bi-shield-check me-1"></i>SIAP PKTJ</h5>
+            <small class="d-block" style="opacity: 0.82;">Sistem Absensi Pegawai</small>
+            <small class="d-block" style="font-size: 11px; opacity: 0.75;">Panel Administrator</small>
+        </div>
+        <button type="button" class="btn btn-sm d-md-none border-0 p-1" onclick="toggleAdminSidebarMobile()" style="color: <?= htmlspecialchars($tema_teks); ?>;">
+            <i class="bi bi-x-lg"></i>
+        </button>
+    </div>
+
+    <!-- 2. Daftar Menu (Area Scroll Mandiri) -->
+    <div class="sidebar-menu-scroll">
+        <?php if (!isset($koneksi) or bolehAksesMenu($koneksi, 'dashboard')): ?>
+            <a href="<?= $base_admin; ?>dashboard.php" class="<?= ($halaman_aktif == 'dashboard.php') ? 'active' : ''; ?>"><i class="bi bi-speedometer2"></i><span>Dashboard</span></a>
+        <?php endif; ?>
+
+        <?php
+        $ada_grup_master = (!isset($koneksi) || bolehAksesMenu($koneksi, 'data_jabatan') || bolehAksesMenu($koneksi, 'data_pegawai') || bolehAksesMenu($koneksi, 'master_absensi') || bolehAksesMenu($koneksi, 'jadwal_shift') || bolehAksesMenu($koneksi, 'lokasi_absen') || bolehAksesMenu($koneksi, 'mesin_fingerspot'));
+        if ($ada_grup_master):
+        ?>
+            <div class="sidebar-group-label">Master Data</div>
+        <?php endif; ?>
+
+        <?php if (!isset($koneksi) or bolehAksesMenu($koneksi, 'data_jabatan')): ?>
+            <a href="<?= $base_admin . $link_jabatan; ?>" class="<?= ($halaman_aktif == $link_jabatan) ? 'active' : ''; ?>"><i class="bi bi-briefcase"></i><span>Data Jabatan</span></a>
+        <?php endif; ?>
+
+        <?php if (!isset($koneksi) or bolehAksesMenu($koneksi, 'data_pegawai')): ?>
+            <a href="<?= $base_admin . $link_pegawai; ?>" class="justify-content-between <?= ($halaman_aktif == $link_pegawai) ? 'active' : ''; ?>">
+                <span class="d-flex align-items-center gap-2"><i class="bi bi-people"></i><span>Data Pegawai</span></span>
+                <?php if (!empty($jml_pending_akun_wajah)): ?>
+                    <span class="badge bg-warning text-dark rounded-pill"><?= $jml_pending_akun_wajah; ?></span>
+                <?php endif; ?>
+            </a>
+        <?php endif; ?>
+
+        <?php if (!isset($koneksi) or bolehAksesMenu($koneksi, 'master_absensi')): ?>
+            <a href="<?= $base_admin . $link_jam_kerja; ?>" class="<?= ($halaman_aktif == $link_jam_kerja) ? 'active' : ''; ?>"><i class="bi bi-clock"></i><span>Master Absensi</span></a>
+        <?php endif; ?>
+
+        <?php if (!isset($koneksi) or bolehAksesMenu($koneksi, 'jadwal_shift')): ?>
+            <a href="<?= $base_admin . $link_jadwal; ?>" class="<?= ($halaman_aktif == $link_jadwal) ? 'active' : ''; ?>"><i class="bi bi-calendar-week"></i><span>Master Jadwal</span></a>
+        <?php endif; ?>
+
+        <?php if (!isset($koneksi) or bolehAksesMenu($koneksi, 'lokasi_absen')): ?>
+            <a href="<?= $base_admin . $link_lokasi; ?>" class="<?= ($halaman_aktif == $link_lokasi) ? 'active' : ''; ?>"><i class="bi bi-geo-alt"></i><span>Master Lokasi</span></a>
+        <?php endif; ?>
+
+        <?php if (!isset($koneksi) or bolehAksesMenu($koneksi, 'mesin_fingerspot')): ?>
+            <a href="<?= $base_admin . $link_fingerspot; ?>" class="<?= ($halaman_aktif == $link_fingerspot) ? 'active' : ''; ?>"><i class="bi bi-fingerprint"></i><span>Mesin Fingerspot</span></a>
+        <?php endif; ?>
+
+        <?php
+        $ada_grup_ops = (!isset($koneksi) || bolehAksesMenu($koneksi, 'tukar_shift') || bolehAksesMenu($koneksi, 'sanggah_absensi') || bolehAksesMenu($koneksi, 'sanggah_apel') || bolehAksesMenu($koneksi, 'verifikasi_berkas') || bolehAksesMenu($koneksi, 'verifikasi_wfh_wfa'));
+        if ($ada_grup_ops):
+        ?>
+            <div class="sidebar-group-label">Operasional &amp; Verifikasi</div>
+        <?php endif; ?>
+
+        <?php if (!isset($koneksi) or bolehAksesMenu($koneksi, 'tukar_shift')): ?>
+            <a href="<?= $base_admin . $link_tukar_shift; ?>" class="justify-content-between <?= ($halaman_aktif == $link_tukar_shift) ? 'active' : ''; ?>">
+                <span class="d-flex align-items-center gap-2"><i class="bi bi-arrow-left-right"></i><span>Tukar Shift</span></span>
+                <?php if ($jml_pending_shift > 0): ?>
+                    <span class="badge bg-danger rounded-pill"><?= $jml_pending_shift; ?></span>
+                <?php endif; ?>
+            </a>
+        <?php endif; ?>
+
+        <?php if (!isset($koneksi) or bolehAksesMenu($koneksi, 'sanggah_absensi')): ?>
+            <a href="<?= $base_admin . $link_sanggah; ?>" class="justify-content-between <?= ($halaman_aktif == $link_sanggah) ? 'active' : ''; ?>">
+                <span class="d-flex align-items-center gap-2"><i class="bi bi-chat-square-text"></i><span>Sanggah Absensi</span></span>
+                <?php if ($jml_pending_sanggah > 0): ?>
+                    <span class="badge bg-warning text-dark rounded-pill"><?= $jml_pending_sanggah; ?></span>
+                <?php endif; ?>
+            </a>
+        <?php endif; ?>
+
+        <?php if (!isset($koneksi) or bolehAksesMenu($koneksi, 'sanggah_apel')): ?>
+            <a href="<?= $base_admin . $link_sanggah_au; ?>" class="justify-content-between <?= ($halaman_aktif == $link_sanggah_au) ? 'active' : ''; ?>">
+                <span class="d-flex align-items-center gap-2"><i class="bi bi-exclamation-triangle"></i><span>Sanggah Apel &amp; Upacara</span></span>
+                <?php if ($jml_pending_sanggah_au > 0): ?>
+                    <span class="badge bg-warning text-dark rounded-pill"><?= $jml_pending_sanggah_au; ?></span>
+                <?php endif; ?>
+            </a>
+        <?php endif; ?>
+
+        <?php if (!isset($koneksi) or bolehAksesMenu($koneksi, 'verifikasi_berkas')): ?>
+            <a href="<?= $base_admin . $link_verif_absen; ?>" class="justify-content-between <?= ($halaman_aktif == $link_verif_absen) ? 'active' : ''; ?>">
+                <span class="d-flex align-items-center gap-2"><i class="bi bi-file-earmark-check"></i><span>Verifikasi Berkas</span></span>
+                <?php if ($jml_pending_verif > 0): ?>
+                    <span class="badge bg-warning text-dark rounded-pill"><?= $jml_pending_verif; ?></span>
+                <?php endif; ?>
+            </a>
+        <?php endif; ?>
+
+        <?php if (!isset($koneksi) or bolehAksesMenu($koneksi, 'verifikasi_wfh_wfa')): ?>
+            <a href="<?= $base_admin . $link_verif_wfh_wfa; ?>" class="justify-content-between <?= ($halaman_aktif == $link_verif_wfh_wfa) ? 'active' : ''; ?>">
+                <span class="d-flex align-items-center gap-2"><i class="bi bi-laptop"></i><span>Verifikasi WFH / WFA</span></span>
+                <?php if ($jml_pending_wfh_wfa > 0): ?>
+                    <span class="badge bg-warning text-dark rounded-pill"><?= $jml_pending_wfh_wfa; ?></span>
+                <?php endif; ?>
+            </a>
+        <?php endif; ?>
+
+        <?php
+        $ada_grup_lap = (!isset($koneksi) || bolehAksesMenu($koneksi, 'rekap_absensi') || bolehAksesMenu($koneksi, 'rekap_blu') || bolehAksesMenu($koneksi, 'rekap_apel') || bolehAksesMenu($koneksi, 'input_nilai_kinerja') || bolehAksesMenu($koneksi, 'remunerasi') || bolehAksesMenu($koneksi, 'statistik_absensi') || bolehAksesMenu($koneksi, 'radar_anomali'));
+        if ($ada_grup_lap):
+        ?>
+            <div class="sidebar-group-label">Laporan &amp; Remunerasi</div>
+        <?php endif; ?>
+
+        <?php if (!isset($koneksi) or bolehAksesMenu($koneksi, 'rekap_absensi')): ?>
+            <a href="<?= $base_admin . $link_rekap; ?>" class="<?= ($halaman_aktif == $link_rekap) ? 'active' : ''; ?>"><i class="bi bi-clipboard-data"></i><span>Rekap Absensi</span></a>
+        <?php endif; ?>
+
+        <?php if (!isset($koneksi) or bolehAksesMenu($koneksi, 'rekap_blu')): ?>
+            <a href="<?= $base_admin . $link_rekap_blu; ?>" class="<?= ($halaman_aktif == $link_rekap_blu) ? 'active' : ''; ?>"><i class="bi bi-file-earmark-spreadsheet"></i><span>Rekap Kehadiran BLU</span></a>
+        <?php endif; ?>
+
+        <?php if (!isset($koneksi) or bolehAksesMenu($koneksi, 'rekap_apel')): ?>
+            <a href="<?= $base_admin . $link_apel_upacara; ?>" class="justify-content-between <?= ($halaman_aktif == $link_apel_upacara) ? 'active' : ''; ?>">
+                <span class="d-flex align-items-center gap-2"><i class="bi bi-flag"></i><span>Rekap Apel &amp; Upacara</span></span>
+                <?php if ($jml_pending_apel_au > 0): ?>
+                    <span class="badge bg-warning text-dark rounded-pill"><?= $jml_pending_apel_au; ?></span>
+                <?php endif; ?>
+            </a>
+        <?php endif; ?>
+
+        <?php if (!isset($koneksi) or bolehAksesMenu($koneksi, 'input_nilai_kinerja')): ?>
+            <a href="<?= $base_admin . $link_nilai_kinerja; ?>" class="<?= ($halaman_aktif == $link_nilai_kinerja) ? 'active' : ''; ?>"><i class="bi bi-graph-up-arrow"></i><span>Input Nilai Kinerja</span></a>
+        <?php endif; ?>
+
+        <?php if (!isset($koneksi) or bolehAksesMenu($koneksi, 'remunerasi')): ?>
+            <a href="<?= $base_admin . $link_remunerasi; ?>" class="<?= ($halaman_aktif == $link_remunerasi) ? 'active' : ''; ?>"><i class="bi bi-cash-coin"></i><span>Remunerasi</span></a>
+        <?php endif; ?>
+
+        <?php if (!isset($koneksi) or bolehAksesMenu($koneksi, 'statistik_absensi')): ?>
+            <a href="<?= $base_admin . $link_statistik; ?>" class="<?= ($halaman_aktif == $link_statistik) ? 'active' : ''; ?>"><i class="bi bi-bar-chart-line"></i><span>Statistik &amp; Audit Absensi</span></a>
+        <?php endif; ?>
+
+        <?php if (!isset($koneksi) or bolehAksesMenu($koneksi, 'radar_anomali')): ?>
+            <a href="<?= $base_admin . $link_radar_anomali; ?>" class="justify-content-between <?= ($halaman_aktif == $link_radar_anomali) ? 'active' : ''; ?>">
+                <span class="d-flex align-items-center gap-2"><i class="bi bi-shield-exclamation"></i><span>Radar Anomali &amp; Fake GPS</span></span>
+                <?php if (!empty($jml_anomali_bln)): ?>
+                    <span class="badge bg-danger rounded-pill"><?= $jml_anomali_bln; ?></span>
+                <?php endif; ?>
+            </a>
+        <?php endif; ?>
+
+        <?php if ($tampil_pengaturan): ?>
+            <div class="sidebar-group-label">Sistem</div>
+            <a href="javascript:void(0)" onclick="toggleSubmenuPengaturan()" class="justify-content-between <?= $is_pengaturan_aktif ? 'menu-parent-active' : ''; ?>">
+                <span class="d-flex align-items-center gap-2"><i class="bi bi-gear"></i><span>Pengaturan</span></span>
+                <span id="panahPengaturan" style="font-size: 12px;"><?= $is_pengaturan_aktif ? '&#9662;' : '&#9656;'; ?></span>
+            </a>
+            <div id="submenuPengaturan" class="submenu-box" style="display: <?= $is_pengaturan_aktif ? 'block' : 'none'; ?>;">
+                <?php if ($akses_backup): ?>
+                    <a href="<?= $base_admin . $link_backup; ?>" class="<?= ($halaman_aktif == $link_backup) ? 'active' : ''; ?>"><i class="bi bi-database-down"></i><span>Backup Data</span></a>
+                <?php endif; ?>
+
+                <?php if ($akses_bg): ?>
+                    <a href="<?= $base_admin . $link_pengaturan; ?>" class="<?= ($halaman_aktif == $link_pengaturan) ? 'active' : ''; ?>"><i class="bi bi-palette"></i><span>Tampilan &amp; Warna</span></a>
+                <?php endif; ?>
+
+                <?php if ($akses_role): ?>
+                    <a href="<?= $base_admin . $link_role; ?>" class="<?= ($halaman_aktif == $link_role) ? 'active' : ''; ?>"><i class="bi bi-shield-lock"></i><span>Role &amp; Wewenang</span></a>
+                <?php endif; ?>
+            </div>
+        <?php endif; ?>
+    </div>
+
+    <!-- 3. Footer Login & Logout (Selalu Terlihat di Bawah Layar Tanpa Scroll) -->
+    <div class="border-top border-light border-opacity-25 pt-2 mt-2 flex-shrink-0">
+        <div class="d-flex align-items-center justify-content-between mb-2">
+            <div class="lh-sm">
+                <small class="d-block" style="font-size: 11px; opacity: 0.8;">Login sebagai:</small>
+                <div class="fw-bold" style="font-size: 0.85rem;"><?= htmlspecialchars($_SESSION['nama'] ?? 'Super Admin'); ?></div>
+            </div>
+            <span class="badge bg-light text-dark"><?= htmlspecialchars($nama_role_tampil); ?></span>
+        </div>
+        <?php if (!empty($_SESSION['id_pegawai'])): ?>
+            <a href="../auth/switch_portal.php?to=pegawai" class="btn btn-outline-light btn-sm w-100 fw-semibold justify-content-center mb-2">
+                <i class="bi bi-person-badge"></i><span>Ke Portal Pegawai</span>
+            </a>
+        <?php endif; ?>
+        <button type="button" class="btn btn-outline-light btn-sm w-100 fw-semibold justify-content-center mb-2" data-bs-toggle="modal" data-bs-target="#modalPanduanAdmin">
+            <i class="bi bi-question-circle"></i><span>Panduan Admin</span>
+        </button>
+        <a href="../auth/logout.php" class="btn btn-light btn-sm w-100 fw-bold justify-content-center mb-0" style="color: <?= htmlspecialchars($tema_menu); ?> !important;">
+            <i class="bi bi-box-arrow-right"></i><span>Logout</span>
+        </a>
+    </div>
+</div>
+<!-- Modal Panduan Singkat Operator / Admin -->
+<div class="modal fade no-print" id="modalPanduanAdmin" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-primary text-white">
+                <h6 class="modal-title fw-bold"><i class="bi bi-journal-check me-2"></i>Panduan Alur Kerja Admin (SIAP PKTJ)</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body small">
+                <div class="mb-2"><strong>1. Pengaturan Awal:</strong> Atur jam kerja Normal/Ramadhan/Shift di <em>Master Absensi</em>, plotting shift &amp; tanggal merah di <em>Master Jadwal</em>, serta titik GPS &amp; IP WiFi di <em>Master Lokasi</em>.</div>
+                <div class="mb-2"><strong>2. Operasional Harian:</strong> Proses antrean <em>Tukar Shift</em>, <em>Sanggah Absensi</em>, dan <em>Verifikasi Berkas</em> izin/cuti/dinas secara berkala.</div>
+                <div class="mb-2"><strong>3. Apel Pagi &amp; Upacara:</strong> Atur mode (<em>Web &amp; Finger</em> / <em>Web</em> / <em>Finger</em>), lokasi kampus wajib, tampilkan <em>QR Dinamis</em>, dan verifikasi sanggah di <em>Sanggah Apel &amp; Upacara</em>.</div>
+                <div class="mb-2"><strong>4. Tutup Buku Bulanan:</strong> Periksa <em>Rekap Absensi</em> &amp; <em>Rekap BLU</em>, input nilai di <em>Input Nilai Kinerja</em>, lalu hitung &amp; arsipkan <em>Remunerasi (SKPK)</em>.</div>
+                <div class="mb-0"><strong>5. Kesiapan Pemeriksaan:</strong> Gunakan <em>Statistik &amp; Audit Absensi</em> untuk memantau berkas belum verifikasi, anomali GPS, dan jejak edit manual.</div>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-primary btn-sm px-4 fw-semibold" data-bs-dismiss="modal">Tutup</button>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+function toggleAdminSidebarMobile() {
+    var drawer = document.getElementById('adminSidebarDrawer');
+    var backdrop = document.getElementById('adminSidebarBackdrop');
+    if (!drawer) return;
+    drawer.classList.toggle('open-mobile');
+    if (backdrop) backdrop.classList.toggle('show');
+}
+function toggleSubmenuPengaturan() {
+    var box = document.getElementById('submenuPengaturan');
+    var panah = document.getElementById('panahPengaturan');
+    if (!box) return;
+    if (box.style.display === 'none' || box.style.display === '') {
+        box.style.display = 'block';
+        if (panah) panah.innerHTML = '&#9662;';
+    } else {
+        box.style.display = 'none';
+        if (panah) panah.innerHTML = '&#9656;';
+    }
+}
+function siapFilterTabel(inputEl, tableSelector) {
+    var q = (inputEl && inputEl.value ? inputEl.value : '').toLowerCase().trim();
+    var tbl = document.querySelector(tableSelector);
+    if (!tbl) return;
+    var rows = tbl.querySelectorAll('tbody tr');
+    rows.forEach(function(tr) {
+        var txt = (tr.textContent || '').toLowerCase();
+        tr.style.display = (q === '' || txt.indexOf(q) !== -1) ? '' : 'none';
+    });
+}
+</script>

@@ -1,0 +1,1840 @@
+<?php
+session_start();
+include '../config/koneksi.php';
+include '../config/apel_upacara_helper.php';
+include '../config/keamanan_absensi.php';
+
+if (!isset($_SESSION['role']) or $_SESSION['role'] != 'pegawai') {
+    header("Location: ../auth/login.php");
+    exit;
+}
+
+siapkanSkemaKeamananAbsen($koneksi);
+
+date_default_timezone_set('Asia/Jakarta');
+$id_pegawai   = (int)$_SESSION['id_pegawai'];
+$tanggal      = date('Y-m-d');
+$kemarin      = date('Y-m-d', strtotime('-1 day'));
+$jam_sekarang = date('H:i:s');
+$hari_ini     = date('l');
+
+// 1. Pastikan kolom tambahan pada tabel pegawai & jam_kerja tersedia
+$cek1 = mysqli_query($koneksi, "SHOW COLUMNS FROM pegawai LIKE 'foto_wajah_master'");
+if ($cek1 and mysqli_num_rows($cek1) == 0) {
+    mysqli_query($koneksi, "ALTER TABLE pegawai ADD COLUMN foto_wajah_master VARCHAR(255) DEFAULT NULL");
+}
+
+$cek_tk_p = mysqli_query($koneksi, "SHOW COLUMNS FROM pegawai LIKE 'tipe_kerja'");
+if ($cek_tk_p and mysqli_num_rows($cek_tk_p) == 0) {
+    mysqli_query($koneksi, "ALTER TABLE pegawai ADD COLUMN `tipe_kerja` VARCHAR(20) NOT NULL DEFAULT 'Reguler'");
+}
+
+$cek_lh = mysqli_query($koneksi, "SHOW COLUMNS FROM jam_kerja LIKE 'lintas_hari'");
+if ($cek_lh and mysqli_num_rows($cek_lh) == 0) {
+    mysqli_query($koneksi, "ALTER TABLE jam_kerja ADD COLUMN `lintas_hari` TINYINT(1) NOT NULL DEFAULT 0");
+    mysqli_query($koneksi, "UPDATE jam_kerja SET lintas_hari = 1 WHERE jam_pulang_sen_kam < jam_masuk_sen_kam OR jam_pulang_jumat < jam_masuk_jumat");
+}
+
+// 2. Pastikan seluruh kolom yang dibutuhkan tabel absensi tersedia otomatis (termasuk file_dukung)
+$kolom_absensi_wajib = [
+    'jam_keluar'   => "TIME DEFAULT NULL",
+    'status'       => "VARCHAR(30) DEFAULT 'Hadir'",
+    'status_kerja' => "VARCHAR(50) DEFAULT 'WFO'",
+    'status_waktu' => "VARCHAR(30) DEFAULT 'Tepat Waktu'",
+    'id_lokasi'    => "INT DEFAULT NULL",
+    'keterangan'   => "TEXT DEFAULT NULL",
+    'lat_absen'    => "VARCHAR(50) DEFAULT NULL",
+    'lng_absen'    => "VARCHAR(50) DEFAULT NULL",
+    'jarak_meter'  => "INT DEFAULT 0",
+    'foto_masuk'   => "VARCHAR(255) DEFAULT NULL",
+    'foto_pulang'  => "VARCHAR(255) DEFAULT NULL",
+    'file_dukung'  => "VARCHAR(255) DEFAULT NULL",
+    'device_hash'  => "VARCHAR(64) DEFAULT NULL"
+];
+
+foreach ($kolom_absensi_wajib as $nama_kol => $tipe_kol) {
+    $cek_kol = mysqli_query($koneksi, "SHOW COLUMNS FROM absensi LIKE '$nama_kol'");
+    if ($cek_kol and mysqli_num_rows($cek_kol) == 0) {
+        mysqli_query($koneksi, "ALTER TABLE absensi ADD COLUMN `$nama_kol` $tipe_kol");
+    }
+}
+
+$col_pulang = 'jam_keluar';
+$cek_jp = mysqli_query($koneksi, "SHOW COLUMNS FROM absensi LIKE 'jam_pulang'");
+if ($cek_jp and mysqli_num_rows($cek_jp) > 0) {
+    $col_pulang = 'jam_pulang';
+}
+
+// 3. Pastikan tabel jadwal shift tersedia
+mysqli_query($koneksi, "CREATE TABLE IF NOT EXISTS `jadwal_shift_pegawai` (
+    `id` INT AUTO_INCREMENT PRIMARY KEY,
+    `id_pegawai` INT NOT NULL,
+    `tanggal` DATE NOT NULL,
+    `id_jam` INT DEFAULT NULL,
+    `is_libur` TINYINT(1) NOT NULL DEFAULT 0,
+    UNIQUE KEY `unik_pegawai_tanggal` (`id_pegawai`, `tanggal`)
+)");
+
+// 4. Deteksi nama kolom tabel lokasi_absen
+$kolom_lok_db = [];
+$q_cl = mysqli_query($koneksi, "SHOW COLUMNS FROM lokasi_absen");
+if ($q_cl) {
+    while ($c = mysqli_fetch_assoc($q_cl)) {
+        $kolom_lok_db[] = $c['Field'];
+    }
+}
+$lok_col_id   = in_array('id_lokasi', $kolom_lok_db) ? 'id_lokasi' : (in_array('id', $kolom_lok_db) ? 'id' : ($kolom_lok_db[0] ?? 'id_lokasi'));
+$lok_col_nama = in_array('nama_lokasi', $kolom_lok_db) ? 'nama_lokasi' : (in_array('nama', $kolom_lok_db) ? 'nama' : 'nama_lokasi');
+$lok_col_lat  = in_array('latitude', $kolom_lok_db) ? 'latitude' : (in_array('lat', $kolom_lok_db) ? 'lat' : (in_array('lintang', $kolom_lok_db) ? 'lintang' : 'latitude'));
+$lok_col_lng  = in_array('longitude', $kolom_lok_db) ? 'longitude' : (in_array('lng', $kolom_lok_db) ? 'lng' : (in_array('long', $kolom_lok_db) ? 'long' : (in_array('bujur', $kolom_lok_db) ? 'bujur' : 'longitude')));
+$lok_col_rad  = in_array('radius', $kolom_lok_db) ? 'radius' : (in_array('radius_meter', $kolom_lok_db) ? 'radius_meter' : (in_array('jarak', $kolom_lok_db) ? 'jarak' : 'radius'));
+
+function simpanFotoWajah($b64, $sub, $prefix, $id) {
+    if (empty($b64) or strpos($b64, 'data:image/') !== 0) return '';
+    $dir = "../assets/uploads/" . $sub . "/";
+    if (!is_dir($dir)) mkdir($dir, 0777, true);
+    $p = explode(',', $b64);
+    if (count($p) < 2) return '';
+    $img = base64_decode($p[1]);
+    if (!$img) return '';
+    $nama = $prefix . "_" . $id . "_" . date('Ymd_His') . "_" . rand(100, 999) . ".jpg";
+    return file_put_contents($dir . $nama, $img) ? $nama : '';
+}
+
+function simpanBerkasDataDukung($fileArr, $id_pegawai, $status_kerja) {
+    $dir = "../uploads/data_dukung/";
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0755, true);
+    }
+    if (!isset($fileArr) or $fileArr['error'] === UPLOAD_ERR_NO_FILE) {
+        return ['ok' => false, 'msg' => "Berkas data dukung wajib dilampirkan untuk status <b>$status_kerja</b> (PDF, JPG, JPEG, atau PNG)."];
+    }
+    if ($fileArr['error'] !== UPLOAD_ERR_OK) {
+        return ['ok' => false, 'msg' => "Gagal mengunggah berkas data dukung. Silakan coba lagi."];
+    }
+    $ext     = strtolower(pathinfo($fileArr['name'], PATHINFO_EXTENSION));
+    $allowed = ['pdf', 'jpg', 'jpeg', 'png'];
+    if (!in_array($ext, $allowed, true)) {
+        return ['ok' => false, 'msg' => "Format berkas data dukung harus PDF, JPG, JPEG, atau PNG."];
+    }
+    if ((int)$fileArr['size'] > 5 * 1024 * 1024) {
+        return ['ok' => false, 'msg' => "Ukuran berkas data dukung maksimal 5 MB."];
+    }
+    if (function_exists('finfo_open')) {
+        $finfo = @finfo_open(FILEINFO_MIME_TYPE);
+        $mime  = $finfo ? @finfo_file($finfo, $fileArr['tmp_name']) : '';
+        if ($finfo) @finfo_close($finfo);
+        $mime_map = [
+            'pdf'  => ['application/pdf'],
+            'jpg'  => ['image/jpeg', 'image/pjpeg'],
+            'jpeg' => ['image/jpeg', 'image/pjpeg'],
+            'png'  => ['image/png'],
+        ];
+        if (!empty($mime) && isset($mime_map[$ext]) && !in_array($mime, $mime_map[$ext], true)) {
+            return ['ok' => false, 'msg' => "Isi berkas tidak sesuai dengan format ekstensi (MIME tidak valid)."];
+        }
+    }
+    $slug = preg_replace('/[^a-z0-9_]/', '_', strtolower($status_kerja));
+    $nama = "dukung_" . $id_pegawai . "_" . $slug . "_" . date('Ymd_His') . "_" . rand(100, 999) . "." . $ext;
+    if (!move_uploaded_file($fileArr['tmp_name'], $dir . $nama)) {
+        return ['ok' => false, 'msg' => "Gagal menyimpan berkas data dukung ke server."];
+    }
+    return ['ok' => true, 'file' => $nama];
+}
+
+function getAturanJamKerjaHariIni($koneksi, $id_pegawai, $tanggal) {
+    $hari_eng = date('D', strtotime($tanggal));
+    $is_jumat = ($hari_eng == 'Fri');
+
+    $qp = mysqli_query($koneksi, "SELECT tipe_kerja FROM pegawai WHERE id_pegawai='$id_pegawai'");
+    $dp = $qp ? mysqli_fetch_assoc($qp) : [];
+    $tipe_kerja = $dp['tipe_kerja'] ?? 'Reguler';
+
+    // 1. PRIORITAS UTAMA: Cek plotting jadwal spesifik dari menu Master Jadwal (jadwal_shift_pegawai)
+    $q_shift = mysqli_query($koneksi, "SELECT jsp.is_libur, jsp.id_jam AS plot_id_jam, jk.* 
+                                       FROM jadwal_shift_pegawai jsp 
+                                       LEFT JOIN jam_kerja jk ON jsp.id_jam = jk.id_jam 
+                                       WHERE jsp.id_pegawai='$id_pegawai' AND jsp.tanggal='$tanggal' LIMIT 1");
+    if ($q_shift and mysqli_num_rows($q_shift) > 0) {
+        $ds = mysqli_fetch_assoc($q_shift);
+        if ((int)$ds['is_libur'] == 1) {
+            return ['tipe_kerja' => 'Shift', 'status_hari' => 'Libur', 'id_jam' => 0, 'nama_jadwal' => 'Libur Shift', 'jam_masuk' => null, 'jam_pulang' => null, 'toleransi' => 0, 'lintas_hari' => 0];
+        }
+        if (!empty($ds['plot_id_jam'])) {
+            $jm_sk = $ds['jam_masuk_sen_kam'] ?? ($ds['jam_masuk_senin_kamis'] ?? ($ds['jam_masuk'] ?? '08:00:00'));
+            $jp_sk = $ds['jam_pulang_sen_kam'] ?? ($ds['jam_pulang_senin_kamis'] ?? ($ds['jam_pulang'] ?? '16:00:00'));
+            $jm_act = ($is_jumat and !empty($ds['jam_masuk_jumat'])) ? $ds['jam_masuk_jumat'] : $jm_sk;
+            $jp_act = ($is_jumat and !empty($ds['jam_pulang_jumat'])) ? $ds['jam_pulang_jumat'] : $jp_sk;
+            $is_lh  = ((int)($ds['lintas_hari'] ?? 0) === 1 or strtotime($jp_act) < strtotime($jm_act)) ? 1 : 0;
+
+            return [
+                'tipe_kerja'  => 'Shift',
+                'status_hari' => 'Kerja',
+                'id_jam'      => (int)$ds['plot_id_jam'],
+                'nama_jadwal' => $ds['nama_jadwal'] ?? 'Shift',
+                'jam_masuk'   => $jm_act,
+                'jam_pulang'  => $jp_act,
+                'toleransi'   => (int)($ds['toleransi_telat'] ?? ($ds['toleransi'] ?? 0)),
+                'lintas_hari' => $is_lh
+            ];
+        }
+    }
+
+    // 2. Jika tipe kerja Shift namun tanggal ini masih "- Default -", ambil shift default sesuai unit (Pusbangkar / Poliklinik)
+    if ($tipe_kerja == 'Shift') {
+        $unit_peg_d = mysqli_real_escape_string($koneksi, ($p['unit_shift'] ?? 'Pusbangkar') === 'Poliklinik' ? 'Poliklinik' : 'Pusbangkar');
+        $q_def_s = @mysqli_query($koneksi, "SELECT * FROM jam_kerja WHERE kategori='Shift' AND (unit_shift='$unit_peg_d' OR unit_shift='Semua' OR unit_shift='' OR unit_shift IS NULL) ORDER BY (unit_shift='$unit_peg_d') DESC, id_jam ASC LIMIT 1");
+        if (!$q_def_s || mysqli_num_rows($q_def_s) === 0) {
+            $q_def_s = mysqli_query($koneksi, "SELECT * FROM jam_kerja WHERE kategori='Shift' ORDER BY id_jam ASC LIMIT 1");
+        }
+        if ($q_def_s and $ds = mysqli_fetch_assoc($q_def_s)) {
+            $jm_sk = $ds['jam_masuk_sen_kam'] ?? ($ds['jam_masuk_senin_kamis'] ?? ($ds['jam_masuk'] ?? '08:00:00'));
+            $jp_sk = $ds['jam_pulang_sen_kam'] ?? ($ds['jam_pulang_senin_kamis'] ?? ($ds['jam_pulang'] ?? '16:00:00'));
+            $jm_act = ($is_jumat and !empty($ds['jam_masuk_jumat'])) ? $ds['jam_masuk_jumat'] : $jm_sk;
+            $jp_act = ($is_jumat and !empty($ds['jam_pulang_jumat'])) ? $ds['jam_pulang_jumat'] : $jp_sk;
+            $is_lh  = ((int)($ds['lintas_hari'] ?? 0) === 1 or strtotime($jp_act) < strtotime($jm_act)) ? 1 : 0;
+
+            return [
+                'tipe_kerja'  => 'Shift',
+                'status_hari' => 'Kerja',
+                'id_jam'      => (int)($ds['id_jam'] ?? 0),
+                'nama_jadwal' => $ds['nama_jadwal'] ?? 'Shift',
+                'jam_masuk'   => $jm_act,
+                'jam_pulang'  => $jp_act,
+                'toleransi'   => (int)($ds['toleransi_telat'] ?? ($ds['toleransi'] ?? 0)),
+                'lintas_hari' => $is_lh
+            ];
+        }
+    }
+
+    // 3. Aturan Reguler (Sabtu & Minggu Libur)
+    if (in_array($hari_eng, ['Sat', 'Sun'])) {
+        return ['tipe_kerja' => 'Reguler', 'status_hari' => 'Libur', 'id_jam' => 0, 'nama_jadwal' => 'Libur Akhir Pekan', 'jam_masuk' => null, 'jam_pulang' => null, 'toleransi' => 0, 'lintas_hari' => 0];
+    }
+
+    $kat_reguler = 'Normal';
+    $q_rm_cek = @mysqli_query($koneksi, "SELECT mode_ramadhan, ramadhan_mulai, ramadhan_selesai FROM pengaturan WHERE id=1 LIMIT 1");
+    if ($q_rm_cek and $rm_d = mysqli_fetch_assoc($q_rm_cek)) {
+        if ((int)($rm_d['mode_ramadhan'] ?? 0) === 1) {
+            $rm_m = $rm_d['ramadhan_mulai'] ?? '';
+            $rm_s = $rm_d['ramadhan_selesai'] ?? '';
+            if (($rm_m === '' and $rm_s === '') or ($tanggal >= $rm_m and $tanggal <= $rm_s)) {
+                $kat_reguler = 'Ramadhan';
+            }
+        }
+    }
+
+    $q_norm = mysqli_query($koneksi, "SELECT * FROM jam_kerja WHERE kategori='$kat_reguler' ORDER BY id_jam ASC LIMIT 1");
+    if ((!$q_norm or mysqli_num_rows($q_norm) == 0) and $kat_reguler === 'Ramadhan') {
+        $q_norm = mysqli_query($koneksi, "SELECT * FROM jam_kerja WHERE kategori='Normal' ORDER BY id_jam ASC LIMIT 1");
+    }
+    $dn = ($q_norm and mysqli_num_rows($q_norm) > 0) ? mysqli_fetch_assoc($q_norm) : [];
+    $jm_sk = $dn['jam_masuk_sen_kam'] ?? ($dn['jam_masuk_senin_kamis'] ?? ($dn['jam_masuk'] ?? '08:00:00'));
+    $jp_sk = $dn['jam_pulang_sen_kam'] ?? ($dn['jam_pulang_senin_kamis'] ?? ($dn['jam_pulang'] ?? '16:00:00'));
+    $jm_act = ($is_jumat and !empty($dn['jam_masuk_jumat'])) ? $dn['jam_masuk_jumat'] : $jm_sk;
+    $jp_act = ($is_jumat and !empty($dn['jam_pulang_jumat'])) ? $dn['jam_pulang_jumat'] : $jp_sk;
+    $is_lh  = ((int)($dn['lintas_hari'] ?? 0) === 1 or strtotime($jp_act) < strtotime($jm_act)) ? 1 : 0;
+
+    return [
+        'tipe_kerja'  => 'Reguler',
+        'status_hari' => 'Kerja',
+        'id_jam'      => (int)($dn['id_jam'] ?? 0),
+        'nama_jadwal' => $dn['nama_jadwal'] ?? 'Reguler',
+        'jam_masuk'   => $jm_act,
+        'jam_pulang'  => $jp_act,
+        'toleransi'   => (int)($dn['toleransi_telat'] ?? ($dn['toleransi'] ?? 0)),
+        'lintas_hari' => $is_lh
+    ];
+}
+
+$pegawai = mysqli_fetch_assoc(mysqli_query($koneksi, "SELECT p.*, j.nama_jabatan FROM pegawai p LEFT JOIN jabatan j ON p.id_jabatan = j.id_jabatan WHERE p.id_pegawai='$id_pegawai'"));
+$aturan_hari_ini = getAturanJamKerjaHariIni($koneksi, $id_pegawai, $tanggal);
+$aturan_kemarin  = getAturanJamKerjaHariIni($koneksi, $id_pegawai, $kemarin);
+
+if (isset($_POST['simpan_wajah_awal'])) {
+    $b64 = $_POST['foto_wajah_master'] ?? '';
+    if (empty($b64)) {
+        $error = "Kamera belum menangkap foto wajah Anda.";
+    } else {
+        $file_m = simpanFotoWajah($b64, 'wajah_master', 'master', $id_pegawai);
+        if ($file_m != '') {
+            if (!empty($pegawai['foto_wajah_master']) and file_exists("../assets/uploads/wajah_master/" . $pegawai['foto_wajah_master'])) {
+                unlink("../assets/uploads/wajah_master/" . $pegawai['foto_wajah_master']);
+            }
+            mysqli_query($koneksi, "UPDATE pegawai SET foto_wajah_master='$file_m', status_verif_wajah='Menunggu', catatan_verif_akun=NULL WHERE id_pegawai='$id_pegawai'");
+            header("Location: dashboard.php?reg_wajah_ok=1");
+            exit;
+        }
+        $error = "Gagal menyimpan foto ke folder server.";
+    }
+}
+
+// Cek absensi hari ini & absensi shift lintas hari kemarin yang belum pulang
+$absen_hari_ini = mysqli_fetch_assoc(mysqli_query($koneksi, "SELECT * FROM absensi WHERE id_pegawai='$id_pegawai' AND tanggal='$tanggal'"));
+$absen_lintas_kemarin = null;
+if (!$absen_hari_ini and $jam_sekarang < '12:00:00' and (int)$aturan_kemarin['lintas_hari'] === 1) {
+    $qa_kmrn = mysqli_query($koneksi, "SELECT * FROM absensi WHERE id_pegawai='$id_pegawai' AND tanggal='$kemarin' LIMIT 1");
+    if ($qa_kmrn and $rk = mysqli_fetch_assoc($qa_kmrn)) {
+        $jp_kmrn = $rk[$col_pulang] ?? null;
+        if (empty($jp_kmrn) and in_array($rk['status_kerja'] ?? '', ['WFO', 'WFH', 'WFA', 'Dinas Luar', 'Dinas Dalam'])) {
+            $absen_lintas_kemarin = $rk;
+        }
+    }
+}
+
+if (isset($_POST['ubah_password'])) {
+    $lama = $_POST['password_lama'] ?? '';
+    $baru = $_POST['password_baru'] ?? '';
+    $konf = $_POST['konfirmasi_password'] ?? '';
+    $db   = $pegawai['password'] ?? '';
+    $ok   = password_verify($lama, $db) or ($lama === $db);
+    if (!$ok) $error = "Password lama salah!";
+    elseif (strlen($baru) < 4) $error = "Password baru minimal 4 karakter!";
+    elseif ($baru !== $konf) $error = "Konfirmasi password tidak cocok!";
+    else {
+        $simpan = (strpos($db, '$2y$') === 0) ? password_hash($baru, PASSWORD_DEFAULT) : mysqli_real_escape_string($koneksi, $baru);
+        mysqli_query($koneksi, "UPDATE pegawai SET password='$simpan' WHERE id_pegawai='$id_pegawai'");
+        header("Location: dashboard.php?pass_ok=1");
+        exit;
+    }
+}
+
+$kolom_id_jk = '';
+$q_jk = mysqli_query($koneksi, "SHOW COLUMNS FROM jam_kerja");
+if ($q_jk and mysqli_num_rows($q_jk) > 0) $kolom_id_jk = mysqli_fetch_assoc($q_jk)['Field'];
+
+function hitungJarak($lat1, $lon1, $lat2, $lon2) {
+    $dLat = deg2rad($lat2 - $lat1);
+    $dLon = deg2rad($lon2 - $lon1);
+    $a = sin($dLat / 2) * sin($dLat / 2) + cos(deg2rad($lat1)) * cos(deg2rad($lat2)) * sin(deg2rad($dLon / 2)) * sin(deg2rad($dLon / 2));
+    return round(6371000 * (2 * atan2(sqrt($a), sqrt(1 - $a))));
+}
+
+if (isset($_POST['absen_masuk'])) {
+    if (($pegawai['status_verif_wajah'] ?? 'Belum') !== 'Disetujui') {
+        $error = "Registrasi wajah Anda masih menunggu verifikasi &amp; persetujuan Admin sebelum dapat melakukan absensi.";
+    } else {
+    $id_jk   = (int) ($_POST['id_jam_kerja'] ?? 0);
+    $status  = mysqli_real_escape_string($koneksi, $_POST['status_kerja']);
+    $id_lok  = (int) ($_POST['id_lokasi'] ?? 0);
+    $ket_raw = trim($_POST['keterangan'] ?? '');
+    $lat     = (float) ($_POST['lat_user'] ?? 0);
+    $lng     = (float) ($_POST['lng_user'] ?? 0);
+    $b64     = $_POST['foto_wajah'] ?? '';
+    $jarak   = 0;
+    $valid   = true;
+    $f_dukung = '';
+
+    // Rentang tanggal untuk Dinas/Izin/Sakit/Cuti, atau daftar tanggal acak untuk WFH/WFA
+    $tgl_mulai_pengajuan   = $_POST['tanggal_mulai'] ?? $tanggal;
+    $tgl_selesai_pengajuan = $_POST['tanggal_selesai'] ?? $tgl_mulai_pengajuan;
+    $daftar_tgl_acak       = [];
+    if ($status === 'WFO') {
+        $tgl_mulai_pengajuan   = $tanggal;
+        $tgl_selesai_pengajuan = $tanggal;
+    } elseif (in_array($status, ['WFH', 'WFA'], true)) {
+        $raw_acak = explode(',', (string)($_POST['tanggal_acak_list'] ?? ''));
+        foreach ($raw_acak as $ta) {
+            $ta = trim($ta);
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $ta)) {
+                $daftar_tgl_acak[$ta] = $ta;
+            }
+        }
+        ksort($daftar_tgl_acak);
+        $daftar_tgl_acak = array_values($daftar_tgl_acak);
+        if (empty($daftar_tgl_acak)) {
+            $valid = false;
+            $error = "Pilih minimal 1 tanggal untuk pengajuan $status.";
+        }
+    } else {
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl_mulai_pengajuan)) $tgl_mulai_pengajuan = $tanggal;
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl_selesai_pengajuan)) $tgl_selesai_pengajuan = $tgl_mulai_pengajuan;
+        if (strtotime($tgl_selesai_pengajuan) < strtotime($tgl_mulai_pengajuan)) {
+            $valid = false;
+            $error = "Tanggal selesai tidak boleh lebih awal dari tanggal mulai pengajuan.";
+        }
+    }
+
+    // Status yang wajib melampirkan berkas data dukung
+    $status_wajib_dukung = ['Cuti', 'Dinas Luar', 'Dinas Dalam', 'Izin', 'WFH', 'WFA', 'Sakit'];
+
+    if ($valid and $status === 'WFO' and $aturan_hari_ini['status_hari'] == 'Libur') {
+        $valid = false;
+        $error = "Hari ini tercatat sebagai <b>{$aturan_hari_ini['nama_jadwal']}</b>. Hubungi Admin jika ada perubahan jadwal shift.";
+    }
+
+    // Scan muka hanya wajib saat WFO
+    if ($valid and $status === 'WFO' and empty($b64)) {
+        $valid = false;
+        $error = "Scan muka belum terbaca! Nyalakan kamera dan posisikan wajah di dalam bingkai.";
+    }
+
+    // Validasi Anti-Titip Absen WFO (1 Perangkat = 1 Pegawai per Hari)
+    $dev_raw_h      = trim($_POST['device_token_harian'] ?? ($_COOKIE['siap_dev_token'] ?? ''));
+    $dev_hash_h     = hash('sha256', ($dev_raw_h !== '' ? $dev_raw_h : ($_SERVER['REMOTE_ADDR'] ?? '0')) . '|' . ($_SERVER['HTTP_USER_AGENT'] ?? ''));
+    $dev_hash_h_esc = mysqli_real_escape_string($koneksi, $dev_hash_h);
+    if ($valid and $status === 'WFO') {
+        $q_cek_dev_h = @mysqli_query($koneksi, "SELECT a.id_pegawai, p.nama FROM absensi a
+                                                INNER JOIN pegawai p ON a.id_pegawai = p.id_pegawai
+                                                WHERE a.tanggal='$tanggal' AND a.device_hash='$dev_hash_h_esc'
+                                                  AND a.id_pegawai != '$id_pegawai' AND a.status_kerja='WFO' LIMIT 1");
+        if ($q_cek_dev_h && mysqli_num_rows($q_cek_dev_h) > 0) {
+            $r_dev_h = mysqli_fetch_assoc($q_cek_dev_h);
+            $valid   = false;
+            $error   = "Perangkat ini sudah dipakai absen WFO oleh <b>" . htmlspecialchars($r_dev_h['nama']) . "</b> hari ini. Tidak diperbolehkan membantu absenkan / titip absen akun lain!";
+        }
+    }
+
+    if ($valid and in_array($status, $status_wajib_dukung, true)) {
+        $res_dukung = simpanBerkasDataDukung($_FILES['file_dukung'] ?? null, $id_pegawai, $status);
+        if (!$res_dukung['ok']) {
+            $valid = false;
+            $error = $res_dukung['msg'];
+        } else {
+            $f_dukung = mysqli_real_escape_string($koneksi, $res_dukung['file']);
+        }
+    }
+
+    $set_keamanan_pgw = getPengaturanKeamananAbsen($koneksi);
+    $ip_user_absen    = getClientIPAbsen();
+    $ua_user_absen    = substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 255);
+    $akurasi_gps_post = (isset($_POST['akurasi_gps']) && $_POST['akurasi_gps'] !== '') ? (float)$_POST['akurasi_gps'] : null;
+    $is_ip_kantor_now = cekIpSesuaiKantor($ip_user_absen, $set_keamanan_pgw['daftar_ip_kantor']);
+
+    if ($valid and $status == 'WFO') {
+        $ql = mysqli_query($koneksi, "SELECT * FROM lokasi_absen WHERE `$lok_col_id`='$id_lok'");
+        if ($ql and mysqli_num_rows($ql) > 0) {
+            $lok = mysqli_fetch_assoc($ql);
+            $ip_wifi_kampus = trim($lok['ip_wifi'] ?? '');
+            $is_ip_kantor_now = cekIpUntukLokasi($ip_user_absen, $ip_wifi_kampus, $set_keamanan_pgw['daftar_ip_kantor']);
+            if ($set_keamanan_pgw['wajib_wifi_wfo'] === 1 and ($ip_wifi_kampus !== '' || $set_keamanan_pgw['daftar_ip_kantor'] !== '') and !$is_ip_kantor_now) {
+                $valid = false;
+                $nm_kps = htmlspecialchars($lok[$lok_col_nama] ?? 'Kampus');
+                $error = "Absen WFO di <b>{$nm_kps}</b> ditolak! Anda wajib terhubung ke jaringan WiFi kampus tersebut (IP Anda: <b>" . htmlspecialchars($ip_user_absen) . "</b>).";
+            }
+
+            $lk  = (float) ($lok[$lok_col_lat] ?? 0);
+            $lg  = (float) ($lok[$lok_col_lng] ?? 0);
+            $rad = (int) ($lok[$lok_col_rad] ?? 100);
+            if ($valid and $lk != 0 and $lg != 0) {
+                if ($lat == 0 or $lng == 0) {
+                    $valid = false;
+                    $error = "Koordinat GPS belum terbaca! Pastikan izin lokasi (GPS) aktif di browser/HP Anda, lalu klik tombol <b>Refresh GPS</b>.";
+                } else {
+                    $jarak = hitungJarak($lat, $lng, $lk, $lg);
+                    if ($jarak > $rad) {
+                        $valid = false;
+                        $error = "Absen ditolak! Jarak Anda <b>{$jarak} m</b> dari titik kampus (Maksimal radius: <b>{$rad} m</b>).";
+                    }
+                }
+            }
+        }
+    }
+
+    if ($valid) {
+        $anomali_eval = ['flag' => 0, 'catatan' => ''];
+        if (in_array($status, ['WFO', 'WFH', 'WFA']) and $set_keamanan_pgw['deteksi_anomali_gps'] === 1) {
+            $anomali_eval = evaluasiAnomaliGpsDanPerangkat(
+                $koneksi,
+                $id_pegawai,
+                $tanggal,
+                $lat,
+                $lng,
+                $akurasi_gps_post,
+                $ip_user_absen,
+                $ua_user_absen,
+                $is_ip_kantor_now
+            );
+        }
+        $ip_esc_abs  = mysqli_real_escape_string($koneksi, $ip_user_absen);
+        $ua_esc_abs  = mysqli_real_escape_string($koneksi, $ua_user_absen);
+        $akr_sql_abs = ($akurasi_gps_post !== null) ? "'" . number_format($akurasi_gps_post, 2, '.', '') . "'" : "NULL";
+        $flg_anom    = (int)$anomali_eval['flag'];
+        $cat_anom    = mysqli_real_escape_string($koneksi, $anomali_eval['catatan']);
+
+        $f_masuk = ($status === 'WFO') ? simpanFotoWajah($b64, 'absensi', 'masuk', $id_pegawai) : '';
+        $st_wkt  = 'Tepat Waktu';
+
+        if ($status === 'WFO') {
+            if ($aturan_hari_ini['tipe_kerja'] == 'Shift' and $aturan_hari_ini['id_jam'] > 0) {
+                $jma = $aturan_hari_ini['jam_masuk'];
+                $tol = (int) $aturan_hari_ini['toleransi'];
+            } else {
+                $jma = $aturan_hari_ini['jam_masuk'] ?? '08:00:00';
+                $tol = (int) ($aturan_hari_ini['toleransi'] ?? 0);
+                $qj  = ($id_jk > 0 and $kolom_id_jk != '') ? mysqli_query($koneksi, "SELECT * FROM jam_kerja WHERE `$kolom_id_jk`='$id_jk'") : null;
+                if ($qj and mysqli_num_rows($qj) > 0) {
+                    $dj  = mysqli_fetch_assoc($qj);
+                    $jma = ($hari_ini == 'Friday' and !empty($dj['jam_masuk_jumat'])) ? $dj['jam_masuk_jumat'] : ($dj['jam_masuk_sen_kam'] ?? ($dj['jam_masuk_senin_kamis'] ?? ($dj['jam_masuk'] ?? $jma)));
+                    $tol = (int) ($dj['toleransi_telat'] ?? ($dj['toleransi'] ?? $tol));
+                }
+            }
+
+            if ($jma and $jam_sekarang > date('H:i:s', strtotime($jma . " +{$tol} minutes"))) {
+                $st_wkt = 'Terlambat';
+            }
+        }
+
+        $st_fin = in_array($status, ['WFO', 'WFH', 'WFA']) ? 'Hadir' : $status;
+
+        $ket_final = $ket_raw;
+        if (in_array($status, ['WFH', 'WFA'], true) && count($daftar_tgl_acak) > 1) {
+            $lbl_acak = implode(', ', array_map(fn($t) => date('d/m', strtotime($t)), $daftar_tgl_acak));
+            $ket_final = ($ket_final !== '') ? "$ket_final (Tgl: $lbl_acak)" : "Tgl: $lbl_acak";
+        } elseif (!in_array($status, ['WFO', 'WFH', 'WFA'], true) and $tgl_mulai_pengajuan !== $tgl_selesai_pengajuan) {
+            $info_tgl = "Pengajuan " . date('d/m/Y', strtotime($tgl_mulai_pengajuan)) . " s.d. " . date('d/m/Y', strtotime($tgl_selesai_pengajuan));
+            $ket_final = ($ket_final !== '') ? "$ket_final ($info_tgl)" : $info_tgl;
+        }
+        $ket = mysqli_real_escape_string($koneksi, $ket_final);
+
+        // Deteksi kolom tabel absensi yang tersedia
+        $q_cols_abs = mysqli_query($koneksi, "SHOW COLUMNS FROM absensi");
+        $kolom_meta = [];
+        if ($q_cols_abs) {
+            while ($ca = mysqli_fetch_assoc($q_cols_abs)) {
+                $kolom_meta[$ca['Field']] = $ca;
+            }
+        }
+
+        // Daftar hari libur nasional dalam rentang tanggal pengajuan
+        $libur_rentang = [];
+        $q_hl_r = @mysqli_query($koneksi, "SELECT tanggal FROM hari_libur WHERE tanggal BETWEEN '$tgl_mulai_pengajuan' AND '$tgl_selesai_pengajuan'");
+        if ($q_hl_r) {
+            while ($rhl = mysqli_fetch_assoc($q_hl_r)) {
+                $libur_rentang[$rhl['tanggal']] = true;
+            }
+        }
+
+        // Susun daftar tanggal yang diproses (WFH/WFA pakai tanggal acak terpilih; lainnya pakai rentang)
+        $daftar_tgl_proses = [];
+        if (in_array($status, ['WFH', 'WFA'], true)) {
+            $daftar_tgl_proses = $daftar_tgl_acak;
+        } else {
+            $curr_ts = strtotime($tgl_mulai_pengajuan);
+            $end_ts  = strtotime($tgl_selesai_pengajuan);
+            while ($curr_ts <= $end_ts) {
+                $tgl_iter = date('Y-m-d', $curr_ts);
+                $aturan_iter = getAturanJamKerjaHariIni($koneksi, $id_pegawai, $tgl_iter);
+                $lewati_hari = false;
+                if ($status !== 'WFO' and $tgl_mulai_pengajuan !== $tgl_selesai_pengajuan) {
+                    if ($aturan_iter['status_hari'] === 'Libur' or isset($libur_rentang[$tgl_iter])) {
+                        $lewati_hari = true;
+                    }
+                }
+                if (!$lewati_hari) {
+                    $daftar_tgl_proses[] = $tgl_iter;
+                }
+                $curr_ts = strtotime('+1 day', $curr_ts);
+            }
+        }
+
+        $jml_hari_tercatat = 0;
+        foreach ($daftar_tgl_proses as $tgl_iter) {
+            $aturan_iter = getAturanJamKerjaHariIni($koneksi, $id_pegawai, $tgl_iter);
+            if (true) {
+                $is_wfh_wfa_sub = in_array($status, ['WFH', 'WFA'], true);
+                $jm_simpan = ($status === 'WFO')
+                    ? "'$jam_sekarang'"
+                    : ($is_wfh_wfa_sub ? "NULL" : (!empty($aturan_iter['jam_masuk']) ? "'" . $aturan_iter['jam_masuk'] . "'" : "'07:30:00'"));
+                $jp_simpan = ($status === 'WFO' || $is_wfh_wfa_sub)
+                    ? "NULL"
+                    : (!empty($aturan_iter['jam_pulang']) ? "'" . $aturan_iter['jam_pulang'] . "'" : "'16:00:00'");
+
+                $cek_sudah_ada = mysqli_query($koneksi, "SELECT * FROM absensi WHERE id_pegawai='$id_pegawai' AND tanggal='$tgl_iter' LIMIT 1");
+                if ($cek_sudah_ada and mysqli_num_rows($cek_sudah_ada) > 0) {
+                    $upd_parts = [
+                        "status='$st_fin'",
+                        "status_kerja='$status'",
+                        "status_waktu='Tepat Waktu'",
+                        "keterangan='$ket'"
+                    ];
+                    if ($status !== 'WFO') {
+                        $upd_parts[] = "jam_masuk=$jm_simpan";
+                        $upd_parts[] = "`$col_pulang`=$jp_simpan";
+                    }
+                    if ($f_dukung !== '' and isset($kolom_meta['file_dukung'])) {
+                        $upd_parts[] = "file_dukung='$f_dukung'";
+                    }
+                    if ($lat != 0 and $lng != 0) {
+                        if (isset($kolom_meta['lat_absen'])) $upd_parts[] = "lat_absen='$lat'";
+                        if (isset($kolom_meta['lng_absen'])) $upd_parts[] = "lng_absen='$lng'";
+                    }
+                    if (isset($kolom_meta['ip_absen'])) {
+                        $upd_parts[] = "ip_absen='$ip_esc_abs'";
+                    }
+                    mysqli_query($koneksi, "UPDATE absensi SET " . implode(', ', $upd_parts) . " WHERE id_pegawai='$id_pegawai' AND tanggal='$tgl_iter'");
+                } else {
+                    $data_insert = [
+                        'id_pegawai'   => "'$id_pegawai'",
+                        'tanggal'      => "'$tgl_iter'",
+                        'jam_masuk'    => $jm_simpan,
+                        $col_pulang    => $jp_simpan,
+                        'status'       => "'$st_fin'",
+                        'status_kerja' => "'$status'",
+                        'status_waktu' => "'$st_wkt'",
+                        'id_lokasi'    => ($status == 'WFO' and $id_lok > 0) ? "'$id_lok'" : "NULL",
+                        'keterangan'   => "'$ket'",
+                        'lat_absen'    => "'$lat'",
+                        'lng_absen'    => "'$lng'",
+                        'jarak_meter'  => "'$jarak'",
+                        'foto_masuk'      => ($f_masuk != '') ? "'$f_masuk'" : "NULL",
+                        'file_dukung'     => ($f_dukung != '') ? "'$f_dukung'" : "NULL",
+                        'ip_absen'        => "'$ip_esc_abs'",
+                        'user_agent'      => "'$ua_esc_abs'",
+                        'akurasi_gps'     => $akr_sql_abs,
+                        'flag_anomali'    => "'$flg_anom'",
+                        'catatan_anomali' => ($cat_anom !== '') ? "'$cat_anom'" : "NULL",
+                        'device_hash'     => ($status === 'WFO') ? "'$dev_hash_h_esc'" : "NULL"
+                    ];
+
+                    foreach ($kolom_meta as $field => $ca) {
+                        if ($field == 'id_jam' or $field == 'id_jam_kerja') {
+                            $val_jk = ($id_jk > 0) ? $id_jk : (int)$aturan_iter['id_jam'];
+                            $data_insert[$field] = ($val_jk > 0) ? "'$val_jk'" : "NULL";
+                        } elseif (!isset($data_insert[$field]) and $ca['Null'] == 'NO' and $ca['Default'] === null and strpos($ca['Extra'], 'auto_increment') === false) {
+                            $tipe = strtolower($ca['Type']);
+                            if (strpos($tipe, 'int') !== false or strpos($tipe, 'decimal') !== false or strpos($tipe, 'float') !== false) {
+                                $data_insert[$field] = "'0'";
+                            } elseif (strpos($tipe, 'date') !== false) {
+                                $data_insert[$field] = "'$tgl_iter'";
+                            } elseif (strpos($tipe, 'time') !== false) {
+                                $data_insert[$field] = "'$jam_sekarang'";
+                            } else {
+                                $data_insert[$field] = "'-'";
+                            }
+                        }
+                    }
+
+                    $cols_final = [];
+                    $vals_final = [];
+                    foreach ($data_insert as $k => $v) {
+                        if (isset($kolom_meta[$k])) {
+                            $cols_final[] = "`$k`";
+                            $vals_final[] = $v;
+                        }
+                    }
+                    mysqli_query($koneksi, "INSERT INTO absensi (" . implode(', ', $cols_final) . ") VALUES (" . implode(', ', $vals_final) . ")");
+                }
+                $jml_hari_tercatat++;
+            }
+        }
+
+        if ($status === 'WFO') {
+            header("Location: dashboard.php?sukses=1");
+        } elseif (in_array($status, ['WFH', 'WFA'], true)) {
+            $lbl_tgl_ok = implode(', ', array_map(fn($t) => date('d/m/Y', strtotime($t)), $daftar_tgl_acak));
+            $info_sukses = urlencode("Pengajuan izin <b>$status</b> untuk <b>$jml_hari_tercatat tanggal</b> ($lbl_tgl_ok) berhasil dikirim. Setelah disetujui Admin, silakan lakukan <b>Absen Masuk &amp; Pulang</b> seperti biasa dengan GPS aktif!");
+            header("Location: dashboard.php?sukses_rentang=" . $info_sukses);
+        } else {
+            $info_sukses = urlencode("Pengajuan <b>$status</b> berhasil dicatat otomatis untuk <b>$jml_hari_tercatat hari kerja</b> (" . date('d/m/Y', strtotime($tgl_mulai_pengajuan)) . " s.d. " . date('d/m/Y', strtotime($tgl_selesai_pengajuan)) . ") dan langsung masuk ke Rekap Absensi!");
+            header("Location: dashboard.php?sukses_rentang=" . $info_sukses);
+        }
+        exit;
+    }
+    }
+}
+
+if (isset($_POST['simpan_laporan_wfa'])) {
+    $link_wfa = trim($_POST['link_laporan_wfa'] ?? '');
+    $q_ab_l   = mysqli_query($koneksi, "SELECT id_absensi, status_kerja FROM absensi WHERE id_pegawai='$id_pegawai' AND tanggal='$tanggal' LIMIT 1");
+    $r_ab_l   = ($q_ab_l && mysqli_num_rows($q_ab_l) > 0) ? mysqli_fetch_assoc($q_ab_l) : null;
+    $st_lap_ok = strtoupper(trim($r_ab_l['status_kerja'] ?? ''));
+    if (!$r_ab_l || !in_array($st_lap_ok, ['WFH', 'WFA'], true)) {
+        $error = "Input link laporan harian Google Drive hanya tersedia untuk status kehadiran WFH/WFA hari ini.";
+    } elseif ($link_wfa === '' || !filter_var($link_wfa, FILTER_VALIDATE_URL)) {
+        $error = "Masukkan tautan (URL) Google Drive yang valid (diawali https://).";
+    } else {
+        $host_wfa = strtolower(parse_url($link_wfa, PHP_URL_HOST) ?? '');
+        if (!in_array($host_wfa, ['drive.google.com', 'docs.google.com'], true)) {
+            $error = "Tautan laporan harus berasal dari Google Drive / Google Docs (drive.google.com atau docs.google.com).";
+        } else {
+            $link_wfa_esc = mysqli_real_escape_string($koneksi, $link_wfa);
+            mysqli_query($koneksi, "UPDATE absensi SET link_laporan_wfa='$link_wfa_esc' WHERE id_absensi='" . (int)$r_ab_l['id_absensi'] . "'");
+            header("Location: dashboard.php?sukses=1&pesan=" . urlencode("Link laporan harian WFA (Google Drive) berhasil disimpan."));
+            exit;
+        }
+    }
+}
+
+if (isset($_POST['absen_masuk_wfh_wfa'])) {
+    if (($pegawai['status_verif_wajah'] ?? 'Belum') !== 'Disetujui') {
+        $error = "Registrasi wajah Anda masih menunggu verifikasi Admin.";
+    } else {
+        $q_ab_wfh = mysqli_query($koneksi, "SELECT * FROM absensi WHERE id_pegawai='$id_pegawai' AND tanggal='$tanggal' LIMIT 1");
+        $r_ab_wfh = ($q_ab_wfh && mysqli_num_rows($q_ab_wfh) > 0) ? mysqli_fetch_assoc($q_ab_wfh) : null;
+        if (!$r_ab_wfh || !in_array($r_ab_wfh['status_kerja'], ['WFH', 'WFA'], true)) {
+            $error = "Data izin WFH/WFA untuk hari ini tidak ditemukan.";
+        } elseif (($r_ab_wfh['status_verif'] ?? 'Menunggu') !== 'Disetujui') {
+            $error = "Pengajuan WFH/WFA Anda belum disetujui oleh Admin.";
+        } elseif (!empty($r_ab_wfh['jam_masuk'])) {
+            $error = "Anda sudah mencatat absen masuk WFH/WFA hari ini.";
+        } else {
+            $lat_w = (float)($_POST['lat_user'] ?? 0);
+            $lng_w = (float)($_POST['lng_user'] ?? 0);
+            $b64_w = $_POST['foto_wajah'] ?? '';
+            $akr_w = (isset($_POST['akurasi_gps']) && $_POST['akurasi_gps'] !== '') ? (int)$_POST['akurasi_gps'] : null;
+
+            $dev_raw_w      = trim($_POST['device_token_harian'] ?? ($_COOKIE['siap_dev_token'] ?? ''));
+            $dev_hash_w     = hash('sha256', ($dev_raw_w !== '' ? $dev_raw_w : getClientIPAbsen()) . '|' . ($_SERVER['HTTP_USER_AGENT'] ?? ''));
+            $dev_hash_w_esc = mysqli_real_escape_string($koneksi, $dev_hash_w);
+
+            $q_cek_dev_w = @mysqli_query($koneksi, "SELECT a.id_pegawai, p.nama FROM absensi a
+                                                    INNER JOIN pegawai p ON a.id_pegawai = p.id_pegawai
+                                                    WHERE a.tanggal='$tanggal' AND a.device_hash='$dev_hash_w_esc'
+                                                      AND a.id_pegawai != '$id_pegawai' LIMIT 1");
+            if ($q_cek_dev_w && mysqli_num_rows($q_cek_dev_w) > 0) {
+                $r_dw = mysqli_fetch_assoc($q_cek_dev_w);
+                $error = "Perangkat ini sudah dipakai absen oleh <b>" . htmlspecialchars($r_dw['nama']) . "</b> hari ini. Dilarang titip absen!";
+            } elseif ($lat_w == 0 || $lng_w == 0) {
+                $error = "Koordinat GPS belum terbaca! Aktifkan izin lokasi lalu klik <b>Refresh GPS</b> agar titik lokasi WFH/WFA Anda tercatat.";
+            } elseif (empty($b64_w)) {
+                $error = "Scan muka belum terbaca! Nyalakan kamera dan posisikan wajah di dalam bingkai.";
+            } else {
+                $f_masuk_w = simpanFotoWajah($b64_w, 'absensi', 'masuk', $id_pegawai);
+                $st_wkt_w  = 'Tepat Waktu';
+                if (!empty($aturan_hari_ini['jam_masuk'])) {
+                    $tol_w = (int)($aturan_hari_ini['toleransi'] ?? 0);
+                    if ($jam_sekarang > date('H:i:s', strtotime($aturan_hari_ini['jam_masuk'] . " +{$tol_w} minutes"))) {
+                        $st_wkt_w = 'Terlambat';
+                    }
+                }
+                $ip_esc_w  = mysqli_real_escape_string($koneksi, getClientIPAbsen());
+                $ua_esc_w  = mysqli_real_escape_string($koneksi, substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 250));
+                $akr_sql_w = ($akr_w !== null) ? "'$akr_w'" : "NULL";
+                $fm_sql_w  = ($f_masuk_w !== '') ? ", foto_masuk='$f_masuk_w'" : "";
+
+                mysqli_query($koneksi, "UPDATE absensi SET
+                                        jam_masuk='$jam_sekarang',
+                                        status_waktu='$st_wkt_w',
+                                        lat_absen='$lat_w',
+                                        lng_absen='$lng_w',
+                                        jarak_meter='0',
+                                        ip_absen='$ip_esc_w',
+                                        user_agent='$ua_esc_w',
+                                        akurasi_gps=$akr_sql_w,
+                                        device_hash='$dev_hash_w_esc'
+                                        $fm_sql_w
+                                        WHERE id_pegawai='$id_pegawai' AND tanggal='$tanggal'");
+                header("Location: dashboard.php?sukses=1");
+                exit;
+            }
+        }
+    }
+}
+
+if (isset($_POST['absen_pulang'])) {
+    $b64_p = $_POST['foto_wajah_pulang'] ?? '';
+    $tgl_target_pulang = mysqli_real_escape_string($koneksi, $_POST['tanggal_target_pulang'] ?? $tanggal);
+    if (empty($b64_p)) {
+        $error = "Scan muka pulang belum terbaca!";
+    } else {
+        $f_pulang = simpanFotoWajah($b64_p, 'absensi', 'pulang', $id_pegawai);
+        $fp_sql = ($f_pulang != '') ? ", foto_pulang='$f_pulang'" : "";
+        mysqli_query($koneksi, "UPDATE absensi SET `$col_pulang`='$jam_sekarang' $fp_sql WHERE id_pegawai='$id_pegawai' AND tanggal='$tgl_target_pulang'");
+        header("Location: dashboard.php?pulang=1");
+        exit;
+    }
+}
+
+$sudah_daftar_wajah = (!empty($pegawai['foto_wajah_master']) and file_exists("../assets/uploads/wajah_master/" . $pegawai['foto_wajah_master']));
+$status_verif_wajah = $pegawai['status_verif_wajah'] ?? ($sudah_daftar_wajah ? 'Disetujui' : 'Belum');
+$mode_atur_ulang    = (isset($_GET['atur_wajah']) and $_GET['atur_wajah'] == '1');
+$daftar_jam_kerja   = mysqli_query($koneksi, "SELECT * FROM jam_kerja ORDER BY kategori DESC, id_jam ASC");
+
+$list_lokasi_arr = [];
+$q_lok_all = mysqli_query($koneksi, "SELECT * FROM lokasi_absen ORDER BY `$lok_col_id` ASC");
+if ($q_lok_all) {
+    while ($rl = mysqli_fetch_assoc($q_lok_all)) {
+        $list_lokasi_arr[] = [
+            'id'     => (int)($rl[$lok_col_id] ?? 0),
+            'nama'   => $rl[$lok_col_nama] ?? 'Kampus',
+            'lat'    => (float)($rl[$lok_col_lat] ?? 0),
+            'lng'    => (float)($rl[$lok_col_lng] ?? 0),
+            'radius' => (int)($rl[$lok_col_rad] ?? 100)
+        ];
+    }
+}
+
+// Ambil 10 riwayat absensi terakhir untuk dipantau pegawai di dashboard
+$col_jk_abs = '';
+$q_ca = mysqli_query($koneksi, "SHOW COLUMNS FROM absensi");
+while ($ca = mysqli_fetch_assoc($q_ca)) {
+    if (in_array($ca['Field'], ['id_jam', 'id_jam_kerja'])) {
+        $col_jk_abs = $ca['Field'];
+        break;
+    }
+}
+$join_jk = ($col_jk_abs !== '') ? "LEFT JOIN jam_kerja jk ON a.`$col_jk_abs` = jk.id_jam" : "";
+$sel_jk  = ($col_jk_abs !== '') ? ", jk.nama_jadwal, jk.lintas_hari" : ", '' AS nama_jadwal, 0 AS lintas_hari";
+$q_riwayat_recent = mysqli_query($koneksi, "SELECT a.* $sel_jk 
+                                            FROM absensi a 
+                                            $join_jk 
+                                            WHERE a.id_pegawai='$id_pegawai' 
+                                            ORDER BY a.tanggal DESC LIMIT 10");
+
+// Hitung Rekap Kehadiran, Keterlambatan & Pengurang P2 Bulan Berjalan
+$bln_ini_ym   = date('Y-m');
+$thn_ini_num  = (int) date('Y');
+$bln_ini_num  = (int) date('m');
+$jml_hari_bln = cal_days_in_month(CAL_GREGORIAN, $bln_ini_num, $thn_ini_num);
+
+$jm_std_d = '07:30:00'; $jp_std_d = '16:00:00';
+$jm_jum_d = '07:30:00'; $jp_jum_d = '16:30:00';
+$kat_dash_std = 'Normal';
+$q_rm_dash = @mysqli_query($koneksi, "SELECT mode_ramadhan FROM pengaturan WHERE id=1 LIMIT 1");
+if ($q_rm_dash and $rm_d_row = mysqli_fetch_assoc($q_rm_dash)) {
+    if ((int)($rm_d_row['mode_ramadhan'] ?? 0) === 1) $kat_dash_std = 'Ramadhan';
+}
+$q_jks_d = mysqli_query($koneksi, "SELECT * FROM jam_kerja WHERE kategori='$kat_dash_std' ORDER BY id_jam ASC LIMIT 1");
+if (!$q_jks_d or mysqli_num_rows($q_jks_d) == 0) {
+    $q_jks_d = mysqli_query($koneksi, "SELECT * FROM jam_kerja LIMIT 1");
+}
+if ($q_jks_d and mysqli_num_rows($q_jks_d) > 0) {
+    $jks_d = mysqli_fetch_assoc($q_jks_d);
+    $jm_std_d = $jks_d['jam_masuk_senin_kamis'] ?? ($jks_d['jam_masuk_sen_kam'] ?? ($jks_d['jam_masuk'] ?? '07:30:00'));
+    $jp_std_d = $jks_d['jam_pulang_senin_kamis'] ?? ($jks_d['jam_pulang_sen_kam'] ?? ($jks_d['jam_pulang'] ?? '16:00:00'));
+    $jm_jum_d = !empty($jks_d['jam_masuk_jumat']) ? $jks_d['jam_masuk_jumat'] : $jm_std_d;
+    $jp_jum_d = !empty($jks_d['jam_pulang_jumat']) ? $jks_d['jam_pulang_jumat'] : $jp_std_d;
+}
+
+$map_hl_dash = [];
+$q_hl_dash = @mysqli_query($koneksi, "SELECT tanggal FROM hari_libur WHERE tanggal LIKE '$bln_ini_ym%'");
+if ($q_hl_dash) {
+    while ($rhl_d = mysqli_fetch_assoc($q_hl_dash)) {
+        $map_hl_dash[$rhl_d['tanggal']] = true;
+    }
+}
+
+$hari_std_d = 0;
+for ($ds = 1; $ds <= $jml_hari_bln; $ds++) {
+    $tgl_ds = sprintf('%04d-%02d-%02d', $thn_ini_num, $bln_ini_num, $ds);
+    if ($tgl_ds > $tanggal) break;
+    if ((int)date('N', strtotime($tgl_ds)) <= 5 and !isset($map_hl_dash[$tgl_ds])) $hari_std_d++;
+}
+$detik_per_hari_d = ($kat_dash_std === 'Ramadhan') ? 23400 : 27000;
+$detik_std_d = $hari_std_d * $detik_per_hari_d;
+
+$d_hadir = 0; $d_telat = 0; $d_isc = 0; $d_detik_telat = 0;
+$q_bln_ini = mysqli_query($koneksi, "SELECT * FROM absensi WHERE id_pegawai='$id_pegawai' AND tanggal LIKE '$bln_ini_ym%' AND tanggal <= '$tanggal'");
+if ($q_bln_ini) {
+    while ($ab = mysqli_fetch_assoc($q_bln_ini)) {
+        $st_ab = strtolower(!empty($ab['status_kerja']) ? $ab['status_kerja'] : ($ab['status'] ?? ''));
+        if (in_array($st_ab, ['wfo', 'wfh', 'wfa', 'hadir', 'dinas luar', 'dinas dalam'])) {
+            $d_hadir++;
+            if (strtolower($ab['status_waktu'] ?? '') === 'terlambat') $d_telat++;
+        } elseif (in_array($st_ab, ['izin', 'sakit', 'cuti'])) {
+            $d_isc++;
+        }
+        if (in_array($st_ab, ['wfo', 'wfh', 'wfa', 'hadir'])) {
+            $h_ab = date('N', strtotime($ab['tanggal']));
+            $jmt = ($h_ab == 5) ? $jm_jum_d : $jm_std_d;
+            $jpt = ($h_ab == 5) ? $jp_jum_d : $jp_std_d;
+            if (!empty($ab['jam_masuk']) and strtotime($ab['jam_masuk']) > strtotime($jmt)) {
+                $d_detik_telat += (strtotime($ab['jam_masuk']) - strtotime($jmt));
+            }
+            if (!empty($ab['jam_keluar']) and strtotime($ab['jam_keluar']) < strtotime($jpt)) {
+                $d_detik_telat += (strtotime($jpt) - strtotime($ab['jam_keluar']));
+            }
+        }
+    }
+}
+$d_tk = max(0, $hari_std_d - ($d_hadir + $d_isc));
+$d_tot_kurang = $d_detik_telat + ($d_tk * $detik_per_hari_d);
+$d_detik_hadir = max(0, $detik_std_d - $d_tot_kurang);
+$d_persen_hadir = ($detik_std_d > 0) ? ($d_detik_hadir / $detik_std_d) * 100 : 0;
+$d_jam_telat = ($d_detik_telat > 0) ? (int)ceil($d_detik_telat / 3600) : 0;
+$d_persen_p2 = ($d_jam_telat * 0.50) + ($d_tk * 4.50);
+
+function fmtDurasiDash($detik) {
+    $detik = max(0, (int) round($detik));
+    return sprintf("%d:%02d:%02d", floor($detik / 3600), floor(($detik % 3600) / 60), $detik % 60);
+}
+
+// Hitung & Ambil Rekap Kehadiran Apel & Upacara Bulan Berjalan untuk Pegawai
+$list_rekap_au_dash = [];
+$d_absen_apel       = 0;
+$d_absen_upacara    = 0;
+$is_tubel_dash      = ((int)($pegawai['is_tugas_belajar'] ?? 0) === 1);
+$set_au_dash        = getPengaturanApelUpacara($koneksi);
+$metode_global_dash = $set_au_dash['metode_absen'];
+
+$cek_tbl_jadwal_au = @mysqli_query($koneksi, "SHOW TABLES LIKE 'jadwal_apel_upacara'");
+if ($cek_tbl_jadwal_au and mysqli_num_rows($cek_tbl_jadwal_au) > 0) {
+    $q_jad_au = mysqli_query($koneksi, "SELECT * FROM jadwal_apel_upacara WHERE periode='$bln_ini_ym' ORDER BY tanggal ASC");
+    if ($q_jad_au) {
+        while ($j = mysqli_fetch_assoc($q_jad_au)) {
+            $id_j  = (int)$j['id_jadwal'];
+            $tgl_j = $j['tanggal'];
+            $jns_j = $j['jenis'] ?? 'Apel';
+            $bts_j = !empty($j['batas_jam_finger']) ? $j['batas_jam_finger'] : '08:15:00';
+
+            $ov_row_dash = null;
+            $cek_tbl_log_au = @mysqli_query($koneksi, "SHOW TABLES LIKE 'log_apel_upacara_pegawai'");
+            if ($cek_tbl_log_au and mysqli_num_rows($cek_tbl_log_au) > 0) {
+                $q_ov = mysqli_query($koneksi, "SELECT * FROM log_apel_upacara_pegawai WHERE id_jadwal='$id_j' AND id_pegawai='$id_pegawai' LIMIT 1");
+                if ($q_ov and mysqli_num_rows($q_ov) > 0) {
+                    $ov_row_dash = mysqli_fetch_assoc($q_ov);
+                }
+            }
+
+            // Cek catatan absensi & jadwal Libur Shift pada tanggal jadwal
+            $q_ab_au = mysqli_query($koneksi, "SELECT status_kerja, status, jam_masuk FROM absensi WHERE id_pegawai='$id_pegawai' AND tanggal='$tgl_j' LIMIT 1");
+            $ab_au   = ($q_ab_au and mysqli_num_rows($q_ab_au) > 0) ? mysqli_fetch_assoc($q_ab_au) : null;
+            $is_lsh_d = false;
+            $q_ls_d1 = @mysqli_query($koneksi, "SELECT 1 FROM jadwal_shift_pegawai WHERE id_pegawai='$id_pegawai' AND tanggal='$tgl_j' AND is_libur=1 LIMIT 1");
+            if ($q_ls_d1 && mysqli_num_rows($q_ls_d1) > 0) $is_lsh_d = true;
+            if (!$is_lsh_d) {
+                $q_ls_d2 = @mysqli_query($koneksi, "SELECT 1 FROM jadwal_libur_shift WHERE id_pegawai='$id_pegawai' AND tanggal='$tgl_j' LIMIT 1");
+                if ($q_ls_d2 && mysqli_num_rows($q_ls_d2) > 0) $is_lsh_d = true;
+            }
+
+            $jam_finger_au = !empty($ab_au['jam_masuk']) ? substr($ab_au['jam_masuk'], 0, 5) : '-';
+            $eval_dash     = evaluasiKehadiranApelUpacara($j, $ov_row_dash, $ab_au, $metode_global_dash, $is_tubel_dash, $tanggal, $is_lsh_d);
+            $status_au_txt = $eval_dash['status_label'];
+            $is_tidak_hadir = $eval_dash['is_potong'];
+
+            if ($is_tidak_hadir) {
+                if ($jns_j === 'Upacara') $d_absen_upacara++;
+                else $d_absen_apel++;
+            }
+
+            $list_rekap_au_dash[] = [
+                'tanggal'       => $tgl_j,
+                'jenis'         => $jns_j,
+                'keterangan'    => $j['keterangan'] ?? '-',
+                'batas_jam'     => substr($bts_j, 0, 5),
+                'jam_finger'    => $jam_finger_au,
+                'status'        => $status_au_txt,
+                'tidak_hadir'   => $is_tidak_hadir
+            ];
+        }
+    }
+}
+
+// Cek apakah admin mengizinkan tampilan Pengurang P2 di Portal Pegawai
+$izin_tampil_p2 = false;
+$cek_col_p2v = @mysqli_query($koneksi, "SHOW COLUMNS FROM pengaturan LIKE 'tampil_p2_pegawai'");
+if ($cek_col_p2v and mysqli_num_rows($cek_col_p2v) > 0) {
+    $q_p2v = @mysqli_query($koneksi, "SELECT tampil_p2_pegawai FROM pengaturan WHERE id=1 LIMIT 1");
+    if ($q_p2v and $rp2v = mysqli_fetch_assoc($q_p2v)) {
+        $izin_tampil_p2 = ((int)$rp2v['tampil_p2_pegawai'] === 1);
+    }
+}
+?>
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Portal Pegawai - SIAP PKTJ</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+    <style>
+        .hero-clock-card {
+            background: linear-gradient(135deg, #0f4c81 0%, #1d6fa5 100%);
+            color: #ffffff;
+            border-radius: 1.1rem;
+            box-shadow: 0 10px 25px rgba(15, 76, 129, 0.22);
+        }
+        .hero-clock-time {
+            font-size: clamp(2.1rem, 6vw, 3rem);
+            letter-spacing: 1px;
+            font-variant-numeric: tabular-nums;
+        }
+        .scanner-wrapper { position: relative; width: 100%; max-width: 340px; margin: 0 auto; border-radius: 16px; overflow: hidden; background: #0f172a; aspect-ratio: 4 / 3; box-shadow: 0 6px 18px rgba(15, 23, 42, 0.16); }
+        .scanner-wrapper video, .scanner-wrapper img.hasil-scan { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+        .face-guide { position: absolute; top: 50%; left: 50%; width: 155px; height: 198px; transform: translate(-50%, -50%); border: 3px dashed rgba(255,255,255,0.75); border-radius: 50%; pointer-events: none; }
+        .face-guide.detected { border: 3px solid #22c55e; box-shadow: 0 0 0 9999px rgba(0,0,0,0.35), 0 0 18px rgba(34,197,94,0.8); }
+        .scan-line { position: absolute; left: 15%; width: 70%; height: 2px; background: #38bdf8; animation: scanning 2.2s infinite ease-in-out; pointer-events: none; }
+        @keyframes scanning { 0% { top: 18%; opacity: 0.2; } 50% { top: 82%; opacity: 1; } 100% { top: 18%; opacity: 0.2; } }
+    </style>
+</head>
+<body>
+<?php include 'navbar_pegawai.php'; ?>
+
+<div class="container pb-5">
+    <div class="row justify-content-center g-4">
+        <div class="col-lg-6">
+            <?php
+            if (isset($_GET['reg_wajah_ok'])) echo '<div class="alert alert-info">Data wajah berhasil dikirim dan berstatus <b>Menunggu Persetujuan Admin</b>. Absensi akan aktif setelah diverifikasi Admin.</div>';
+            if (isset($_GET['sukses'])) echo '<div class="alert alert-success">Absensi / pengajuan kehadiran berhasil dicatat!</div>';
+            if (isset($_GET['sukses_rentang'])) echo '<div class="alert alert-success">' . strip_tags($_GET['sukses_rentang'], '<b>') . '</div>';
+            if (isset($_GET['pulang'])) echo '<div class="alert alert-info">Absensi pulang berhasil dicatat!</div>';
+            if (isset($_GET['pass_ok'])) echo '<div class="alert alert-success">Password berhasil diubah!</div>';
+            if (isset($error)) echo '<div class="alert alert-danger">' . $error . '</div>';
+            ?>
+
+            <?php if (!$sudah_daftar_wajah or $mode_atur_ulang or $status_verif_wajah === 'Ditolak'): ?>
+                <div class="card card-modern">
+                    <div class="card-header bg-primary text-white fw-bold py-3 d-flex justify-content-between align-items-center rounded-top-4">
+                        <span>Pengaturan Awal: Registrasi Data Wajah</span>
+                        <span class="badge bg-light text-primary">Wajib Verifikasi Admin</span>
+                    </div>
+                    <div class="card-body">
+                        <?php if ($status_verif_wajah === 'Ditolak'): ?>
+                            <div class="alert alert-danger small">
+                                <strong>Registrasi Wajah Sebelumnya Ditolak Admin.</strong>
+                                <?php if (!empty($pegawai['catatan_verif_akun'])): ?>
+                                    <br>Alasan: <?= htmlspecialchars($pegawai['catatan_verif_akun']); ?>
+                                <?php endif; ?>
+                                <br>Silakan lakukan pemindaian ulang dengan wajah Anda yang jelas dan menghadap kamera.
+                            </div>
+                        <?php endif; ?>
+                        <form method="POST">
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold d-flex justify-content-between align-items-center">
+                                    <span>Pemindaian Wajah Master</span>
+                                    <span id="status_wajah_badge_master" class="badge bg-warning text-dark">Menyiapkan Kamera...</span>
+                                </label>
+                                <div class="scanner-wrapper">
+                                    <video id="video_master" autoplay playsinline muted></video>
+                                    <img id="preview_master" class="hasil-scan d-none" alt="Wajah Master">
+                                    <div id="guide_master" class="face-guide"></div>
+                                    <div id="line_master" class="scan-line"></div>
+                                </div>
+                                <div class="text-center mt-2">
+                                    <button type="button" class="btn btn-outline-primary btn-sm" onclick="mulaiKameraScan('master')">Nyalakan / Refresh Kamera</button>
+                                    <button type="button" id="btn_scan_ulang_master" class="btn btn-outline-secondary btn-sm d-none" onclick="ulangScan('master')">Scan Ulang</button>
+                                </div>
+                                <input type="hidden" name="foto_wajah_master" id="foto_wajah_master">
+                            </div>
+                            <button type="submit" name="simpan_wajah_awal" class="btn btn-primary w-100 fw-bold py-2">Kirim Data Wajah untuk Verifikasi Admin</button>
+                        </form>
+                    </div>
+                </div>
+            <?php elseif ($status_verif_wajah !== 'Disetujui'): ?>
+                <div class="card card-modern">
+                    <div class="card-header bg-warning text-dark fw-bold py-3 d-flex justify-content-between align-items-center rounded-top-4">
+                        <span><i class="bi bi-hourglass-split me-1"></i>Menunggu Persetujuan Admin</span>
+                        <span class="badge bg-dark text-white">Verifikasi Registrasi</span>
+                    </div>
+                    <div class="card-body text-center py-4">
+                        <?php if ($sudah_daftar_wajah): ?>
+                            <img src="../assets/uploads/wajah_master/<?= htmlspecialchars($pegawai['foto_wajah_master']); ?>" alt="Foto Wajah Terdaftar" class="rounded-4 border shadow-sm mb-3" style="width: 140px; height: 140px; object-fit: cover;">
+                        <?php endif; ?>
+                        <h6 class="fw-bold mb-1">Data Wajah Anda Sedang Diverifikasi</h6>
+                        <p class="text-muted small mb-3">
+                            Untuk memastikan kebenaran data pegawai dan menghindari kecurangan, Admin/Kepegawaian harus menyetujui registrasi wajah Anda terlebih dahulu sebelum form absensi dibuka.
+                        </p>
+                        <a href="dashboard.php?atur_wajah=1" class="btn btn-outline-primary btn-sm fw-semibold">
+                            <i class="bi bi-camera me-1"></i>Scan Ulang Foto Wajah
+                        </a>
+                    </div>
+                </div>
+            <?php else: ?>
+                <div class="card card-modern">
+                    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center rounded-top-4 border-bottom">
+                        <span class="fw-bold">Form Kehadiran Hari Ini</span>
+                        <a href="dashboard.php?atur_wajah=1" class="text-decoration-none small text-muted" title="Perbarui Foto Wajah">
+                            <i class="bi bi-person-bounding-box"></i>
+                        </a>
+                    </div>
+                    <div class="card-body">
+                        <?php if ($absen_lintas_kemarin): ?>
+                            <div class="alert alert-warning mb-3">
+                                <div class="fw-bold">Shift Lintas Hari Belum Absen Pulang</div>
+                                <small>Anda tercatat masuk shift malam pada tanggal <b><?= date('d/m/Y', strtotime($kemarin)); ?></b> pukul <b><?= htmlspecialchars($absen_lintas_kemarin['jam_masuk']); ?></b>. Silakan catat absensi pulang terlebih dahulu.</small>
+                            </div>
+                            <form method="POST">
+                                <input type="hidden" name="tanggal_target_pulang" value="<?= $kemarin; ?>">
+                                <div class="mb-3">
+                                    <label class="form-label fw-semibold d-flex justify-content-between align-items-center">
+                                        <span>Verifikasi Scan Muka Pulang</span>
+                                        <span id="status_wajah_badge_pulang" class="badge bg-warning text-dark">Menyiapkan Kamera...</span>
+                                    </label>
+                                    <div class="scanner-wrapper">
+                                        <video id="video_pulang" autoplay playsinline muted></video>
+                                        <img id="preview_pulang" class="hasil-scan d-none" alt="Scan Pulang">
+                                        <div id="guide_pulang" class="face-guide"></div>
+                                        <div id="line_pulang" class="scan-line"></div>
+                                    </div>
+                                    <div class="text-center mt-2">
+                                        <button type="button" class="btn btn-outline-primary btn-sm" onclick="mulaiKameraScan('pulang')">Nyalakan Kamera</button>
+                                        <button type="button" id="btn_scan_ulang_pulang" class="btn btn-outline-secondary btn-sm d-none" onclick="ulangScan('pulang')">Scan Ulang</button>
+                                    </div>
+                                    <input type="hidden" name="foto_wajah_pulang" id="foto_wajah_pulang">
+                                </div>
+                                <button type="submit" name="absen_pulang" class="btn btn-danger w-100 py-2 fw-bold">Catat Absensi Pulang Shift Malam</button>
+                            </form>
+                        <?php elseif (!$absen_hari_ini): ?>
+                            <?php
+                            $jk_wfo_id = (int)($aturan_hari_ini['id_jam'] ?? 0);
+                            $jk_wfo_lbl = htmlspecialchars($aturan_hari_ini['nama_jadwal'] ?? 'Normal') . ' (' . ($aturan_hari_ini['status_hari'] == 'Libur' ? 'Libur' : substr($aturan_hari_ini['jam_masuk'], 0, 5) . ' - ' . substr($aturan_hari_ini['jam_pulang'], 0, 5)) . ')';
+                            $jk_wfa_id = $jk_wfo_id;
+                            $jk_wfa_lbl = $jk_wfo_lbl;
+                            if ($aturan_hari_ini['tipe_kerja'] !== 'Shift' && $daftar_jam_kerja) {
+                                mysqli_data_seek($daftar_jam_kerja, 0);
+                                while ($jk_opt = mysqli_fetch_assoc($daftar_jam_kerja)) {
+                                    $jid_o = (int)($jk_opt[$kolom_id_jk] ?? 0);
+                                    $jm_o  = $jk_opt['jam_masuk_sen_kam'] ?? ($jk_opt['jam_masuk_senin_kamis'] ?? ($jk_opt['jam_masuk'] ?? '08:00'));
+                                    $jp_o  = $jk_opt['jam_pulang_sen_kam'] ?? ($jk_opt['jam_pulang_senin_kamis'] ?? ($jk_opt['jam_pulang'] ?? '16:00'));
+                                    $lbl_o = $jk_opt['nama_jadwal'] . ' (' . substr($jm_o, 0, 5) . ' - ' . substr($jp_o, 0, 5) . ')';
+                                    $kat_o = strtolower(trim($jk_opt['kategori'] ?? ''));
+                                    $nm_o  = strtolower(trim($jk_opt['nama_jadwal'] ?? ''));
+                                    if ($kat_o === 'wfa' || $kat_o === 'wfh' || strpos($nm_o, 'wfh') !== false || strpos($nm_o, 'wfa') !== false) {
+                                        $jk_wfa_id = $jid_o;
+                                        $jk_wfa_lbl = $lbl_o;
+                                    }
+                                }
+                            }
+                            ?>
+                            <form method="POST" enctype="multipart/form-data">
+                                <div class="mb-3">
+                                    <label class="form-label fw-semibold">Status Kehadiran</label>
+                                    <select name="status_kerja" id="status_kerja" class="form-select" onchange="aturTampilanStatus()" required>
+                                        <option value="WFO">WFO — Hadir di Kampus</option>
+                                        <option value="WFH">WFH — Pengajuan Work From Home</option>
+                                        <option value="WFA">WFA — Pengajuan Work From Anywhere</option>
+                                        <option value="Dinas Luar">Dinas Luar</option>
+                                        <option value="Dinas Dalam">Dinas Dalam</option>
+                                        <option value="Izin">Izin</option>
+                                        <option value="Sakit">Sakit</option>
+                                        <option value="Cuti">Cuti</option>
+                                    </select>
+                                </div>
+
+                                <div class="mb-3" id="blok_jadwal_kerja">
+                                    <label class="form-label fw-semibold d-flex justify-content-between align-items-center">
+                                        <span>Jadwal Kerja Berlaku</span>
+                                        <span class="badge bg-light text-secondary border fw-normal">Otomatis sesuai aturan</span>
+                                    </label>
+                                    <input type="hidden" name="id_jam_kerja" id="id_jam_kerja_auto" value="<?= $jk_wfo_id; ?>">
+                                    <input type="text" id="jadwal_kerja_teks" class="form-control bg-light fw-semibold" value="<?= $jk_wfo_lbl; ?>" readonly>
+                                </div>
+
+                                <!-- Blok Rentang Tanggal Sekali Pengajuan -->
+                                <div id="blok_rentang_tanggal" class="mb-3 d-none">
+                                    <div class="p-3 bg-info bg-opacity-10 border border-info border-opacity-50 rounded-3">
+                                        <div class="fw-bold text-dark small mb-2">
+                                            <i class="bi bi-calendar-range me-1 text-primary"></i>Rentang Tanggal Pengajuan (Cukup 1x Pengajuan)
+                                        </div>
+                                        <div class="row g-2">
+                                            <div class="col-6">
+                                                <label class="form-label small fw-semibold mb-1">Dari Tanggal <span class="text-danger">*</span></label>
+                                                <input type="date" name="tanggal_mulai" id="tanggal_mulai" class="form-control form-control-sm" value="<?= $tanggal; ?>">
+                                            </div>
+                                            <div class="col-6">
+                                                <label class="form-label small fw-semibold mb-1">Sampai Tanggal <span class="text-danger">*</span></label>
+                                                <input type="date" name="tanggal_selesai" id="tanggal_selesai" class="form-control form-control-sm" value="<?= $tanggal; ?>">
+                                            </div>
+                                        </div>
+                                        <small id="info_rentang_tanggal" class="text-muted d-block mt-1">
+                                            Seluruh hari kerja dalam rentang tanggal ini otomatis masuk ke <b>Rekap Absensi</b> tanpa perlu absen harian ulang.
+                                        </small>
+                                    </div>
+                                </div>
+
+                                <!-- Blok Pilih Tanggal Acak Khusus WFH / WFA -->
+                                <div id="blok_tanggal_acak" class="mb-3 d-none">
+                                    <div class="p-3 bg-light border rounded-3">
+                                        <div class="d-flex justify-content-between align-items-center mb-2">
+                                            <span class="fw-bold text-dark small"><i class="bi bi-calendar2-check me-1 text-primary"></i>Pilih Tanggal WFH / WFA</span>
+                                            <span class="badge bg-primary-subtle text-primary rounded-pill" id="jml_tgl_acak_badge"><span id="jml_tgl_acak">1</span> dipilih</span>
+                                        </div>
+                                        <div class="d-flex flex-wrap gap-1 mb-2" id="grid_tanggal_cepat">
+                                            <?php
+                                            $nama_hari_id = [1 => 'Sen', 2 => 'Sel', 3 => 'Rab', 4 => 'Kam', 5 => 'Jum', 6 => 'Sab', 7 => 'Min'];
+                                            $cnt_btn_tgl = 0;
+                                            for ($off = 0; $off < 14 && $cnt_btn_tgl < 5; $off++) {
+                                                $ts_btn = strtotime("+$off day", strtotime($tanggal));
+                                                $n_hari = (int)date('N', $ts_btn);
+                                                if ($n_hari > 5) continue;
+                                                $tgl_btn = date('Y-m-d', $ts_btn);
+                                                $cnt_btn_tgl++;
+                                            ?>
+                                                <button type="button" class="btn btn-outline-primary btn-sm rounded-pill py-1 px-2 btn-tgl-acak" data-tgl="<?= $tgl_btn; ?>" onclick="toggleTanggalAcak('<?= $tgl_btn; ?>')" style="font-size: 11.5px;">
+                                                    <?= $nama_hari_id[$n_hari]; ?> <?= date('d/m', $ts_btn); ?>
+                                                </button>
+                                            <?php } ?>
+                                        </div>
+                                        <div class="d-flex align-items-center gap-2 mb-2">
+                                            <small class="text-muted text-nowrap">Tanggal lain:</small>
+                                            <input type="date" id="picker_tgl_acak" class="form-control form-control-sm" value="<?= $tanggal; ?>" onchange="tambahTanggalAcakDariPicker()">
+                                        </div>
+                                        <div id="chip_tanggal_acak" class="d-flex flex-wrap gap-1 mb-1"></div>
+                                        <input type="hidden" name="tanggal_acak_list" id="tanggal_acak_list" value="<?= $tanggal; ?>">
+                                        <small class="text-muted d-block" style="font-size: 11.5px;">
+                                            Tetap wajib <b>Absen Masuk &amp; Pulang</b> (kamera + GPS) setelah disetujui Admin.
+                                        </small>
+                                    </div>
+                                </div>
+
+                                <!-- Blok Lampiran Berkas Data Dukung -->
+                                <div id="blok_data_dukung" class="mb-3 d-none">
+                                    <div class="p-3 bg-primary bg-opacity-10 border border-primary border-opacity-25 rounded-3">
+                                        <label class="form-label fw-bold text-primary mb-1">
+                                            <i class="bi bi-file-earmark-arrow-up me-1"></i>Lampiran Berkas Data Dukung <span class="text-danger">*</span>
+                                        </label>
+                                        <input type="file" name="file_dukung" id="file_dukung" class="form-control form-control-sm" accept=".pdf,.jpg,.jpeg,.png">
+                                        <small id="panduan_data_dukung" class="text-dark d-block mt-1">
+                                            Wajib melampirkan berkas data dukung (PDF, JPG, JPEG, atau PNG &bull; Maks. 5 MB).
+                                        </small>
+                                    </div>
+                                </div>
+
+                                <div id="blok_lokasi" class="mb-3">
+                                    <label class="form-label fw-semibold">Lokasi Kampus</label>
+                                    <select name="id_lokasi" id="id_lokasi" class="form-select mb-2" onchange="cekJarakGPS()">
+                                        <?php foreach ($list_lokasi_arr as $lk): ?>
+                                            <option value="<?= $lk['id']; ?>" data-lat="<?= $lk['lat']; ?>" data-lng="<?= $lk['lng']; ?>" data-rad="<?= $lk['radius']; ?>">
+                                                <?= htmlspecialchars($lk['nama']); ?> (Radius <?= $lk['radius']; ?>m)
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                    <div class="p-3 bg-light border rounded-3 small">
+                                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+                                            <span>Status GPS: <b id="status_gps" class="text-warning">Mencari lokasi...</b></span>
+                                            <button type="button" class="btn btn-outline-primary btn-sm" onclick="ambilGPS()">
+                                                <i class="bi bi-geo-alt-fill me-1"></i>Refresh GPS
+                                            </button>
+                                        </div>
+                                        <div id="info_jarak" class="text-muted"></div>
+                                    </div>
+                                </div>
+
+                                <div id="blok_kamera_masuk" class="mb-3">
+                                    <label class="form-label fw-semibold d-flex justify-content-between align-items-center">
+                                        <span>Verifikasi Scan Wajah</span>
+                                        <span id="status_wajah_badge_masuk" class="badge bg-warning text-dark">Menyiapkan Kamera...</span>
+                                    </label>
+                                    <div class="scanner-wrapper">
+                                        <video id="video_masuk" autoplay playsinline muted></video>
+                                        <img id="preview_masuk" class="hasil-scan d-none" alt="Scan Masuk">
+                                        <div id="guide_masuk" class="face-guide"></div>
+                                        <div id="line_masuk" class="scan-line"></div>
+                                    </div>
+                                    <div class="text-center mt-2">
+                                        <button type="button" class="btn btn-outline-primary btn-sm" onclick="mulaiKameraScan('masuk')">Nyalakan / Refresh Kamera</button>
+                                        <button type="button" id="btn_scan_ulang_masuk" class="btn btn-outline-secondary btn-sm d-none" onclick="ulangScan('masuk')">Scan Ulang</button>
+                                    </div>
+                                    <input type="hidden" name="foto_wajah" id="foto_wajah_masuk">
+                                </div>
+
+                                <div class="mb-3">
+                                    <label class="form-label fw-semibold">Keterangan / Catatan</label>
+                                    <textarea name="keterangan" id="keterangan_absen" class="form-control" rows="2" placeholder="Opsional (wajib diisi jika Dinas/Izin/Sakit/Cuti/WFH/WFA)"></textarea>
+                                </div>
+
+                                <input type="hidden" name="lat_user" id="lat_user" value="0">
+                                <input type="hidden" name="device_token_harian" id="harianDeviceToken" value="">
+                                <input type="hidden" name="lng_user" id="lng_user" value="0">
+                                <input type="hidden" name="akurasi_gps" id="akurasi_gps" value="">
+
+                                <button type="submit" name="absen_masuk" id="btn_submit_absen" class="btn btn-primary btn-touch w-100 py-2 fw-bold">
+                                    <i class="bi bi-check2-circle me-1"></i>Kirim Absensi Masuk
+                                </button>
+                            </form>
+                        <?php elseif (in_array($absen_hari_ini['status_kerja'], ['WFH', 'WFA'], true) && empty($absen_hari_ini['jam_masuk'])): ?>
+                            <?php $sv_wfh = $absen_hari_ini['status_verif'] ?? 'Menunggu'; ?>
+                            <?php if ($sv_wfh === 'Menunggu'): ?>
+                                <div class="alert alert-warning mb-0">
+                                    <div class="fw-bold"><i class="bi bi-hourglass-split me-1"></i>Pengajuan <?= htmlspecialchars($absen_hari_ini['status_kerja']); ?> Menunggu Verifikasi Admin</div>
+                                    <small>Setelah disetujui Admin, Anda dapat langsung melakukan <b>Absen Masuk &amp; Pulang</b> dari lokasi Anda dengan perekaman titik GPS otomatis.</small>
+                                </div>
+                            <?php elseif ($sv_wfh === 'Ditolak'): ?>
+                                <div class="alert alert-danger mb-0">
+                                    <div class="fw-bold">Pengajuan <?= htmlspecialchars($absen_hari_ini['status_kerja']); ?> Ditolak</div>
+                                    <small><?= !empty($absen_hari_ini['catatan_verif']) ? htmlspecialchars($absen_hari_ini['catatan_verif']) : 'Silakan hubungi Admin/Kepegawaian.'; ?></small>
+                                </div>
+                            <?php else: ?>
+                                <div class="alert alert-info mb-3 small">
+                                    <div class="fw-bold"><i class="bi bi-check-circle-fill me-1 text-success"></i>Izin <?= htmlspecialchars($absen_hari_ini['status_kerja']); ?> Disetujui Admin</div>
+                                    Silakan lakukan <b>Absen Masuk</b> seperti biasa (kamera wajah + GPS aktif; bebas dari batas radius kampus).
+                                </div>
+                                <form method="POST">
+                                    <div class="mb-3 p-3 bg-light border rounded-3 small">
+                                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+                                            <span>Status GPS Lokasi Anda: <b id="status_gps" class="text-warning">Mencari lokasi...</b></span>
+                                            <button type="button" class="btn btn-outline-primary btn-sm" onclick="ambilGPS()">
+                                                <i class="bi bi-geo-alt-fill me-1"></i>Refresh GPS
+                                            </button>
+                                        </div>
+                                        <div id="info_jarak" class="text-muted">Titik koordinat GPS akan direkam ke Rekap Absensi Admin.</div>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label fw-semibold d-flex justify-content-between align-items-center">
+                                            <span>Verifikasi Scan Wajah Masuk (<?= htmlspecialchars($absen_hari_ini['status_kerja']); ?>)</span>
+                                            <span id="status_wajah_badge_masuk" class="badge bg-warning text-dark">Menyiapkan Kamera...</span>
+                                        </label>
+                                        <div class="scanner-wrapper">
+                                            <video id="video_masuk" autoplay playsinline muted></video>
+                                            <img id="preview_masuk" class="hasil-scan d-none" alt="Scan Masuk">
+                                            <div id="guide_masuk" class="face-guide"></div>
+                                            <div id="line_masuk" class="scan-line"></div>
+                                        </div>
+                                        <div class="text-center mt-2">
+                                            <button type="button" class="btn btn-outline-primary btn-sm" onclick="mulaiKameraScan('masuk')">Nyalakan / Refresh Kamera</button>
+                                            <button type="button" id="btn_scan_ulang_masuk" class="btn btn-outline-secondary btn-sm d-none" onclick="ulangScan('masuk')">Scan Ulang</button>
+                                        </div>
+                                        <input type="hidden" name="foto_wajah" id="foto_wajah_masuk">
+                                    </div>
+                                    <input type="hidden" name="lat_user" id="lat_user" value="0">
+                                    <input type="hidden" name="lng_user" id="lng_user" value="0">
+                                    <input type="hidden" name="akurasi_gps" id="akurasi_gps" value="">
+                                    <input type="hidden" name="device_token_harian" id="harianDeviceToken" value="">
+                                    <button type="submit" name="absen_masuk_wfh_wfa" class="btn btn-success btn-touch w-100 py-2 fw-bold">
+                                        <i class="bi bi-check2-circle me-1"></i>Kirim Absensi Masuk (<?= htmlspecialchars($absen_hari_ini['status_kerja']); ?>)
+                                    </button>
+                                </form>
+                                <div class="p-3 mt-3 rounded-3 border bg-light">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <span class="fw-bold small text-primary"><i class="bi bi-google me-1"></i>Laporan Harian <?= htmlspecialchars($absen_hari_ini['status_kerja']); ?> (Link Google Drive)</span>
+                                        <?php if (!empty($absen_hari_ini['link_laporan_wfa'])): ?>
+                                            <a href="<?= htmlspecialchars($absen_hari_ini['link_laporan_wfa']); ?>" target="_blank" rel="noopener noreferrer" class="badge bg-success text-decoration-none">
+                                                <i class="bi bi-box-arrow-up-right me-1"></i>Buka Link Tersimpan
+                                            </a>
+                                        <?php else: ?>
+                                            <span class="badge bg-warning text-dark">Belum Diisi</span>
+                                        <?php endif; ?>
+                                    </div>
+                                    <form method="POST" class="d-flex flex-wrap gap-2">
+                                        <input type="url" name="link_laporan_wfa" class="form-control form-control-sm flex-grow-1" placeholder="Tempel link Google Drive (https://drive.google.com/...)" value="<?= htmlspecialchars($absen_hari_ini['link_laporan_wfa'] ?? ''); ?>" required>
+                                        <button type="submit" name="simpan_laporan_wfa" class="btn btn-primary btn-sm fw-semibold">
+                                            <i class="bi bi-save me-1"></i><?= !empty($absen_hari_ini['link_laporan_wfa']) ? 'Perbarui Link' : 'Simpan Link'; ?>
+                                        </button>
+                                    </form>
+                                    <div class="form-text mt-1" style="font-size:11px;">Pastikan akses link Google Drive sudah diset agar dapat dibuka oleh Admin/Pimpinan.</div>
+                                </div>
+                            <?php endif; ?>
+                        <?php else: ?>
+                            <div class="alert alert-success mb-3">
+                                <div class="fw-bold">Kehadiran Hari Ini Sudah Tercatat</div>
+                                <small>
+                                    Status: <b><?= htmlspecialchars($absen_hari_ini['status_kerja']); ?></b> (<?= htmlspecialchars($absen_hari_ini['status_waktu']); ?>)<br>
+                                    Jam Masuk: <b><?= htmlspecialchars($absen_hari_ini['jam_masuk']); ?></b>
+                                    <?php if (!empty($absen_hari_ini[$col_pulang])): ?>
+                                        &bull; Jam Pulang: <b><?= htmlspecialchars($absen_hari_ini[$col_pulang]); ?></b>
+                                    <?php endif; ?>
+                                    <?php if (!empty($absen_hari_ini['file_dukung'])): ?>
+                                        <br><a href="../uploads/data_dukung/<?= urlencode($absen_hari_ini['file_dukung']); ?>" target="_blank" class="btn btn-outline-success btn-sm py-0 px-2 mt-2">
+                                            <i class="bi bi-paperclip me-1"></i>Lihat Berkas Data Dukung
+                                        </a>
+                                    <?php endif; ?>
+                                </small>
+                            </div>
+
+                            <?php if (in_array(strtoupper(trim($absen_hari_ini['status_kerja'] ?? '')), ['WFH', 'WFA'], true)): ?>
+                                <div class="p-3 mb-3 rounded-3 border bg-light">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <span class="fw-bold small text-primary"><i class="bi bi-google me-1"></i>Laporan Harian <?= htmlspecialchars($absen_hari_ini['status_kerja']); ?> (Link Google Drive)</span>
+                                        <?php if (!empty($absen_hari_ini['link_laporan_wfa'])): ?>
+                                            <a href="<?= htmlspecialchars($absen_hari_ini['link_laporan_wfa']); ?>" target="_blank" rel="noopener noreferrer" class="badge bg-success text-decoration-none">
+                                                <i class="bi bi-box-arrow-up-right me-1"></i>Buka Link Tersimpan
+                                            </a>
+                                        <?php else: ?>
+                                            <span class="badge bg-warning text-dark">Belum Diisi</span>
+                                        <?php endif; ?>
+                                    </div>
+                                    <form method="POST" class="d-flex flex-wrap gap-2">
+                                        <input type="url" name="link_laporan_wfa" class="form-control form-control-sm flex-grow-1" placeholder="Tempel link Google Drive (https://drive.google.com/...)" value="<?= htmlspecialchars($absen_hari_ini['link_laporan_wfa'] ?? ''); ?>" required>
+                                        <button type="submit" name="simpan_laporan_wfa" class="btn btn-primary btn-sm fw-semibold">
+                                            <i class="bi bi-save me-1"></i><?= !empty($absen_hari_ini['link_laporan_wfa']) ? 'Perbarui Link' : 'Simpan Link'; ?>
+                                        </button>
+                                    </form>
+                                    <div class="form-text mt-1" style="font-size:11px;">Pastikan akses link Google Drive sudah diset agar dapat dibuka oleh Admin/Pimpinan.</div>
+                                </div>
+                            <?php endif; ?>
+
+                            <?php if (empty($absen_hari_ini[$col_pulang]) and in_array($absen_hari_ini['status_kerja'], ['WFO', 'WFH', 'WFA', 'Dinas Luar', 'Dinas Dalam'])): ?>
+                                <form method="POST">
+                                    <input type="hidden" name="tanggal_target_pulang" value="<?= $tanggal; ?>">
+                                    <div class="mb-3">
+                                        <label class="form-label fw-semibold d-flex justify-content-between align-items-center">
+                                            <span>Verifikasi Scan Muka Pulang</span>
+                                            <span id="status_wajah_badge_pulang" class="badge bg-warning text-dark">Menyiapkan Kamera...</span>
+                                        </label>
+                                        <div class="scanner-wrapper">
+                                            <video id="video_pulang" autoplay playsinline muted></video>
+                                            <img id="preview_pulang" class="hasil-scan d-none" alt="Scan Pulang">
+                                            <div id="guide_pulang" class="face-guide"></div>
+                                            <div id="line_pulang" class="scan-line"></div>
+                                        </div>
+                                        <div class="text-center mt-2">
+                                            <button type="button" class="btn btn-outline-primary btn-sm" onclick="mulaiKameraScan('pulang')">Nyalakan Kamera</button>
+                                            <button type="button" id="btn_scan_ulang_pulang" class="btn btn-outline-secondary btn-sm d-none" onclick="ulangScan('pulang')">Scan Ulang</button>
+                                        </div>
+                                        <input type="hidden" name="foto_wajah_pulang" id="foto_wajah_pulang">
+                                    </div>
+                                    <button type="submit" name="absen_pulang" class="btn btn-danger btn-touch w-100 py-2 fw-bold">
+                                        <i class="bi bi-box-arrow-right me-1"></i>Catat Absensi Pulang
+                                    </button>
+                                </form>
+                            <?php endif; ?>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            <?php endif; ?>
+
+            <!-- Pintasan Cepat Apel Pagi & Upacara + Sanggah -->
+            <div class="card card-modern mt-3 border-start border-4 border-primary">
+                <div class="card-body py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div class="small">
+                        <div class="fw-bold text-dark"><i class="bi bi-flag-fill text-primary me-1"></i>Apel Pagi &amp; Upacara</div>
+                        <div class="text-muted" style="font-size: 0.75rem;">Mode aktif: <strong><?= htmlspecialchars($metode_global_dash); ?></strong></div>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a href="apel_upacara.php" class="btn btn-primary btn-sm rounded-pill fw-semibold px-3">
+                            <i class="bi bi-qr-code-scan me-1"></i>Absen / Scan QR Apel
+                        </a>
+                        <a href="apel_upacara.php#sanggah" class="btn btn-warning text-dark btn-sm rounded-pill fw-semibold px-3">
+                            <i class="bi bi-exclamation-triangle me-1"></i>Sanggah Apel
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Kolom Kanan: Rekap Bulan Ini, Rekap Apel & Upacara, serta Riwayat Absensi Terakhir -->
+        <div class="col-lg-6">
+            <div class="card card-modern mb-3 mb-md-4">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center rounded-top-4 border-bottom">
+                    <span class="fw-bold"><i class="bi bi-bar-chart-fill me-1 text-primary"></i>Rekap Kehadiran Bulan Ini</span>
+                    <span class="badge bg-primary-subtle text-primary rounded-pill px-3"><?= date('F Y'); ?></span>
+                </div>
+                <div class="card-body p-3">
+                    <div class="row g-2 text-center">
+                        <div class="col-6">
+                            <div class="p-2 bg-light rounded-3 border h-100">
+                                <small class="text-muted d-block">Jam Kehadiran</small>
+                                <div class="fw-bold text-primary fs-5"><?= fmtDurasiDash($d_detik_hadir); ?></div>
+                                <small class="text-muted"><?= number_format($d_persen_hadir, 1, ',', '.'); ?>% dari <?= fmtDurasiDash($detik_std_d); ?></small>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="p-2 bg-light rounded-3 border h-100">
+                                <small class="text-muted d-block">Telat &amp; Pulang Cepat</small>
+                                <div class="fw-bold text-danger fs-5"><?= fmtDurasiDash($d_detik_telat); ?></div>
+                                <small class="text-muted"><?= $d_telat; ?> hari terlambat</small>
+                            </div>
+                        </div>
+                        <div class="<?= $izin_tampil_p2 ? 'col-4' : 'col-6'; ?>">
+                            <div class="p-2 bg-light rounded-3 border h-100">
+                                <small class="text-muted d-block">Hadir (H)</small>
+                                <div class="fw-bold text-success"><?= $d_hadir; ?> <small class="fw-normal text-muted">/ <?= $hari_std_d; ?></small></div>
+                            </div>
+                        </div>
+                        <div class="<?= $izin_tampil_p2 ? 'col-4' : 'col-6'; ?>">
+                            <div class="p-2 bg-light rounded-3 border h-100">
+                                <small class="text-muted d-block">I/S/C &bull; TK</small>
+                                <div class="fw-bold"><?= $d_isc; ?> &bull; <span class="text-danger"><?= $d_tk; ?></span></div>
+                            </div>
+                        </div>
+                        <?php if ($izin_tampil_p2): ?>
+                        <div class="col-4">
+                            <div class="p-2 bg-light rounded-3 border h-100">
+                                <small class="text-muted d-block">Pengurang P2</small>
+                                <div class="fw-bold <?= $d_persen_p2 >= 5 ? 'text-danger' : 'text-dark'; ?>"><?= number_format($d_persen_p2, 2, ',', '.'); ?>%</div>
+                            </div>
+                        </div>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Kartu Rekap Kehadiran Apel & Upacara (Ringkas & Rapi di HP) -->
+            <div class="card card-modern mb-3 mb-md-4">
+                <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2 rounded-top-4 border-bottom">
+                    <div>
+                        <span class="fw-bold"><i class="bi bi-flag-fill me-1 text-info"></i>Apel &amp; Upacara</span>
+                        <div class="small text-muted">Absen Apel: <strong><?= $d_absen_apel; ?>x</strong> &bull; Upacara: <strong><?= $d_absen_upacara; ?>x</strong></div>
+                    </div>
+                    <div class="d-flex gap-1 align-items-center">
+                        <a href="apel_upacara.php" class="btn btn-primary btn-sm rounded-pill px-3 fw-semibold" style="font-size: 0.78rem;">
+                            Buka Menu &rarr;
+                        </a>
+                        <button type="button" class="btn btn-light btn-sm rounded-pill border px-2 fw-semibold" style="font-size: 0.78rem;" data-bs-toggle="collapse" data-bs-target="#collapseApelDash" aria-expanded="false">
+                            Rincian
+                        </button>
+                    </div>
+                </div>
+                <div id="collapseApelDash" class="collapse">
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0 small">
+                            <thead class="table-light">
+                                <tr>
+                                    <th class="ps-3">Tanggal</th>
+                                    <th>Kegiatan</th>
+                                    <th>Batas</th>
+                                    <th>Finger</th>
+                                    <th class="pe-3">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php if (!empty($list_rekap_au_dash)): ?>
+                                    <?php foreach ($list_rekap_au_dash as $rau):
+                                        $badge_au = $rau['tidak_hadir']
+                                            ? 'bg-danger'
+                                            : (($rau['status'] === 'Terjadwal') ? 'bg-secondary' : 'bg-success');
+                                    ?>
+                                        <tr>
+                                            <td class="ps-3 fw-semibold"><?= date('d/m/Y', strtotime($rau['tanggal'])); ?></td>
+                                            <td>
+                                                <span class="badge <?= ($rau['jenis'] === 'Upacara') ? 'bg-primary' : 'bg-info text-dark'; ?>">
+                                                    <?= htmlspecialchars($rau['jenis']); ?>
+                                                </span>
+                                                <?php if (!empty($rau['keterangan']) && $rau['keterangan'] !== '-'): ?>
+                                                    <div class="text-muted" style="font-size: 11px;"><?= htmlspecialchars($rau['keterangan']); ?></div>
+                                                <?php endif; ?>
+                                            </td>
+                                            <td class="text-muted"><?= htmlspecialchars($rau['batas_jam']); ?></td>
+                                            <td class="fw-bold"><?= htmlspecialchars($rau['jam_finger']); ?></td>
+                                            <td class="pe-3">
+                                                <span class="badge <?= $badge_au; ?>">
+                                                    <?= htmlspecialchars($rau['status']); ?>
+                                                </span>
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                <?php else: ?>
+                                    <tr>
+                                        <td colspan="5" class="text-center py-3 text-muted">
+                                            Belum ada jadwal Apel atau Upacara pada bulan ini.
+                                        </td>
+                                    </tr>
+                                <?php endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                </div>
+            </div>
+
+            <div class="card card-modern">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center rounded-top-4 border-bottom">
+                    <span class="fw-bold"><i class="bi bi-clock-history me-1 text-primary"></i>Riwayat Absensi Terakhir</span>
+                    <div class="d-flex gap-1">
+                        <a href="riwayat_absensi.php" class="btn btn-outline-primary btn-sm rounded-pill px-3">Lihat Semua</a>
+                        <button type="button" class="btn btn-light btn-sm rounded-pill border px-2 d-md-none" data-bs-toggle="collapse" data-bs-target="#collapseRiwayatDash" aria-expanded="false">
+                            Tampilkan
+                        </button>
+                    </div>
+                </div>
+                <div id="collapseRiwayatDash" class="collapse d-md-block">
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0 small">
+                            <thead class="table-light">
+                                <tr>
+                                    <th class="ps-3">Tanggal</th>
+                                    <th>Jadwal</th>
+                                    <th>Masuk</th>
+                                    <th>Pulang</th>
+                                    <th>Status &amp; Berkas</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php if ($q_riwayat_recent and mysqli_num_rows($q_riwayat_recent) > 0): ?>
+                                    <?php while ($rw = mysqli_fetch_assoc($q_riwayat_recent)): ?>
+                                        <tr>
+                                            <td class="ps-3 fw-semibold"><?= date('d/m/Y', strtotime($rw['tanggal'])); ?></td>
+                                            <td><small class="text-muted"><?= htmlspecialchars($rw['nama_jadwal'] ?: '-'); ?></small></td>
+                                            <td><?= htmlspecialchars($rw['jam_masuk'] ?: '-'); ?></td>
+                                            <td><?= htmlspecialchars($rw[$col_pulang] ?: '-'); ?></td>
+                                            <td>
+                                                <span class="badge <?= ($rw['status_waktu'] ?? '') == 'Terlambat' ? 'bg-danger' : 'bg-success'; ?>">
+                                                    <?= htmlspecialchars($rw['status_kerja'] ?? $rw['status']); ?>
+                                                </span>
+                                                <?php if (!empty($rw['file_dukung'])): ?>
+                                                    <a href="../uploads/data_dukung/<?= urlencode($rw['file_dukung']); ?>" target="_blank" class="badge bg-primary text-decoration-none ms-1" title="Lihat Berkas Data Dukung">
+                                                        <i class="bi bi-paperclip"></i> Berkas
+                                                    </a>
+                                                <?php endif; ?>
+                                            </td>
+                                        </tr>
+                                    <?php endwhile; ?>
+                                <?php else: ?>
+                                    <tr>
+                                        <td colspan="5" class="text-center py-4 text-muted">Belum ada data riwayat absensi.</td>
+                                    </tr>
+                                <?php endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Ubah Password -->
+<div id="modalUbahPassword" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:9999; align-items:center; justify-content:center; padding:16px;">
+    <div class="card border-0 shadow" style="width:100%; max-width:400px;">
+        <div class="card-header bg-primary text-white fw-bold d-flex justify-content-between align-items-center">
+            <span>Ubah Password</span>
+            <button type="button" class="btn-close btn-close-white" onclick="document.getElementById('modalUbahPassword').style.display='none'"></button>
+        </div>
+        <form method="POST">
+            <div class="card-body">
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Password Lama</label>
+                    <input type="password" name="password_lama" class="form-control" required>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Password Baru</label>
+                    <input type="password" name="password_baru" class="form-control" required>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Konfirmasi Password Baru</label>
+                    <input type="password" name="konfirmasi_password" class="form-control" required>
+                </div>
+            </div>
+            <div class="card-footer bg-white text-end">
+                <button type="button" class="btn btn-light btn-sm" onclick="document.getElementById('modalUbahPassword').style.display='none'">Batal</button>
+                <button type="submit" name="ubah_password" class="btn btn-primary btn-sm">Simpan</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+(function() {
+    try {
+        var tok = localStorage.getItem('siap_dev_token') || '';
+        if (!tok) {
+            var arr = new Uint8Array(16);
+            (window.crypto || window.msCrypto).getRandomValues(arr);
+            tok = Array.from(arr, function(b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+            localStorage.setItem('siap_dev_token', tok);
+        }
+        document.cookie = 'siap_dev_token=' + encodeURIComponent(tok) + '; path=/; max-age=31536000; SameSite=Lax';
+        var el = document.getElementById('harianDeviceToken');
+        if (el) el.value = tok;
+    } catch (e) {}
+})();
+</script>
+<script src="scan_muka.js?v=<?= @filemtime(__DIR__ . '/scan_muka.js') ?: 2; ?>"></script>
+<script>
+// Jam Realtime
+setInterval(() => {
+    const el = document.getElementById('jam_realtime');
+    if (el) {
+        const now = new Date();
+        el.textContent = now.toTimeString().split(' ')[0];
+    }
+}, 1000);
+
+// Hitung Jarak GPS (Haversine)
+function hitungJarakJS(lat1, lon1, lat2, lon2) {
+    const R = 6371000;
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+              Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+              Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return Math.round(R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))));
+}
+
+function cekJarakGPS() {
+    const lat = parseFloat(document.getElementById('lat_user')?.value || 0);
+    const lng = parseFloat(document.getElementById('lng_user')?.value || 0);
+    const sel = document.getElementById('id_lokasi');
+    const info = document.getElementById('info_jarak');
+    if (!sel || !info) return;
+
+    const opt = sel.options[sel.selectedIndex];
+    if (!opt) return;
+    const lk = parseFloat(opt.getAttribute('data-lat') || 0);
+    const lg = parseFloat(opt.getAttribute('data-lng') || 0);
+    const rad = parseInt(opt.getAttribute('data-rad') || 100, 10);
+
+    if (lat === 0 || lng === 0) {
+        info.innerHTML = 'Menunggu koordinat GPS perangkat...';
+        return;
+    }
+    const jarak = hitungJarakJS(lat, lng, lk, lg);
+    if (jarak <= rad) {
+        info.innerHTML = `<span class="text-success fw-bold">Jarak Anda: ${jarak} m (Dalam Radius ${rad} m)</span>`;
+    } else {
+        info.innerHTML = `<span class="text-danger fw-bold">Jarak Anda: ${jarak} m (Di luar radius ${rad} m)</span>`;
+    }
+}
+
+function ambilGPS() {
+    const st = document.getElementById('status_gps');
+    if (!navigator.geolocation) {
+        if (st) { st.textContent = 'Browser tidak mendukung GPS'; st.className = 'text-danger'; }
+        return;
+    }
+    if (st) { st.textContent = 'Mencari koordinat...'; st.className = 'text-warning'; }
+    navigator.geolocation.getCurrentPosition(
+        (pos) => {
+            document.getElementById('lat_user').value = pos.coords.latitude;
+            document.getElementById('lng_user').value = pos.coords.longitude;
+            var akInp = document.getElementById('akurasi_gps');
+            if (akInp && typeof pos.coords.accuracy === 'number') {
+                akInp.value = pos.coords.accuracy.toFixed(2);
+            }
+            if (st) { st.textContent = 'GPS Aktif'; st.className = 'text-success'; }
+            cekJarakGPS();
+        },
+        () => {
+            if (st) { st.textContent = 'Izin GPS ditolak / tidak aktif'; st.className = 'text-danger'; }
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+    );
+}
+
+// Atur tampilan form berdasarkan Status Kehadiran (WFO, WFH, WFA, Dinas Luar, Dinas Dalam, Izin, Sakit, Cuti)
+function aturTampilanStatus() {
+    const sel = document.getElementById('status_kerja');
+    if (!sel) return;
+    const val = sel.value;
+
+    const blokRentang = document.getElementById('blok_rentang_tanggal');
+    const blokAcak    = document.getElementById('blok_tanggal_acak');
+    const tglMulai    = document.getElementById('tanggal_mulai');
+    const tglSelesai  = document.getElementById('tanggal_selesai');
+    const blokLokasi  = document.getElementById('blok_lokasi');
+    const blokJadwal  = document.getElementById('blok_jadwal_kerja');
+    const jkAutoId    = document.getElementById('id_jam_kerja_auto');
+    const jkAutoTeks  = document.getElementById('jadwal_kerja_teks');
+    const blokKamera  = document.getElementById('blok_kamera_masuk');
+    const blokDukung  = document.getElementById('blok_data_dukung');
+    const inputDukung = document.getElementById('file_dukung');
+    const panduanEl   = document.getElementById('panduan_data_dukung');
+    const ketEl       = document.getElementById('keterangan_absen');
+    const btnSubmit   = document.getElementById('btn_submit_absen');
+
+    const statusWajibDukung = ['Cuti', 'Dinas Luar', 'Dinas Dalam', 'Izin', 'WFH', 'WFA', 'Sakit'];
+    const isWfhWfa     = (val === 'WFH' || val === 'WFA');
+    const perluLokasi  = (val === 'WFO');
+    const perluKamera  = (val === 'WFO');
+    const perluDukung  = statusWajibDukung.includes(val);
+    const perluRentang = (val !== 'WFO' && !isWfhWfa);
+
+    if (blokRentang) {
+        blokRentang.classList.toggle('d-none', !perluRentang);
+        if (tglMulai) tglMulai.required = perluRentang;
+        if (tglSelesai) tglSelesai.required = perluRentang;
+    }
+    if (blokAcak) {
+        blokAcak.classList.toggle('d-none', !isWfhWfa);
+    }
+
+    if (blokLokasi) blokLokasi.classList.toggle('d-none', !perluLokasi);
+    if (blokJadwal) {
+        const perluJadwal = (val === 'WFO' || isWfhWfa);
+        blokJadwal.classList.toggle('d-none', !perluJadwal);
+        if (jkAutoId && jkAutoTeks) {
+            jkAutoId.value = isWfhWfa ? <?= (int)($jk_wfa_id ?? 0); ?> : <?= (int)($jk_wfo_id ?? 0); ?>;
+            jkAutoTeks.value = isWfhWfa ? <?= json_encode($jk_wfa_lbl ?? ''); ?> : <?= json_encode($jk_wfo_lbl ?? ''); ?>;
+        }
+    }
+    if (blokKamera) blokKamera.classList.toggle('d-none', !perluKamera);
+
+    if (blokDukung && inputDukung) {
+        blokDukung.classList.toggle('d-none', !perluDukung);
+        inputDukung.required = perluDukung;
+        if (!perluDukung) {
+            inputDukung.value = '';
+        }
+    }
+
+    if (ketEl) {
+        ketEl.required = perluDukung;
+    }
+
+    const infoRentangEl = document.getElementById('info_rentang_tanggal');
+    if (infoRentangEl) {
+        if (val === 'WFH' || val === 'WFA') {
+            infoRentangEl.innerHTML = 'Setelah pengajuan disetujui Admin, Anda tetap wajib melakukan <b>Absen Masuk &amp; Pulang</b> harian (kamera wajah + GPS) pada tanggal tersebut.';
+        } else {
+            infoRentangEl.innerHTML = 'Seluruh hari kerja dalam rentang tanggal ini otomatis masuk ke <b>Rekap Absensi</b> tanpa perlu absen harian ulang.';
+        }
+    }
+
+    if (btnSubmit) {
+        if (val === 'WFO') {
+            btnSubmit.innerHTML = '<i class="bi bi-check2-circle me-1"></i>Kirim Absensi Masuk';
+            const fwMasuk = document.getElementById('foto_wajah_masuk');
+            btnSubmit.disabled = !(fwMasuk && fwMasuk.value !== '');
+        } else if (val === 'WFH' || val === 'WFA') {
+            btnSubmit.disabled = false;
+            btnSubmit.innerHTML = '<i class="bi bi-calendar-check me-1"></i>Ajukan Izin ' + val + ' (Menunggu ACC Admin)';
+        } else {
+            btnSubmit.disabled = false;
+            btnSubmit.innerHTML = '<i class="bi bi-calendar-check me-1"></i>Ajukan ' + val + ' (Otomatis Masuk Rekap)';
+        }
+    }
+
+    const panduanMap = {
+        'Cuti': 'Wajib melampirkan Form / Surat Permohonan Cuti (PDF, JPG, JPEG, atau PNG • Maks. 5 MB).',
+        'Dinas Luar': 'Wajib melampirkan Surat Tugas / Undangan Dinas Luar (PDF, JPG, JPEG, atau PNG • Maks. 5 MB).',
+        'Dinas Dalam': 'Wajib melampirkan Surat Tugas / Disposisi Dinas Dalam (PDF, JPG, JPEG, atau PNG • Maks. 5 MB).',
+        'Izin': 'Wajib melampirkan Surat Permohonan Izin yang disetujui atasan (PDF, JPG, JPEG, atau PNG • Maks. 5 MB).',
+        'WFH': 'Wajib melampirkan Surat Tugas / Persetujuan WFH / Rencana Output Kerja (PDF, JPG, JPEG, atau PNG • Maks. 5 MB).',
+        'WFA': 'Wajib melampirkan Surat Tugas / Persetujuan WFA / Disposisi Pimpinan (PDF, JPG, JPEG, atau PNG • Maks. 5 MB).',
+        'Sakit': 'Wajib melampirkan Surat Keterangan Dokter / Bukti Berobat (PDF, JPG, JPEG, atau PNG • Maks. 5 MB).'
+    };
+    if (panduanEl) {
+        panduanEl.textContent = panduanMap[val] || 'Wajib melampirkan berkas data dukung (PDF, JPG, JPEG, atau PNG • Maks. 5 MB).';
+    }
+}
+
+const setTglAcak = new Set(['<?= $tanggal; ?>']);
+function renderTanggalAcak() {
+    const arr = Array.from(setTglAcak).sort();
+    const inp = document.getElementById('tanggal_acak_list');
+    const box = document.getElementById('chip_tanggal_acak');
+    const cnt = document.getElementById('jml_tgl_acak');
+    if (inp) inp.value = arr.join(',');
+    if (cnt) cnt.textContent = arr.length;
+
+    document.querySelectorAll('.btn-tgl-acak').forEach(btn => {
+        const t = btn.getAttribute('data-tgl');
+        const aktif = setTglAcak.has(t);
+        btn.classList.toggle('btn-primary', aktif);
+        btn.classList.toggle('btn-outline-primary', !aktif);
+    });
+
+    if (box) {
+        if (arr.length === 0) {
+            box.innerHTML = '<span class="text-danger" style="font-size:11.5px;">Pilih minimal 1 tanggal di atas.</span>';
+        } else {
+            box.innerHTML = arr.map(t => {
+                const p = t.split('-');
+                const lbl = p[2] + '/' + p[1] + '/' + p[0];
+                return `<span class="badge rounded-pill bg-primary d-inline-flex align-items-center gap-1 py-1 px-2">${lbl} <button type="button" class="btn-close btn-close-white" style="font-size:8px;" onclick="toggleTanggalAcak('${t}')"></button></span>`;
+            }).join('');
+        }
+    }
+}
+function toggleTanggalAcak(tgl) {
+    if (!tgl) return;
+    if (setTglAcak.has(tgl)) setTglAcak.delete(tgl);
+    else setTglAcak.add(tgl);
+    renderTanggalAcak();
+}
+function tambahTanggalAcakDariPicker() {
+    const pk = document.getElementById('picker_tgl_acak');
+    if (!pk || !pk.value) return;
+    setTglAcak.add(pk.value);
+    renderTanggalAcak();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    renderTanggalAcak();
+    aturTampilanStatus();
+    const tglM = document.getElementById('tanggal_mulai');
+    const tglS = document.getElementById('tanggal_selesai');
+    if (tglM && tglS) {
+        tglM.addEventListener('change', () => {
+            if (tglS.value < tglM.value) {
+                tglS.value = tglM.value;
+            }
+            tglS.min = tglM.value;
+        });
+    }
+    if (document.getElementById('status_gps')) ambilGPS();
+    if (typeof mulaiKameraScan === 'function') {
+        if (document.getElementById('video_master')) mulaiKameraScan('master');
+        if (document.getElementById('video_masuk')) mulaiKameraScan('masuk');
+        if (document.getElementById('video_pulang')) mulaiKameraScan('pulang');
+    }
+});
+</script>
+</body>
+</html>

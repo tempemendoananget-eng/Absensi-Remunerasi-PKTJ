@@ -1,0 +1,354 @@
+<?php
+// config/apel_upacara_helper.php
+// Helper terpadu untuk Pengaturan Metode Absen (Web / Finger / Web & Finger),
+// Data Dukung, dan Evaluasi Kehadiran Apel Pagi & Upacara.
+
+function pastikanKolomApelUpacara($koneksi, $tabel, $kolom, $definisi) {
+    $cek = @mysqli_query($koneksi, "SHOW COLUMNS FROM `$tabel` LIKE '$kolom'");
+    if ($cek && mysqli_num_rows($cek) === 0) {
+        @mysqli_query($koneksi, "ALTER TABLE `$tabel` ADD COLUMN `$kolom` $definisi");
+    }
+}
+
+function siapkanSkemaApelUpacara($koneksi) {
+    mysqli_query($koneksi, "CREATE TABLE IF NOT EXISTS `pengaturan_apel_upacara` (
+        `id` INT PRIMARY KEY,
+        `metode_absen` ENUM('Finger','Web','Web & Finger') NOT NULL DEFAULT 'Web & Finger',
+        `wajib_data_dukung` TINYINT(1) NOT NULL DEFAULT 1,
+        `jam_buka_web` TIME NOT NULL DEFAULT '06:30:00',
+        `wajib_lokasi_web` TINYINT(1) NOT NULL DEFAULT 1,
+        `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    )");
+    pastikanKolomApelUpacara($koneksi, 'pengaturan_apel_upacara', 'jam_buka_web', "TIME NOT NULL DEFAULT '06:30:00'");
+    pastikanKolomApelUpacara($koneksi, 'pengaturan_apel_upacara', 'wajib_lokasi_web', "TINYINT(1) NOT NULL DEFAULT 1");
+    pastikanKolomApelUpacara($koneksi, 'pengaturan_apel_upacara', 'id_lokasi_wajib', "INT NOT NULL DEFAULT 0");
+    mysqli_query($koneksi, "INSERT IGNORE INTO `pengaturan_apel_upacara` (`id`, `metode_absen`, `wajib_data_dukung`, `jam_buka_web`, `wajib_lokasi_web`) VALUES (1, 'Web & Finger', 1, '06:30:00', 1)");
+
+    mysqli_query($koneksi, "CREATE TABLE IF NOT EXISTS `jadwal_apel_upacara` (
+        `id_jadwal` INT AUTO_INCREMENT PRIMARY KEY,
+        `periode` VARCHAR(7) NOT NULL,
+        `tanggal` DATE NOT NULL,
+        `jenis` ENUM('Apel','Upacara') NOT NULL DEFAULT 'Apel',
+        `keterangan` VARCHAR(150) DEFAULT NULL,
+        `batas_jam_finger` TIME DEFAULT '08:15:00',
+        `metode_absen` ENUM('Ikuti Pengaturan','Finger','Web','Web & Finger') NOT NULL DEFAULT 'Ikuti Pengaturan',
+        UNIQUE KEY `uniq_tgl_jenis` (`tanggal`, `jenis`)
+    )");
+    pastikanKolomApelUpacara($koneksi, 'jadwal_apel_upacara', 'metode_absen', "ENUM('Ikuti Pengaturan','Finger','Web','Web & Finger') NOT NULL DEFAULT 'Ikuti Pengaturan'");
+    pastikanKolomApelUpacara($koneksi, 'jadwal_apel_upacara', 'qr_token', "VARCHAR(64) DEFAULT NULL");
+    pastikanKolomApelUpacara($koneksi, 'jadwal_apel_upacara', 'qr_updated_at', "DATETIME DEFAULT NULL");
+
+    mysqli_query($koneksi, "CREATE TABLE IF NOT EXISTS `log_apel_upacara_pegawai` (
+        `id_log` INT AUTO_INCREMENT PRIMARY KEY,
+        `id_jadwal` INT NOT NULL,
+        `id_pegawai` INT NOT NULL,
+        `status_kehadiran` ENUM('Otomatis','Hadir','Tidak Hadir','Izin/Tugas') NOT NULL DEFAULT 'Otomatis',
+        `catatan` VARCHAR(255) DEFAULT NULL,
+        `metode_absen` VARCHAR(20) DEFAULT NULL,
+        `jam_absen_web` DATETIME DEFAULT NULL,
+        `file_dukung` VARCHAR(255) DEFAULT NULL,
+        `status_verif` ENUM('Menunggu','Disetujui','Ditolak') NOT NULL DEFAULT 'Disetujui',
+        UNIQUE KEY `uniq_jadwal_pegawai` (`id_jadwal`, `id_pegawai`)
+    )");
+    pastikanKolomApelUpacara($koneksi, 'log_apel_upacara_pegawai', 'metode_absen', "VARCHAR(20) DEFAULT NULL");
+    pastikanKolomApelUpacara($koneksi, 'log_apel_upacara_pegawai', 'jam_absen_web', "DATETIME DEFAULT NULL");
+    pastikanKolomApelUpacara($koneksi, 'log_apel_upacara_pegawai', 'file_dukung', "VARCHAR(255) DEFAULT NULL");
+    pastikanKolomApelUpacara($koneksi, 'log_apel_upacara_pegawai', 'status_verif', "ENUM('Menunggu','Disetujui','Ditolak') NOT NULL DEFAULT 'Disetujui'");
+    pastikanKolomApelUpacara($koneksi, 'log_apel_upacara_pegawai', 'device_hash', "VARCHAR(64) DEFAULT NULL");
+
+    mysqli_query($koneksi, "CREATE TABLE IF NOT EXISTS `sanggah_apel_upacara` (
+        `id_sanggah_au` INT AUTO_INCREMENT PRIMARY KEY,
+        `id_jadwal` INT NOT NULL,
+        `id_pegawai` INT NOT NULL,
+        `jenis_kendala` VARCHAR(60) NOT NULL,
+        `status_usulan` ENUM('Hadir','Izin/Tugas') NOT NULL DEFAULT 'Hadir',
+        `alasan` TEXT NOT NULL,
+        `file_dukung` VARCHAR(255) DEFAULT NULL,
+        `status` ENUM('Menunggu','Disetujui','Ditolak') NOT NULL DEFAULT 'Menunggu',
+        `catatan_admin` TEXT DEFAULT NULL,
+        `diproses_oleh` VARCHAR(100) DEFAULT NULL,
+        `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )");
+}
+
+function getPengaturanApelUpacara($koneksi) {
+    siapkanSkemaApelUpacara($koneksi);
+    $q = @mysqli_query($koneksi, "SELECT * FROM pengaturan_apel_upacara WHERE id=1 LIMIT 1");
+    if ($q && $r = mysqli_fetch_assoc($q)) {
+        return [
+            'metode_absen'      => $r['metode_absen'] ?: 'Web & Finger',
+            'wajib_data_dukung' => (int)($r['wajib_data_dukung'] ?? 1),
+            'jam_buka_web'      => !empty($r['jam_buka_web']) ? $r['jam_buka_web'] : '06:30:00',
+            'wajib_lokasi_web'  => (int)($r['wajib_lokasi_web'] ?? 1),
+            'id_lokasi_wajib'   => (int)($r['id_lokasi_wajib'] ?? 0)
+        ];
+    }
+    return ['metode_absen' => 'Web & Finger', 'wajib_data_dukung' => 1, 'jam_buka_web' => '06:30:00', 'wajib_lokasi_web' => 1, 'id_lokasi_wajib' => 0];
+}
+
+function getMetodeJadwalEfektif($jadwal, $metode_global = 'Web & Finger') {
+    $m = $jadwal['metode_absen'] ?? 'Ikuti Pengaturan';
+    if ($m !== '' && $m !== 'Ikuti Pengaturan') {
+        return $m;
+    }
+    return $metode_global ?: 'Web & Finger';
+}
+
+function pastikanTokenQrJadwal($koneksi, int $id_jadwal, bool $force_rotate = false): string {
+    $q = @mysqli_query($koneksi, "SELECT qr_token, qr_updated_at FROM jadwal_apel_upacara WHERE id_jadwal='$id_jadwal' LIMIT 1");
+    if ($q && $r = mysqli_fetch_assoc($q)) {
+        if (!$force_rotate && !empty($r['qr_token'])) {
+            return $r['qr_token'];
+        }
+    }
+    try {
+        $tok = bin2hex(random_bytes(8));
+    } catch (Exception $e) {
+        $tok = md5(uniqid((string)$id_jadwal, true));
+    }
+    $tok_esc = mysqli_real_escape_string($koneksi, $tok);
+    $now = date('Y-m-d H:i:s');
+    @mysqli_query($koneksi, "UPDATE jadwal_apel_upacara SET qr_token='$tok_esc', qr_updated_at='$now' WHERE id_jadwal='$id_jadwal'");
+    return $tok;
+}
+
+function validasiTokenQrJadwal($koneksi, int $id_jadwal, string $token_input): bool {
+    $token_input = trim($token_input);
+    if ($id_jadwal <= 0 || $token_input === '') return false;
+    $q = @mysqli_query($koneksi, "SELECT qr_token FROM jadwal_apel_upacara WHERE id_jadwal='$id_jadwal' LIMIT 1");
+    if ($q && $r = mysqli_fetch_assoc($q)) {
+        return (!empty($r['qr_token']) && hash_equals($r['qr_token'], $token_input));
+    }
+    return false;
+}
+
+/**
+ * Evaluasi status kehadiran 1 jadwal apel/upacara untuk 1 pegawai secara seragam
+ * di Admin Rekap Apel & Upacara, Admin Remunerasi, dan Portal Pegawai.
+ */
+function evaluasiKehadiranApelUpacara($jadwal, $ov_row, $ab_row, $metode_global = 'Web & Finger', $is_tubel = false, $tanggal_sekarang = null, $is_libur_shift = false) {
+    $tgl        = $jadwal['tanggal'];
+    $batas      = !empty($jadwal['batas_jam_finger']) ? $jadwal['batas_jam_finger'] : '08:15:00';
+    $mode       = getMetodeJadwalEfektif($jadwal, $metode_global);
+    $ov_status  = $ov_row['status_kehadiran'] ?? ($ov_row['status'] ?? 'Otomatis');
+    $ov_cat     = trim($ov_row['catatan'] ?? '');
+    $ov_metode  = $ov_row['metode_absen'] ?? '';
+    $ov_verif   = $ov_row['status_verif'] ?? 'Disetujui';
+    $ov_file    = $ov_row['file_dukung'] ?? '';
+    $ov_jam_web = $ov_row['jam_absen_web'] ?? '';
+
+    if ($is_tubel) {
+        return [
+            'teks'         => 'TUBEL',
+            'status_label' => 'Tugas Belajar',
+            'is_potong'    => false,
+            'override'     => $ov_status,
+            'mode'         => $mode,
+            'sumber'       => 'Tubel',
+            'file_dukung'  => $ov_file,
+            'status_verif' => $ov_verif,
+            'jam_absen_web'=> $ov_jam_web
+        ];
+    }
+
+    if ($is_libur_shift) {
+        return [
+            'teks'         => 'LIBUR SHIFT',
+            'status_label' => 'Libur Shift',
+            'is_potong'    => false,
+            'override'     => $ov_status,
+            'mode'         => $mode,
+            'sumber'       => 'Shift',
+            'file_dukung'  => $ov_file,
+            'status_verif' => $ov_verif,
+            'jam_absen_web'=> $ov_jam_web
+        ];
+    }
+
+    // Jika ditolak admin secara eksplisit
+    if ($ov_verif === 'Ditolak' || $ov_status === 'Tidak Hadir') {
+        return [
+            'teks'         => 'WFO',
+            'status_label' => ($ov_verif === 'Ditolak') ? 'Ditolak Admin' : 'Tidak Hadir',
+            'is_potong'    => true,
+            'override'     => 'Tidak Hadir',
+            'mode'         => $mode,
+            'sumber'       => ($ov_metode === 'Web') ? 'Web (Ditolak)' : 'Manual',
+            'file_dukung'  => $ov_file,
+            'status_verif' => $ov_verif,
+            'jam_absen_web'=> $ov_jam_web
+        ];
+    }
+
+    // Cek absen Web / Override Manual yang valid
+    // Catatan: Jika mode 'Finger', absen Web lama hanya dianggap sah jika sudah Disetujui/Manual;
+    // jika mode 'Web' atau 'Web & Finger', absen Web yang Menunggu/Disetujui langsung terhubung otomatis.
+    if ($ov_status === 'Hadir' || $ov_status === 'Izin/Tugas') {
+        $boleh_pakai_ov = ($ov_metode !== 'Web' || $mode !== 'Finger' || $ov_verif === 'Disetujui');
+        if ($boleh_pakai_ov) {
+            if ($ov_metode === 'Web') {
+                $jam_w = !empty($ov_jam_web) ? date('H:i', strtotime($ov_jam_web)) : '';
+                $teks_web = ($ov_status === 'Izin/Tugas') ? 'IZIN WEB' : ('WEB ' . ($jam_w !== '' ? $jam_w : 'h'));
+                return [
+                    'teks'         => $teks_web,
+                    'status_label' => $ov_status . ' (Web' . ($ov_verif === 'Menunggu' ? ' - Menunggu Verif' : '') . ')',
+                    'is_potong'    => false,
+                    'override'     => $ov_status,
+                    'mode'         => $mode,
+                    'sumber'       => 'Web',
+                    'file_dukung'  => $ov_file,
+                    'status_verif' => $ov_verif,
+                    'jam_absen_web'=> $ov_jam_web
+                ];
+            }
+            $def_txt = ($ov_status === 'Izin/Tugas') ? 'DINAS LUAR' : 'h';
+            $teks_ov = ($ov_cat !== '' && $ov_cat !== 'Import Excel') ? $ov_cat : $def_txt;
+            return [
+                'teks'         => $teks_ov,
+                'status_label' => $ov_status,
+                'is_potong'    => false,
+                'override'     => $ov_status,
+                'mode'         => $mode,
+                'sumber'       => 'Manual',
+                'file_dukung'  => $ov_file,
+                'status_verif' => $ov_verif,
+                'jam_absen_web'=> $ov_jam_web
+            ];
+        }
+    }
+
+    // Jika tanggal jadwal belum terjadi (khusus tampilan portal pegawai)
+    if ($tanggal_sekarang !== null && $tgl > $tanggal_sekarang) {
+        return [
+            'teks'         => '-',
+            'status_label' => 'Terjadwal',
+            'is_potong'    => false,
+            'override'     => $ov_status,
+            'mode'         => $mode,
+            'sumber'       => '-',
+            'file_dukung'  => $ov_file,
+            'status_verif' => $ov_verif,
+            'jam_absen_web'=> $ov_jam_web
+        ];
+    }
+
+    // Cek status Izin / Dinas / Cuti / Sakit dari tabel absensi (berlaku untuk semua mode)
+    if ($ab_row) {
+        $st = !empty($ab_row['status_kerja']) ? $ab_row['status_kerja'] : ($ab_row['status'] ?? '');
+        $jm = $ab_row['jam_masuk'] ?? '';
+
+        if (in_array($st, ['Dinas Luar', 'Dinas Dalam', 'Cuti', 'Sakit', 'Izin'])) {
+            return [
+                'teks'         => strtoupper($st),
+                'status_label' => 'Izin/Tugas (' . $st . ')',
+                'is_potong'    => false,
+                'override'     => $ov_status,
+                'mode'         => $mode,
+                'sumber'       => 'Absensi',
+                'file_dukung'  => $ov_file,
+                'status_verif' => $ov_verif,
+                'jam_absen_web'=> $ov_jam_web
+            ];
+        }
+
+        // Cek Finger hanya jika mode mengizinkan Finger ('Finger' atau 'Web & Finger')
+        if ($mode !== 'Web') {
+            if (!empty($jm)) {
+                $tepat_finger = (strtotime($jm) <= strtotime($batas));
+                return [
+                    'teks'         => substr($jm, 0, 8),
+                    'status_label' => $tepat_finger ? 'Hadir (Finger)' : 'Tidak Hadir (Telat Finger)',
+                    'is_potong'    => !$tepat_finger,
+                    'override'     => $ov_status,
+                    'mode'         => $mode,
+                    'sumber'       => 'Finger',
+                    'file_dukung'  => $ov_file,
+                    'status_verif' => $ov_verif,
+                    'jam_absen_web'=> $ov_jam_web
+                ];
+            }
+        }
+    }
+
+    return [
+        'teks'         => ($mode === 'Web') ? 'BELUM WEB' : 'WFO',
+        'status_label' => ($mode === 'Web') ? 'Belum Absen Web' : 'Tidak Hadir',
+        'is_potong'    => true,
+        'override'     => $ov_status,
+        'mode'         => $mode,
+        'sumber'       => ($mode === 'Web') ? 'Web' : 'Finger',
+        'file_dukung'  => $ov_file,
+        'status_verif' => $ov_verif,
+        'jam_absen_web'=> $ov_jam_web
+    ];
+}
+
+/**
+ * Sinkronkan otomatis hitungan Apel, Upacara, & Potongan ke penilaian_remunerasi_pegawai
+ * setiap kali ada absen web, QR, verifikasi admin, atau ACC sanggah.
+ */
+function sinkronApelPegawaiKeRemunerasi($koneksi, int $id_pegawai, string $periode_str, string $metode_global = 'Web & Finger'): void {
+    $per_esc = mysqli_real_escape_string($koneksi, $periode_str);
+    mysqli_query($koneksi, "CREATE TABLE IF NOT EXISTS `penilaian_remunerasi_pegawai` (
+        `id_nilai` INT AUTO_INCREMENT PRIMARY KEY,
+        `periode` VARCHAR(7) NOT NULL,
+        `id_pegawai` INT NOT NULL,
+        `nilai_kinerja` DECIMAL(6,2) NOT NULL DEFAULT 100.00,
+        `pot_disiplin_cuti` DECIMAL(6,2) NOT NULL DEFAULT 0.00,
+        `absen_apel` INT NOT NULL DEFAULT 0,
+        `absen_upacara` INT NOT NULL DEFAULT 0,
+        `absen_apel_upacara` INT NOT NULL DEFAULT 0,
+        `pot_apel_upacara` DECIMAL(6,2) NOT NULL DEFAULT 0.00,
+        `bobot_pedoman_periode` DECIMAL(6,2) DEFAULT NULL,
+        `catatan` VARCHAR(255) DEFAULT NULL,
+        UNIQUE KEY `uniq_periode_pegawai` (`periode`, `id_pegawai`)
+    )");
+
+    $q_p = @mysqli_query($koneksi, "SELECT is_tugas_belajar FROM pegawai WHERE id_pegawai='$id_pegawai' LIMIT 1");
+    $rp  = ($q_p && mysqli_num_rows($q_p) > 0) ? mysqli_fetch_assoc($q_p) : [];
+    $is_tubel = ((int)($rp['is_tugas_belajar'] ?? 0) === 1);
+
+    $jad_list = [];
+    $q_j = @mysqli_query($koneksi, "SELECT * FROM jadwal_apel_upacara WHERE periode='$per_esc' ORDER BY tanggal ASC");
+    if ($q_j) {
+        while ($rj = mysqli_fetch_assoc($q_j)) $jad_list[] = $rj;
+    }
+
+    $ov_map = []; $ab_map = []; $ls_map = [];
+    if (!empty($jad_list)) {
+        $ids_j = implode(',', array_column($jad_list, 'id_jadwal'));
+        $q_ov = @mysqli_query($koneksi, "SELECT * FROM log_apel_upacara_pegawai WHERE id_pegawai='$id_pegawai' AND id_jadwal IN ($ids_j)");
+        if ($q_ov) { while ($rov = mysqli_fetch_assoc($q_ov)) $ov_map[(int)$rov['id_jadwal']] = $rov; }
+
+        $tgl_in = "'" . implode("','", array_unique(array_column($jad_list, 'tanggal'))) . "'";
+        $q_ab = @mysqli_query($koneksi, "SELECT * FROM absensi WHERE id_pegawai='$id_pegawai' AND tanggal IN ($tgl_in)");
+        if ($q_ab) { while ($rab = mysqli_fetch_assoc($q_ab)) $ab_map[$rab['tanggal']] = $rab; }
+
+        $q_ls1 = @mysqli_query($koneksi, "SELECT tanggal FROM jadwal_shift_pegawai WHERE id_pegawai='$id_pegawai' AND is_libur=1 AND tanggal IN ($tgl_in)");
+        if ($q_ls1) { while ($rls1 = mysqli_fetch_assoc($q_ls1)) $ls_map[$rls1['tanggal']] = true; }
+        $q_ls2 = @mysqli_query($koneksi, "SELECT tanggal FROM jadwal_libur_shift WHERE id_pegawai='$id_pegawai' AND tanggal IN ($tgl_in)");
+        if ($q_ls2) { while ($rls2 = mysqli_fetch_assoc($q_ls2)) $ls_map[$rls2['tanggal']] = true; }
+    }
+
+    $absen_apel = 0; $absen_upacara = 0;
+    foreach ($jad_list as $j) {
+        $id_j = (int)$j['id_jadwal'];
+        $eval = evaluasiKehadiranApelUpacara($j, $ov_map[$id_j] ?? null, $ab_map[$j['tanggal']] ?? null, $metode_global, $is_tubel, null, isset($ls_map[$j['tanggal']]));
+        if ($eval['is_potong']) {
+            if (($j['jenis'] ?? '') === 'Upacara') $absen_upacara++;
+            else $absen_apel++;
+        }
+    }
+
+    $total_gab = $absen_apel + $absen_upacara;
+    $total_pot = $is_tubel ? 0.00 : round(($absen_apel * 0.50) + ($absen_upacara * 1.00), 2);
+
+    mysqli_query($koneksi, "INSERT INTO penilaian_remunerasi_pegawai
+        (periode, id_pegawai, absen_apel, absen_upacara, absen_apel_upacara, pot_apel_upacara)
+        VALUES ('$per_esc', '$id_pegawai', '$absen_apel', '$absen_upacara', '$total_gab', '$total_pot')
+        ON DUPLICATE KEY UPDATE
+            absen_apel='$absen_apel',
+            absen_upacara='$absen_upacara',
+            absen_apel_upacara='$total_gab',
+            pot_apel_upacara='$total_pot'");
+}

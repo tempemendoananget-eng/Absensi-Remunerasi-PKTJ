@@ -1,0 +1,31 @@
+# Konfigurasi Keamanan & Produksi SIAP PKTJ
+Options -Indexes
+
+# Blokir akses langsung ke file sensitif / konfigurasi / backup / git
+<FilesMatch "\.(sql|env|log|ini|bak|sh|bat|md|yml|yaml|lock)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Blokir akses ke folder/file tersembunyi (.git, .env, dll.)
+    RewriteRule "(^|/)\." - [F]
+
+    # Paksa HTTPS otomatis saat sudah online di domain produksi (abaikan localhost / 127.0.0.1)
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1)(:\d+)?$ [NC]
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+</IfModule>
+
+<IfModule mod_headers.c>
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>

@@ -1,0 +1,17 @@
+# Jangan unggah file backup database/arsip ke GitHub
+backups/*.sql
+backups/*.zip
+
+# Jangan unggah foto selfie pegawai & berkas data dukung pribadi ke GitHub
+uploads/*
+!uploads/.htaccess
+assets/uploads/*
+!assets/uploads/.htaccess
+assets/uploads/absensi/*
+assets/uploads/wajah_master/*
+
+# File log & sistem OS
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini

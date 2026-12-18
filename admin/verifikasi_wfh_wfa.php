@@ -1,0 +1,484 @@
+<?php
+session_start();
+include '../config/koneksi.php';
+include '../config/akses_role.php';
+
+wajibAksesMenu($koneksi, 'verifikasi_wfh_wfa');
+$is_super_admin = isSuperAdmin($koneksi);
+date_default_timezone_set('Asia/Jakarta');
+
+$warna_bg = '#f4f6f9';
+$q_set_bg = @mysqli_query($koneksi, "SELECT warna_latar FROM pengaturan WHERE id=1");
+if ($q_set_bg && $r_bg = mysqli_fetch_assoc($q_set_bg)) {
+    if (!empty($r_bg['warna_latar'])) $warna_bg = $r_bg['warna_latar'];
+}
+
+// Proses Verifikasi WFH / WFA (Khusus Super Admin)
+if (isset($_POST['proses_verifikasi_wfh_wfa'])) {
+    wajibSuperAdminAksi($koneksi, "verifikasi_wfh_wfa.php");
+    $id_absensi_v = (int) ($_POST['id_absensi'] ?? 0);
+    $id_peg_v     = (int) ($_POST['id_pegawai'] ?? 0);
+    $tgl_v        = mysqli_real_escape_string($koneksi, $_POST['tanggal'] ?? '');
+    $aksi_v       = $_POST['aksi_verif'] ?? '';
+    $catatan_v    = mysqli_real_escape_string($koneksi, trim($_POST['catatan_verif'] ?? ''));
+    $ret_bulan    = $_POST['ret_bulan'] ?? date('Y-m');
+    $ret_filter   = $_POST['ret_filter'] ?? 'Menunggu';
+    $ret_jenis    = $_POST['ret_jenis'] ?? 'Semua';
+
+    if ($id_peg_v > 0 && $tgl_v !== '') {
+        $where_target = ($id_absensi_v > 0) ? "id_absensi='$id_absensi_v'" : "id_pegawai='$id_peg_v' AND tanggal='$tgl_v'";
+        if ($aksi_v === 'setujui') {
+            $sql_up = "UPDATE absensi SET status_verif='Disetujui'";
+            if ($catatan_v !== '') {
+                $sql_up .= ", catatan_verif='$catatan_v'";
+            }
+            $sql_up .= " WHERE $where_target AND status_kerja IN ('WFH', 'WFA')";
+            mysqli_query($koneksi, $sql_up);
+            header("Location: verifikasi_wfh_wfa.php?bulan=" . urlencode($ret_bulan) . "&status_verif=" . urlencode($ret_filter) . "&jenis=" . urlencode($ret_jenis) . "&msg=ok_setuju");
+            exit;
+        } elseif ($aksi_v === 'tolak') {
+            mysqli_query($koneksi, "DELETE FROM absensi WHERE $where_target AND status_kerja IN ('WFH', 'WFA')");
+            header("Location: verifikasi_wfh_wfa.php?bulan=" . urlencode($ret_bulan) . "&status_verif=" . urlencode($ret_filter) . "&jenis=" . urlencode($ret_jenis) . "&msg=ok_tolak");
+            exit;
+        }
+    }
+}
+
+$bulan        = $_GET['bulan'] ?? date('Y-m');
+if (!preg_match('/^\d{4}-\d{2}$/', $bulan)) $bulan = date('Y-m');
+$bulan_safe   = mysqli_real_escape_string($koneksi, $bulan);
+$filter_st    = $_GET['status_verif'] ?? 'Menunggu';
+$filter_jenis = $_GET['jenis'] ?? 'Semua';
+if (!in_array($filter_jenis, ['Semua', 'WFH', 'WFA'], true)) $filter_jenis = 'Semua';
+
+// Ringkasan WFH / WFA bulan terpilih
+$cnt_menunggu = 0; $cnt_disetujui = 0; $cnt_laporan_wfa = 0;
+$q_stat = mysqli_query($koneksi, "SELECT status_kerja, status_verif, link_laporan_wfa FROM absensi
+    WHERE tanggal LIKE '$bulan_safe%'
+      AND status_kerja IN ('WFH', 'WFA')
+      AND (keterangan IS NULL OR keterangan NOT LIKE 'Digital Office:%')");
+if ($q_stat) {
+    while ($rs = mysqli_fetch_assoc($q_stat)) {
+        $sv = !empty($rs['status_verif']) ? $rs['status_verif'] : 'Menunggu';
+        if ($sv === 'Disetujui') $cnt_disetujui++;
+        else $cnt_menunggu++;
+        if (in_array(strtoupper(trim($rs['status_kerja'] ?? '')), ['WFH', 'WFA'], true) && trim($rs['link_laporan_wfa'] ?? '') !== '') {
+            $cnt_laporan_wfa++;
+        }
+    }
+}
+
+$where_verif = "WHERE a.tanggal LIKE '$bulan_safe%' AND a.status_kerja IN ('WFH', 'WFA') AND (a.keterangan IS NULL OR a.keterangan NOT LIKE 'Digital Office:%')";
+if ($filter_jenis !== 'Semua') {
+    $jns_safe = mysqli_real_escape_string($koneksi, $filter_jenis);
+    $where_verif .= " AND a.status_kerja = '$jns_safe'";
+}
+if ($filter_st === 'Menunggu') {
+    $where_verif .= " AND (a.status_verif IS NULL OR a.status_verif = '' OR a.status_verif = 'Menunggu')";
+} elseif ($filter_st === 'Disetujui') {
+    $where_verif .= " AND a.status_verif = 'Disetujui'";
+} elseif ($filter_st === 'AdaLaporan') {
+    $where_verif .= " AND a.link_laporan_wfa IS NOT NULL AND TRIM(a.link_laporan_wfa) != ''";
+} elseif ($filter_st === 'BelumLaporan') {
+    $where_verif .= " AND a.status_kerja IN ('WFH', 'WFA') AND (a.link_laporan_wfa IS NULL OR TRIM(a.link_laporan_wfa) = '')";
+}
+
+$q_pengajuan = mysqli_query($koneksi, "SELECT a.*, p.nama, p.nip, j.nama_jabatan
+    FROM absensi a
+    INNER JOIN pegawai p ON a.id_pegawai = p.id_pegawai
+    LEFT JOIN jabatan j ON p.id_jabatan = j.id_jabatan
+    $where_verif
+    ORDER BY a.tanggal DESC, p.nama ASC");
+
+$list_rows = [];
+if ($q_pengajuan) {
+    while ($r = mysqli_fetch_assoc($q_pengajuan)) $list_rows[] = $r;
+}
+
+$is_excel = (isset($_GET['export']) && $_GET['export'] === 'excel');
+if ($is_excel) {
+    header("Content-Type: application/vnd.ms-excel; charset=UTF-8");
+    header("Content-Disposition: attachment; filename=Verifikasi_WFH_WFA_{$bulan}.xls");
+    header("Pragma: no-cache");
+    header("Expires: 0");
+    echo "\xEF\xBB\xBF";
+}
+
+$flash_error = $_SESSION['flash_error'] ?? '';
+unset($_SESSION['flash_error']);
+?>
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Verifikasi WFH &amp; WFA Pegawai - SIAP PKTJ</title>
+    <?php if (!$is_excel) { ?>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+    <style>
+        .preview-frame { width: 100%; height: 400px; border: 1px solid #dee2e6; border-radius: 6px; background: #f8fafc; }
+    </style>
+    <?php } else { ?>
+    <style>
+        body { background-color: #ffffff; font-family: Arial, sans-serif; font-size: 10pt; }
+        table { border-collapse: collapse; width: 100%; }
+        th, td { border: 1px solid #64748b; padding: 5px 7px; vertical-align: middle; }
+        th { background-color: #e2e8f0; font-weight: bold; }
+        .text-nip { mso-number-format: "\@"; }
+    </style>
+    <?php } ?>
+</head>
+<body class="<?= $is_excel ? '' : 'bg-light'; ?>"<?= $is_excel ? '' : ' style="background-color: ' . htmlspecialchars($warna_bg) . ' !important;"'; ?>>
+<?php if ($is_excel) { ?>
+    <h3>REKAP VERIFIKASI &amp; LAPORAN HARIAN WFH / WFA - SIAP PKTJ</h3>
+    <p>Periode: <strong><?= htmlspecialchars($bulan); ?></strong> | Jenis: <strong><?= htmlspecialchars($filter_jenis); ?></strong> | Diekspor: <?= date('d/m/Y H:i'); ?> WIB</p>
+    <table>
+        <thead>
+            <tr>
+                <th>No</th>
+                <th>Tanggal</th>
+                <th>Nama Pegawai</th>
+                <th>NIP</th>
+                <th>Jenis</th>
+                <th>Jam Masuk / Pulang</th>
+                <th>Koordinat GPS</th>
+                <th>Keterangan</th>
+                <th>Link Laporan Harian WFA (Google Drive)</th>
+                <th>Status Verifikasi</th>
+            </tr>
+        </thead>
+        <tbody>
+            <?php if (!empty($list_rows)) { $no = 1; foreach ($list_rows as $row) {
+                $lat_v = (float)($row['lat_absen'] ?? 0);
+                $lng_v = (float)($row['lng_absen'] ?? 0);
+                $koor  = ($lat_v != 0 && $lng_v != 0) ? (number_format($lat_v, 6, '.', '') . ', ' . number_format($lng_v, 6, '.', '')) : '-';
+            ?>
+                <tr>
+                    <td><?= $no++; ?></td>
+                    <td><?= date('d/m/Y', strtotime($row['tanggal'])); ?></td>
+                    <td><?= htmlspecialchars($row['nama']); ?></td>
+                    <td class="text-nip"><?= htmlspecialchars($row['nip']); ?></td>
+                    <td><?= htmlspecialchars($row['status_kerja']); ?></td>
+                    <td><?= htmlspecialchars(($row['jam_masuk'] ?: '-') . ' / ' . ($row['jam_pulang'] ?: '-')); ?></td>
+                    <td><?= htmlspecialchars($koor); ?></td>
+                    <td><?= htmlspecialchars($row['keterangan'] ?? '-'); ?></td>
+                    <td><?= htmlspecialchars($row['link_laporan_wfa'] ?: '-'); ?></td>
+                    <td><?= htmlspecialchars($row['status_verif'] ?: 'Menunggu'); ?></td>
+                </tr>
+            <?php } } else { ?>
+                <tr><td colspan="10" align="center">Tidak ada data WFH/WFA pada periode ini.</td></tr>
+            <?php } ?>
+        </tbody>
+    </table>
+<?php } else { ?>
+<div class="container-fluid">
+    <div class="row">
+        <?php include 'sidebar.php'; ?>
+
+        <div class="col-md-10 p-4" style="min-width: 0;">
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+                <div>
+                    <h4 class="fw-bold mb-0"><i class="bi bi-laptop text-primary me-2"></i>Verifikasi WFH / WFA &amp; Laporan Harian</h4>
+                    <small class="text-muted">Pemeriksaan pengajuan WFH/WFA, lokasi absen GPS, dan tautan laporan harian Google Drive pegawai WFA</small>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <?php if (!$is_super_admin) { ?>
+                        <span class="badge bg-info text-dark align-self-center px-3 py-2">Mode Pantau (Pimpinan — Hanya Baca)</span>
+                    <?php } ?>
+                    <a href="verifikasi_wfh_wfa.php?bulan=<?= urlencode($bulan); ?>&jenis=<?= urlencode($filter_jenis); ?>&status_verif=<?= urlencode($filter_st); ?>&export=excel" class="btn btn-success btn-sm fw-bold">
+                        <i class="bi bi-file-earmark-excel me-1"></i>Download Excel
+                    </a>
+                    <a href="verifikasi_absensi.php?bulan=<?= urlencode($bulan); ?>" class="btn btn-outline-secondary btn-sm fw-semibold">Verifikasi Data Dukung Lainnya</a>
+                </div>
+            </div>
+
+            <?php if ($flash_error !== '') { ?>
+                <div class="alert alert-danger alert-dismissible fade show py-2"><?= $flash_error; ?><button type="button" class="btn-close py-2" data-bs-dismiss="alert"></button></div>
+            <?php } ?>
+            <?php if (isset($_GET['msg']) && $_GET['msg'] === 'ok_setuju') { ?>
+                <div class="alert alert-success alert-dismissible fade show py-2">✓ Pengajuan WFH/WFA berhasil <b>Disetujui</b>. Pegawai dapat melakukan absensi dan mengisi link laporan Google Drive.<button type="button" class="btn-close py-2" data-bs-dismiss="alert"></button></div>
+            <?php } elseif (isset($_GET['msg']) && $_GET['msg'] === 'ok_tolak') { ?>
+                <div class="alert alert-warning alert-dismissible fade show py-2">⚠ Pengajuan WFH/WFA <b>Ditolak</b>.<button type="button" class="btn-close py-2" data-bs-dismiss="alert"></button></div>
+            <?php } ?>
+
+            <!-- KPI Ringkas -->
+            <div class="row g-3 mb-4">
+                <div class="col-md-4">
+                    <div class="card border-0 shadow-sm border-start border-4 border-warning">
+                        <div class="card-body py-3">
+                            <div class="small text-muted fw-bold">MENUNGGU VERIFIKASI (WFH/WFA)</div>
+                            <h3 class="fw-bold text-warning mb-0 mt-1"><?= $cnt_menunggu; ?> <span class="fs-6 fw-normal text-muted">pengajuan</span></h3>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card border-0 shadow-sm border-start border-4 border-success">
+                        <div class="card-body py-3">
+                            <div class="small text-muted fw-bold">DISETUJUI (WFH/WFA)</div>
+                            <h3 class="fw-bold text-success mb-0 mt-1"><?= $cnt_disetujui; ?> <span class="fs-6 fw-normal text-muted">pengajuan</span></h3>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card border-0 shadow-sm border-start border-4 border-primary">
+                        <div class="card-body py-3">
+                            <div class="small text-muted fw-bold">LAPORAN HARIAN WFA (GOOGLE DRIVE)</div>
+                            <h3 class="fw-bold text-primary mb-0 mt-1"><?= $cnt_laporan_wfa; ?> <span class="fs-6 fw-normal text-muted">tautan masuk</span></h3>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Filter -->
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-body py-3">
+                    <form method="GET" class="row g-2 align-items-end">
+                        <div class="col-md-2">
+                            <label class="form-label small fw-bold mb-1">Bulan</label>
+                            <input type="month" name="bulan" class="form-control form-control-sm" value="<?= htmlspecialchars($bulan); ?>">
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small fw-bold mb-1">Jenis</label>
+                            <select name="jenis" class="form-select form-select-sm">
+                                <option value="Semua" <?= $filter_jenis === 'Semua' ? 'selected' : ''; ?>>Semua (WFH &amp; WFA)</option>
+                                <option value="WFA" <?= $filter_jenis === 'WFA' ? 'selected' : ''; ?>>WFA (Work From Anywhere)</option>
+                                <option value="WFH" <?= $filter_jenis === 'WFH' ? 'selected' : ''; ?>>WFH (Work From Home)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold mb-1">Filter Status / Laporan</label>
+                            <select name="status_verif" class="form-select form-select-sm">
+                                <option value="Menunggu" <?= $filter_st === 'Menunggu' ? 'selected' : ''; ?>>Menunggu Verifikasi (<?= $cnt_menunggu; ?>)</option>
+                                <option value="Disetujui" <?= $filter_st === 'Disetujui' ? 'selected' : ''; ?>>Sudah Disetujui (<?= $cnt_disetujui; ?>)</option>
+                                <option value="AdaLaporan" <?= $filter_st === 'AdaLaporan' ? 'selected' : ''; ?>>Sudah Upload Laporan Drive (<?= $cnt_laporan_wfa; ?>)</option>
+                                <option value="BelumLaporan" <?= $filter_st === 'BelumLaporan' ? 'selected' : ''; ?>>WFA Belum Upload Link Drive</option>
+                                <option value="Semua" <?= $filter_st === 'Semua' ? 'selected' : ''; ?>>Tampilkan Semua</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <button type="submit" class="btn btn-primary btn-sm fw-bold w-100">Tampilkan</button>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold mb-1">Cari Pegawai</label>
+                            <input type="text" id="cariWfaInput" class="form-control form-control-sm" placeholder="Ketik Nama / NIP..." oninput="filterTabelWfa()">
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Tabel -->
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white fw-bold py-3">
+                    Daftar Pengajuan WFH / WFA &amp; Laporan Harian Google Drive (<?= count($list_rows); ?>)
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0" style="font-size: 13px;">
+                            <thead class="table-light">
+                                <tr>
+                                    <th class="text-center ps-3" style="width:45px;">No</th>
+                                    <th style="width:105px;">Tanggal</th>
+                                    <th>Nama Pegawai / NIP</th>
+                                    <th class="text-center">Jenis</th>
+                                    <th>Keterangan &amp; Lokasi GPS</th>
+                                    <th class="text-center">Data Dukung</th>
+                                    <th class="text-center">Laporan Harian WFA (Drive)</th>
+                                    <th class="text-center">Status</th>
+                                    <?php if ($is_super_admin) { ?><th class="text-center pe-3" style="width:120px;">Tindakan</th><?php } ?>
+                                </tr>
+                            </thead>
+                            <tbody>
+                            <?php if (!empty($list_rows)) {
+                                $no = 1;
+                                foreach ($list_rows as $row) {
+                                    $st_jenis   = strtoupper(trim($row['status_kerja'] ?? 'WFH'));
+                                    $st_verif   = !empty($row['status_verif']) ? $row['status_verif'] : 'Menunggu';
+                                    $file_dk    = trim($row['file_dukung'] ?? '');
+                                    $link_drive = trim($row['link_laporan_wfa'] ?? '');
+                                    $badge_j    = ($st_jenis === 'WFA') ? 'bg-info text-dark' : 'bg-primary';
+                                    $badge_v    = ($st_verif === 'Disetujui')
+                                        ? '<span class="badge bg-success">✓ Disetujui</span>'
+                                        : '<span class="badge bg-warning text-dark">⏳ Menunggu</span>';
+
+                                    $lat_v = (float)($row['lat_absen'] ?? 0);
+                                    $lng_v = (float)($row['lng_absen'] ?? 0);
+                                    $url_map_v = ($lat_v != 0 && $lng_v != 0) ? "https://www.google.com/maps?q=" . rawurlencode($lat_v . "," . $lng_v) : '';
+
+                                    $js_flags = JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP;
+                                    $js_verif = sprintf(
+                                        "%d, %d, %s, %s, %s, %s, %s, %s, %s",
+                                        (int)$row['id_absensi'],
+                                        (int)$row['id_pegawai'],
+                                        json_encode($row['nama'] . ' (' . $row['nip'] . ')', $js_flags),
+                                        json_encode($row['tanggal'], $js_flags),
+                                        json_encode($st_jenis, $js_flags),
+                                        json_encode($row['keterangan'] ?? '', $js_flags),
+                                        json_encode($file_dk, $js_flags),
+                                        json_encode($row['catatan_verif'] ?? '', $js_flags),
+                                        json_encode($link_drive, $js_flags)
+                                    );
+                            ?>
+                                <tr class="baris-wfa">
+                                    <td class="text-center ps-3"><?= $no++; ?></td>
+                                    <td class="fw-semibold text-nowrap"><?= date('d/m/Y', strtotime($row['tanggal'])); ?></td>
+                                    <td>
+                                        <div class="fw-bold"><?= htmlspecialchars($row['nama']); ?></div>
+                                        <small class="text-muted"><?= htmlspecialchars($row['nip']); ?> &bull; <?= htmlspecialchars($row['nama_jabatan'] ?? '-'); ?></small>
+                                    </td>
+                                    <td class="text-center"><span class="badge <?= $badge_j; ?>"><?= htmlspecialchars($st_jenis); ?></span></td>
+                                    <td>
+                                        <div><?= !empty($row['keterangan']) ? nl2br(htmlspecialchars($row['keterangan'])) : '<span class="text-muted fst-italic">-</span>'; ?></div>
+                                        <?php if (!empty($row['jam_masuk']) || !empty($row['jam_pulang'])) { ?>
+                                            <div class="small text-muted mt-1">Masuk: <b><?= htmlspecialchars($row['jam_masuk'] ?: '-'); ?></b> &bull; Pulang: <b><?= htmlspecialchars($row['jam_pulang'] ?: '-'); ?></b></div>
+                                        <?php } ?>
+                                        <?php if ($url_map_v !== '') { ?>
+                                            <div class="mt-1">
+                                                <a href="<?= htmlspecialchars($url_map_v); ?>" target="_blank" rel="noopener noreferrer" class="badge bg-info-subtle text-info-emphasis border border-info-subtle text-decoration-none">
+                                                    📍 Cek Peta (<?= number_format($lat_v, 5); ?>, <?= number_format($lng_v, 5); ?>)
+                                                </a>
+                                            </div>
+                                        <?php } ?>
+                                        <?php if (!empty($row['catatan_verif'])) { ?>
+                                            <div class="small text-success mt-1"><i>Catatan Admin: <?= htmlspecialchars($row['catatan_verif']); ?></i></div>
+                                        <?php } ?>
+                                    </td>
+                                    <td class="text-center">
+                                        <?php if ($file_dk !== '') { ?>
+                                            <a href="../uploads/data_dukung/<?= rawurlencode($file_dk); ?>" target="_blank" rel="noopener noreferrer" class="btn btn-outline-primary btn-sm py-0 px-2" style="font-size:12px;">
+                                                📎 Buka File
+                                            </a>
+                                        <?php } else { ?>
+                                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Tidak Ada</span>
+                                        <?php } ?>
+                                    </td>
+                                    <td class="text-center">
+                                        <?php if ($link_drive !== '') { ?>
+                                            <a href="<?= htmlspecialchars($link_drive); ?>" target="_blank" rel="noopener noreferrer" class="btn btn-success btn-sm py-0 px-2 fw-semibold" style="font-size:12px;">
+                                                <i class="bi bi-google me-1"></i>Buka Laporan Drive
+                                            </a>
+                                        <?php } else { ?>
+                                            <span class="badge bg-secondary-subtle text-secondary border">Belum Upload Link</span>
+                                        <?php } ?>
+                                    </td>
+                                    <td class="text-center"><?= $badge_v; ?></td>
+                                    <?php if ($is_super_admin) { ?>
+                                    <td class="text-center pe-3">
+                                        <button type="button" class="btn btn-primary btn-sm fw-semibold px-3" style="font-size:12px;" onclick='bukaModalWfa(<?= $js_verif; ?>)'>
+                                            Periksa
+                                        </button>
+                                    </td>
+                                    <?php } ?>
+                                </tr>
+                            <?php } } else { ?>
+                                <tr><td colspan="<?= $is_super_admin ? 9 : 8; ?>" class="text-center py-4 text-muted">Tidak ada pengajuan WFH / WFA pada filter dan bulan ini.</td></tr>
+                            <?php } ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<?php if ($is_super_admin) { ?>
+<!-- Modal Verifikasi WFH / WFA -->
+<div class="modal fade" id="modalVerifWfa" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <form method="POST">
+                <div class="modal-header bg-primary text-white">
+                    <h6 class="modal-title fw-bold">Verifikasi Pengajuan WFH / WFA &amp; Laporan Harian</h6>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" name="id_absensi" id="wfa_id_absensi">
+                    <input type="hidden" name="id_pegawai" id="wfa_id_pegawai">
+                    <input type="hidden" name="tanggal" id="wfa_tanggal">
+                    <input type="hidden" name="ret_bulan" value="<?= htmlspecialchars($bulan); ?>">
+                    <input type="hidden" name="ret_filter" value="<?= htmlspecialchars($filter_st); ?>">
+                    <input type="hidden" name="ret_jenis" value="<?= htmlspecialchars($filter_jenis); ?>">
+
+                    <div class="row g-2 mb-3 bg-light p-3 rounded border">
+                        <div class="col-md-5"><small class="text-muted d-block">Pegawai</small><strong id="wfa_nama">-</strong></div>
+                        <div class="col-md-4"><small class="text-muted d-block">Tanggal</small><strong id="wfa_tgl_teks">-</strong></div>
+                        <div class="col-md-3"><small class="text-muted d-block">Jenis</small><span class="badge bg-primary" id="wfa_jenis">-</span></div>
+                        <div class="col-12 mt-2"><small class="text-muted d-block">Keterangan Pegawai</small><div id="wfa_ket" class="small">-</div></div>
+                    </div>
+
+                    <div id="wfa_drive_box" class="alert alert-success py-2 px-3 mb-3 d-none d-flex justify-content-between align-items-center">
+                        <span class="small fw-semibold"><i class="bi bi-google me-1"></i>Tautan Laporan Harian WFA (Google Drive) tersedia</span>
+                        <a id="wfa_drive_link" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-success btn-sm fw-bold">Buka Laporan Drive</a>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-muted mb-1">Pratinjau Berkas Data Dukung</label>
+                        <div id="wfa_preview_container"></div>
+                    </div>
+
+                    <div>
+                        <label class="form-label small fw-bold">Catatan Verifikasi Admin (Opsional)</label>
+                        <textarea name="catatan_verif" id="wfa_catatan" class="form-control form-control-sm" rows="2" placeholder="Contoh: Berkas dan laporan lengkap..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer justify-content-between">
+                    <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Tutup</button>
+                    <div class="d-flex gap-2">
+                        <button type="submit" name="proses_verifikasi_wfh_wfa" value="1" onclick="document.getElementById('wfa_aksi').value='tolak'; return confirm('Tolak pengajuan ini? Status kehadiran pada tanggal tersebut akan dihapus/TK.');" class="btn btn-danger btn-sm fw-bold px-3">✗ Tolak (Jadi TK)</button>
+                        <button type="submit" name="proses_verifikasi_wfh_wfa" value="1" onclick="document.getElementById('wfa_aksi').value='setujui';" class="btn btn-success btn-sm fw-bold px-4">✓ Setujui WFH/WFA</button>
+                    </div>
+                    <input type="hidden" name="aksi_verif" id="wfa_aksi" value="setujui">
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<?php } ?>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+function filterTabelWfa() {
+    const q = (document.getElementById('cariWfaInput')?.value || '').toLowerCase();
+    document.querySelectorAll('.baris-wfa').forEach(tr => {
+        tr.style.display = tr.textContent.toLowerCase().includes(q) ? '' : 'none';
+    });
+}
+function bukaModalWfa(idAbs, idPeg, namaPeg, tgl, jenis, ket, fileDk, catAdmin, linkDrive) {
+    document.getElementById('wfa_id_absensi').value = idAbs;
+    document.getElementById('wfa_id_pegawai').value = idPeg;
+    document.getElementById('wfa_tanggal').value = tgl;
+    document.getElementById('wfa_nama').textContent = namaPeg;
+    document.getElementById('wfa_tgl_teks').textContent = tgl;
+    document.getElementById('wfa_jenis').textContent = jenis;
+    document.getElementById('wfa_ket').textContent = ket || '-';
+    document.getElementById('wfa_catatan').value = catAdmin || '';
+
+    const driveBox = document.getElementById('wfa_drive_box');
+    const driveLink = document.getElementById('wfa_drive_link');
+    if (linkDrive) {
+        driveLink.href = linkDrive;
+        driveBox.classList.remove('d-none');
+    } else {
+        driveBox.classList.add('d-none');
+    }
+
+    const box = document.getElementById('wfa_preview_container');
+    if (!fileDk) {
+        box.innerHTML = '<div class="alert alert-danger py-2 mb-0 small">Pegawai tidak melampirkan berkas data dukung.</div>';
+    } else {
+        const url = '../uploads/data_dukung/' + encodeURIComponent(fileDk);
+        const ext = fileDk.split('.').pop().toLowerCase();
+        if (['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext)) {
+            box.innerHTML = '<div class="text-center border rounded p-2 bg-light"><img src="' + url + '" class="img-fluid rounded" style="max-height:380px;"></div>';
+        } else {
+            box.innerHTML = '<iframe src="' + url + '" class="preview-frame"></iframe>';
+        }
+    }
+    new bootstrap.Modal(document.getElementById('modalVerifWfa')).show();
+}
+</script>
+<?php } ?>
+</body>
+</html>

@@ -15,7 +15,8 @@ Options -Indexes
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
-    # Blokir akses ke folder/file tersembunyi (.git, .env, dll.)
+    # Blokir akses ke folder/file tersembunyi (.git, .env, dll.) kecuali .well-known untuk SSL
+    RewriteCond %{REQUEST_URI} !^/\.well-known/
     RewriteRule "(^|/)\." - [F]
 
     # Paksa HTTPS otomatis saat sudah online di domain produksi (abaikan localhost / 127.0.0.1)

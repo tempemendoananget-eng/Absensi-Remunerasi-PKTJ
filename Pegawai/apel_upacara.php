@@ -400,6 +400,8 @@ if ($q_rsg) {
             object-fit: cover;
         }
         .cam-box-apel video { transform: scaleX(-1); }
+        #qrReaderApel { width: 100%; max-width: 340px; min-height: 260px; margin: 0 auto; background: #0f172a; border-radius: 12px; overflow: hidden; position: relative; }
+        #qrReaderApel video { width: 100% !important; height: 260px !important; object-fit: cover !important; display: block !important; visibility: visible !important; opacity: 1 !important; }
     </style>
 </head>
 <body class="bg-light">
@@ -821,7 +823,7 @@ if ($q_rsg) {
 </div>
 
 <!-- Modal Scan QR Code Dinamis Apel -->
-<div class="modal fade" id="modalScanQrApel" tabindex="-1" aria-hidden="true">
+<div class="modal" id="modalScanQrApel" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header bg-dark text-white">
@@ -1059,6 +1061,17 @@ function mulaiScannerDenganKamera(cameraIdOrConfig) {
         },
         function() {}
     ).then(function() {
+        var vidQr = document.querySelector('#qrReaderApel video');
+        if (vidQr) {
+            vidQr.setAttribute('playsinline', 'true');
+            vidQr.setAttribute('webkit-playsinline', 'true');
+            vidQr.muted = true;
+            vidQr.autoplay = true;
+            vidQr.style.width = '100%';
+            vidQr.style.height = '260px';
+            vidQr.style.objectFit = 'cover';
+            vidQr.play().catch(function() {});
+        }
         if (statusEl) {
             statusEl.className = 'small text-success fw-semibold mb-2';
             statusEl.textContent = 'Kamera aktif — arahkan ke QR Code Apel';

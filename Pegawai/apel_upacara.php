@@ -41,16 +41,32 @@ function hitungJarakApelMeter($lat1, $lon1, $lat2, $lon2) {
     return round($earth * (2 * atan2(sqrt($a), sqrt(1 - $a))));
 }
 
-function simpanFotoLiveApel($base64, $id_pegawai) {
-    if (empty($base64) || strpos($base64, 'data:image') === false) return '';
+function simpanFotoLiveApel($base64, $id_pegawai, $fileKey = 'foto_live_apel_file') {
     $folder = dirname(__DIR__) . '/uploads/data_dukung/';
     if (!is_dir($folder)) @mkdir($folder, 0755, true);
-    $parts = explode(',', $base64, 2);
-    if (count($parts) !== 2) return '';
-    $bin = base64_decode($parts[1]);
-    if ($bin === false) return '';
     $nama = 'apel_live_' . (int)$id_pegawai . '_' . date('YmdHis') . '.jpg';
-    if (file_put_contents($folder . $nama, $bin)) {
+
+    // Prioritas 1: File JPEG biner via multipart/form-data (aman dari blokir ModSecurity cPanel)
+    if (!empty($_FILES[$fileKey]['tmp_name']) && ($_FILES[$fileKey]['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
+        $tmp = $_FILES[$fileKey]['tmp_name'];
+        if (@getimagesize($tmp) !== false && @move_uploaded_file($tmp, $folder . $nama)) {
+            @chmod($folder . $nama, 0644);
+            return $nama;
+        }
+    }
+
+    // Prioritas 2: Fallback base64 (dengan atau tanpa prefix data:image/...)
+    if (empty($base64) || $base64 === 'FILE_UPLOADED') return '';
+    if (strpos($base64, ',') !== false) {
+        $parts = explode(',', $base64, 2);
+        $raw = $parts[1] ?? '';
+    } else {
+        $raw = $base64;
+    }
+    $bin = base64_decode($raw, true);
+    if ($bin === false) return '';
+    if (@file_put_contents($folder . $nama, $bin)) {
+        @chmod($folder . $nama, 0644);
         return $nama;
     }
     return '';
@@ -746,6 +762,7 @@ if ($q_rsg) {
                 <input type="hidden" name="lat_user" id="apelLatUser" value="0">
                 <input type="hidden" name="lng_user" id="apelLngUser" value="0">
                 <input type="hidden" name="foto_live_apel" id="apelFotoLive" value="">
+                <input type="file" name="foto_live_apel_file" id="apelFotoLiveFile" class="d-none" accept="image/jpeg">
                 <input type="hidden" name="device_token_apel" id="apelDeviceToken" value="">
 
                 <div class="mb-2">
@@ -931,31 +948,59 @@ function ambilFotoLiveApel() {
     var cvs = document.getElementById('canvasApel');
     var img = document.getElementById('previewApel');
     var inp = document.getElementById('apelFotoLive');
+    var fileInp = document.getElementById('apelFotoLiveFile');
     var btnU = document.getElementById('btnUlangApel');
     if (!vid || !vid.videoWidth) {
         alert('Kamera belum siap. Pastikan izin kamera diizinkan di browser.');
         return;
     }
-    cvs.width = vid.videoWidth;
-    cvs.height = vid.videoHeight;
+    var origW = vid.videoWidth;
+    var origH = vid.videoHeight;
+    var targetW = Math.min(origW, 480);
+    var targetH = Math.round(origH * (targetW / origW));
+
+    cvs.width = targetW;
+    cvs.height = targetH;
     var ctx = cvs.getContext('2d');
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.translate(cvs.width, 0);
     ctx.scale(-1, 1);
     ctx.drawImage(vid, 0, 0, cvs.width, cvs.height);
-    var dataUrl = cvs.toDataURL('image/jpeg', 0.85);
-    inp.value = dataUrl;
+
+    var dataUrl = cvs.toDataURL('image/jpeg', 0.80);
     img.src = dataUrl;
     img.classList.remove('d-none');
     vid.classList.add('d-none');
     if (btnU) btnU.classList.remove('d-none');
+
+    if (fileInp && typeof DataTransfer !== 'undefined' && cvs.toBlob) {
+        cvs.toBlob(function(blob) {
+            try {
+                if (blob) {
+                    var dt = new DataTransfer();
+                    dt.items.add(new File([blob], 'apel_live.jpg', { type: 'image/jpeg' }));
+                    fileInp.files = dt.files;
+                    inp.value = 'FILE_UPLOADED';
+                } else {
+                    inp.value = dataUrl.replace(/^data:image\/[a-z]+;base64,/i, '');
+                }
+            } catch (e) {
+                inp.value = dataUrl.replace(/^data:image\/[a-z]+;base64,/i, '');
+            }
+        }, 'image/jpeg', 0.80);
+    } else {
+        inp.value = dataUrl.replace(/^data:image\/[a-z]+;base64,/i, '');
+    }
 }
 
 function ulangFotoApel() {
     var vid = document.getElementById('videoApel');
     var img = document.getElementById('previewApel');
     var inp = document.getElementById('apelFotoLive');
+    var fileInp = document.getElementById('apelFotoLiveFile');
     var btnU = document.getElementById('btnUlangApel');
     inp.value = '';
+    if (fileInp) fileInp.value = '';
     img.classList.add('d-none');
     vid.classList.remove('d-none');
     if (btnU) btnU.classList.add('d-none');

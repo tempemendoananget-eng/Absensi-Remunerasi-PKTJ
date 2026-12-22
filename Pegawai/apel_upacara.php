@@ -836,7 +836,13 @@ if ($q_rsg) {
                         <select id="qrPilihKamera" class="form-select form-select-sm" style="max-width:250px;" onchange="gantiKameraQrApel()"></select>
                     </div>
                 </div>
-                <small class="text-muted d-block mt-2">Arahkan kamera belakang HP ke QR Code yang ditampilkan Pembina / Admin Apel.</small>
+                <div class="mt-3 pt-2 border-top">
+                    <input type="file" id="qrFileFallback" accept="image/*" capture="environment" class="d-none" onchange="scanQrDariFoto(this)">
+                    <button type="button" class="btn btn-outline-dark btn-sm fw-semibold" onclick="document.getElementById('qrFileFallback').click()">
+                        <i class="bi bi-camera-fill me-1"></i>Scan QR via Kamera Bawaan HP
+                    </button>
+                    <small class="text-muted d-block mt-1" style="font-size:11px;">Gunakan tombol di atas jika kamera live di browser HP bermasalah / dipakai tab lain.</small>
+                </div>
             </div>
         </div>
     </div>
@@ -1018,23 +1024,38 @@ document.getElementById('modalScanQrApel')?.addEventListener('hidden.bs.modal', 
 let qrScannerObj = null;
 let qrCamerasList = [];
 
+function tutupSemuaVideoHalaman() {
+    document.querySelectorAll('video').forEach(function(v) {
+        try {
+            if (v.srcObject && typeof v.srcObject.getTracks === 'function') {
+                v.srcObject.getTracks().forEach(function(t) { t.stop(); });
+                v.srcObject = null;
+            }
+        } catch (e) {}
+    });
+}
+
+function prosesHasilQrApel(decodedText) {
+    hentikanScannerQrApel();
+    if (decodedText && decodedText.indexOf('apel_upacara.php') !== -1) {
+        window.location.href = decodedText;
+    } else {
+        alert('QR Code tidak dikenali untuk absensi Apel.');
+    }
+}
+
 function mulaiScannerDenganKamera(cameraIdOrConfig) {
     var statusEl = document.getElementById('qrStatusApel');
     var readerEl = document.getElementById('qrReaderApel');
     if (readerEl) readerEl.innerHTML = '';
     qrScannerObj = new Html5Qrcode('qrReaderApel');
-    var cfg = { fps: 10, qrbox: { width: 220, height: 220 }, aspectRatio: 1.0 };
+    var cfg = { fps: 10, qrbox: { width: 220, height: 220 } };
 
     return qrScannerObj.start(
         cameraIdOrConfig,
         cfg,
         function(decodedText) {
-            hentikanScannerQrApel();
-            if (decodedText.indexOf('apel_upacara.php') !== -1) {
-                window.location.href = decodedText;
-            } else {
-                alert('QR Code tidak dikenali untuk absensi Apel.');
-            }
+            prosesHasilQrApel(decodedText);
         },
         function() {}
     ).then(function() {
@@ -1045,16 +1066,37 @@ function mulaiScannerDenganKamera(cameraIdOrConfig) {
     });
 }
 
+function isiDropdownKameraQr() {
+    var ctrlEl = document.getElementById('qrKameraControls');
+    var selEl  = document.getElementById('qrPilihKamera');
+    if (!selEl || !ctrlEl || !navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+    navigator.mediaDevices.enumerateDevices().then(function(devs) {
+        var cams = devs.filter(function(d) { return d.kind === 'videoinput'; });
+        qrCamerasList = cams;
+        if (cams.length <= 1) {
+            ctrlEl.classList.add('d-none');
+            return;
+        }
+        selEl.innerHTML = '<option value="__ENV__">Kamera Belakang (Otomatis)</option><option value="__USER__">Kamera Depan</option>';
+        cams.forEach(function(cam, idx) {
+            if (!cam.deviceId) return;
+            var opt = document.createElement('option');
+            opt.value = cam.deviceId;
+            opt.textContent = cam.label || ('Kamera ' + (idx + 1));
+            selEl.appendChild(opt);
+        });
+        ctrlEl.classList.remove('d-none');
+    }).catch(function() {});
+}
+
 function bukaScannerQrApel() {
     hentikanKameraApel();
+    tutupSemuaVideoHalaman();
     var mEl = document.getElementById('modalScanQrApel');
     var m = bootstrap.Modal.getOrCreateInstance(mEl);
     m.show();
 
     var statusEl = document.getElementById('qrStatusApel');
-    var ctrlEl   = document.getElementById('qrKameraControls');
-    var selEl    = document.getElementById('qrPilihKamera');
-
     if (typeof Html5Qrcode === 'undefined') {
         if (statusEl) {
             statusEl.className = 'small text-danger fw-semibold mb-2';
@@ -1070,73 +1112,28 @@ function bukaScannerQrApel() {
 
     hentikanScannerQrApel().then(function() {
         setTimeout(function() {
-            Html5Qrcode.getCameras().then(function(cameras) {
-                qrCamerasList = cameras || [];
-                if (qrCamerasList.length > 0) {
-                    // Pilih kamera belakang utama secara otomatis
-                    var chosen = null;
-                    for (var i = 0; i < qrCamerasList.length; i++) {
-                        var lbl = (qrCamerasList[i].label || '').toLowerCase();
-                        if (/(back|rear|belakang|environment)/i.test(lbl) && !/(ultra|wide|macro|tele|depth)/i.test(lbl)) {
-                            chosen = qrCamerasList[i];
-                            break;
-                        }
-                    }
-                    if (!chosen) {
-                        for (var j = 0; j < qrCamerasList.length; j++) {
-                            if (/(back|rear|belakang|environment)/i.test(qrCamerasList[j].label || '')) {
-                                chosen = qrCamerasList[j];
-                                break;
-                            }
-                        }
-                    }
-                    if (!chosen) {
-                        chosen = qrCamerasList[qrCamerasList.length - 1];
-                    }
-
-                    if (selEl && ctrlEl) {
-                        selEl.innerHTML = '';
-                        qrCamerasList.forEach(function(cam, idx) {
-                            var opt = document.createElement('option');
-                            opt.value = cam.id;
-                            opt.textContent = cam.label || ('Kamera ' + (idx + 1));
-                            if (chosen && cam.id === chosen.id) opt.selected = true;
-                            selEl.appendChild(opt);
-                        });
-                        ctrlEl.classList.toggle('d-none', qrCamerasList.length <= 1);
-                    }
-
-                    mulaiScannerDenganKamera(chosen.id).catch(function() {
-                        // Fallback jika deviceId ditolak browser HP tertentu
-                        mulaiScannerDenganKamera({ facingMode: { ideal: 'environment' } }).catch(function(err2) {
-                            mulaiScannerDenganKamera({ facingMode: 'user' }).catch(function(err3) {
+            // Mulai langsung dengan facingMode: environment agar Android tidak lock lensa ganda via probe getCameras()
+            mulaiScannerDenganKamera({ facingMode: 'environment' })
+                .then(function() {
+                    isiDropdownKameraQr();
+                })
+                .catch(function() {
+                    // Fallback ke kamera depan jika perangkat hanya punya 1 kamera / laptop
+                    setTimeout(function() {
+                        mulaiScannerDenganKamera({ facingMode: 'user' })
+                            .then(function() {
+                                isiDropdownKameraQr();
+                            })
+                            .catch(function(err) {
+                                isiDropdownKameraQr();
                                 if (statusEl) {
                                     statusEl.className = 'small text-danger fw-semibold mb-2';
-                                    statusEl.textContent = 'Gagal membuka kamera: ' + (err3 && err3.message ? err3.message : err2);
+                                    statusEl.textContent = 'Kamera browser sedang sibuk/tidak terbaca (' + (err && err.name ? err.name : 'NotReadableError') + '). Tutup tab kamera lain atau gunakan tombol "Scan QR via Kamera Bawaan HP" di bawah.';
                                 }
                             });
-                        });
-                    });
-                } else {
-                    mulaiScannerDenganKamera({ facingMode: { ideal: 'environment' } }).catch(function(err) {
-                        if (statusEl) {
-                            statusEl.className = 'small text-danger fw-semibold mb-2';
-                            statusEl.textContent = 'Kamera tidak ditemukan atau izin diblokir: ' + (err && err.message ? err.message : err);
-                        }
-                    });
-                }
-            }).catch(function() {
-                // Jika getCameras() butuh izin dulu, langsung minta facingMode environment (ideal)
-                mulaiScannerDenganKamera({ facingMode: { ideal: 'environment' } }).catch(function() {
-                    mulaiScannerDenganKamera({ facingMode: 'user' }).catch(function(err) {
-                        if (statusEl) {
-                            statusEl.className = 'small text-danger fw-semibold mb-2';
-                            statusEl.textContent = 'Izin kamera ditolak / gagal membuka kamera belakang: ' + (err && err.message ? err.message : err);
-                        }
-                    });
+                    }, 500);
                 });
-            });
-        }, 350);
+        }, 450);
     });
 }
 
@@ -1144,17 +1141,51 @@ function gantiKameraQrApel() {
     var selEl = document.getElementById('qrPilihKamera');
     var statusEl = document.getElementById('qrStatusApel');
     if (!selEl || !selEl.value) return;
+    var val = selEl.value;
+    var target = (val === '__ENV__') ? { facingMode: 'environment' } : ((val === '__USER__') ? { facingMode: 'user' } : { deviceId: { exact: val } });
+
     if (statusEl) {
         statusEl.className = 'small text-primary fw-semibold mb-2';
         statusEl.textContent = 'Mengganti kamera...';
     }
     hentikanScannerQrApel().then(function() {
-        mulaiScannerDenganKamera(selEl.value).catch(function(err) {
-            if (statusEl) {
-                statusEl.className = 'small text-danger fw-semibold mb-2';
-                statusEl.textContent = 'Gagal mengganti kamera: ' + (err && err.message ? err.message : err);
-            }
-        });
+        tutupSemuaVideoHalaman();
+        // Jeda 600ms agar hardware kamera Android benar-benar dilepas sebelum dibuka lensa lain
+        setTimeout(function() {
+            mulaiScannerDenganKamera(target).catch(function(err) {
+                if (statusEl) {
+                    statusEl.className = 'small text-danger fw-semibold mb-2';
+                    statusEl.textContent = 'Gagal membuka lensa ini (' + (err && err.name ? err.name : 'NotReadableError') + '). Coba pilih opsi lain atau gunakan tombol "Scan QR via Kamera Bawaan HP" di bawah.';
+                }
+            });
+        }, 600);
+    });
+}
+
+function scanQrDariFoto(inputEl) {
+    if (!inputEl || !inputEl.files || !inputEl.files[0]) return;
+    var file = inputEl.files[0];
+    var statusEl = document.getElementById('qrStatusApel');
+    if (statusEl) {
+        statusEl.className = 'small text-primary fw-semibold mb-2';
+        statusEl.textContent = 'Membaca QR Code dari foto...';
+    }
+    hentikanScannerQrApel().then(function() {
+        var readerEl = document.getElementById('qrReaderApel');
+        if (readerEl) readerEl.innerHTML = '';
+        var tmpScanner = new Html5Qrcode('qrReaderApel');
+        tmpScanner.scanFile(file, true)
+            .then(function(decodedText) {
+                inputEl.value = '';
+                prosesHasilQrApel(decodedText);
+            })
+            .catch(function() {
+                inputEl.value = '';
+                if (statusEl) {
+                    statusEl.className = 'small text-danger fw-semibold mb-2';
+                    statusEl.textContent = 'QR Code tidak terbaca di foto. Pastikan foto QR fokus & tidak buram lalu coba lagi.';
+                }
+            });
     });
 }
 
@@ -1165,6 +1196,7 @@ function hentikanScannerQrApel() {
     return ref.stop()
         .catch(function() {})
         .then(function() {
+            tutupSemuaVideoHalaman();
             try { return ref.clear(); } catch (e) {}
         });
 }

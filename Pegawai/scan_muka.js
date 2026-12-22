@@ -327,37 +327,67 @@ function kunciHasilScan(mode, video, c, badge, teks, line, preview, btnSub, btnU
     terkunci = true;
     clearInterval(timerScan);
 
-    c.width = video.videoWidth || 480;
-    c.height = video.videoHeight || 360;
+    // Perkecil ukuran maksimal 480px agar cepat & ringan (~20-35 KB) serta aman di cPanel
+    var origW = video.videoWidth || 480;
+    var origH = video.videoHeight || 360;
+    var targetW = Math.min(origW, 480);
+    var targetH = Math.round(origH * (targetW / origW));
+
+    c.width = targetW;
+    c.height = targetH;
     var ctx = c.getContext('2d');
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.translate(c.width, 0);
     ctx.scale(-1, 1);
     ctx.drawImage(video, 0, 0, c.width, c.height);
 
-    var fotoB64 = c.toDataURL('image/jpeg', 0.85);
+    var fotoB64 = c.toDataURL('image/jpeg', 0.80);
     var inp = mode === 'master'
         ? cariEl('foto_wajah_master', 'input_foto_master')
         : (mode === 'pulang' ? cariEl('foto_wajah_pulang', 'input_foto_pulang') : cariEl('foto_wajah_masuk', 'foto_wajah', 'input_foto_masuk'));
-    if (inp) inp.value = fotoB64;
+    var fileInp = document.getElementById('file_wajah_' + mode);
 
-    if (preview) {
-        preview.src = fotoB64;
-        preview.style.transform = 'none';
-        preview.classList.remove('d-none');
-    }
-    video.classList.add('d-none');
-    if (line) line.style.display = 'none';
+    var selesaiSetInput = function() {
+        if (preview) {
+            preview.src = fotoB64;
+            preview.style.transform = 'none';
+            preview.classList.remove('d-none');
+        }
+        video.classList.add('d-none');
+        if (line) line.style.display = 'none';
 
-    if (badge) { badge.className = 'badge bg-success'; badge.innerText = labelCocok || '✓ Wajah Terverifikasi'; }
-    if (teks) teks.innerHTML = '<span class="text-success fw-semibold">Wajah valid &amp; berada tepat di lingkaran. Silakan klik tombol simpan di bawah.</span>';
-    if (btnUlang) btnUlang.classList.remove('d-none');
-    if (btnSub) {
-        btnSub.disabled = false;
-    }
-    if (streamAktif) {
-        streamAktif.getTracks().forEach(function(t) { t.stop(); });
-        streamAktif = null;
+        if (badge) { badge.className = 'badge bg-success'; badge.innerText = labelCocok || '✓ Wajah Terverifikasi'; }
+        if (teks) teks.innerHTML = '<span class="text-success fw-semibold">Wajah valid &amp; berada tepat di lingkaran. Silakan klik tombol simpan di bawah.</span>';
+        if (btnUlang) btnUlang.classList.remove('d-none');
+        if (btnSub) {
+            btnSub.disabled = false;
+        }
+        if (streamAktif) {
+            streamAktif.getTracks().forEach(function(t) { t.stop(); });
+            streamAktif = null;
+        }
+    };
+
+    // Kirim sebagai file JPEG biner (multipart/form-data) agar tidak diblokir ModSecurity (403)
+    if (fileInp && typeof DataTransfer !== 'undefined' && c.toBlob) {
+        c.toBlob(function(blob) {
+            try {
+                if (blob) {
+                    var dt = new DataTransfer();
+                    dt.items.add(new File([blob], 'wajah_' + mode + '.jpg', { type: 'image/jpeg' }));
+                    fileInp.files = dt.files;
+                    if (inp) inp.value = 'FILE_UPLOADED';
+                } else if (inp) {
+                    inp.value = fotoB64.replace(/^data:image\/[a-z]+;base64,/i, '');
+                }
+            } catch (e) {
+                if (inp) inp.value = fotoB64.replace(/^data:image\/[a-z]+;base64,/i, '');
+            }
+            selesaiSetInput();
+        }, 'image/jpeg', 0.80);
+    } else {
+        if (inp) inp.value = fotoB64.replace(/^data:image\/[a-z]+;base64,/i, '');
+        selesaiSetInput();
     }
 }
 

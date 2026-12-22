@@ -89,16 +89,35 @@ $lok_col_lat  = in_array('latitude', $kolom_lok_db) ? 'latitude' : (in_array('la
 $lok_col_lng  = in_array('longitude', $kolom_lok_db) ? 'longitude' : (in_array('lng', $kolom_lok_db) ? 'lng' : (in_array('long', $kolom_lok_db) ? 'long' : (in_array('bujur', $kolom_lok_db) ? 'bujur' : 'longitude')));
 $lok_col_rad  = in_array('radius', $kolom_lok_db) ? 'radius' : (in_array('radius_meter', $kolom_lok_db) ? 'radius_meter' : (in_array('jarak', $kolom_lok_db) ? 'jarak' : 'radius'));
 
-function simpanFotoWajah($b64, $sub, $prefix, $id) {
-    if (empty($b64) or strpos($b64, 'data:image/') !== 0) return '';
+function simpanFotoWajah($b64, $sub, $prefix, $id, $fileKey = 'foto_wajah_file') {
     $dir = "../assets/uploads/" . $sub . "/";
-    if (!is_dir($dir)) mkdir($dir, 0777, true);
-    $p = explode(',', $b64);
-    if (count($p) < 2) return '';
-    $img = base64_decode($p[1]);
-    if (!$img) return '';
+    if (!is_dir($dir)) @mkdir($dir, 0755, true);
     $nama = $prefix . "_" . $id . "_" . date('Ymd_His') . "_" . rand(100, 999) . ".jpg";
-    return file_put_contents($dir . $nama, $img) ? $nama : '';
+
+    // Prioritas 1: File JPEG biner via multipart/form-data (aman dari blokir ModSecurity cPanel)
+    if (!empty($_FILES[$fileKey]['tmp_name']) && ($_FILES[$fileKey]['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
+        $tmp = $_FILES[$fileKey]['tmp_name'];
+        if (@getimagesize($tmp) !== false && @move_uploaded_file($tmp, $dir . $nama)) {
+            @chmod($dir . $nama, 0644);
+            return $nama;
+        }
+    }
+
+    // Prioritas 2: Fallback base64 (baik dengan atau tanpa prefix data:image/...)
+    if (empty($b64) || $b64 === 'FILE_UPLOADED') return '';
+    if (strpos($b64, ',') !== false) {
+        $p = explode(',', $b64, 2);
+        $raw_b64 = $p[1] ?? '';
+    } else {
+        $raw_b64 = $b64;
+    }
+    $img = base64_decode($raw_b64, true);
+    if (!$img) return '';
+    if (@file_put_contents($dir . $nama, $img)) {
+        @chmod($dir . $nama, 0644);
+        return $nama;
+    }
+    return '';
 }
 
 function simpanBerkasDataDukung($fileArr, $id_pegawai, $status_kerja) {
@@ -253,7 +272,8 @@ $aturan_kemarin  = getAturanJamKerjaHariIni($koneksi, $id_pegawai, $kemarin);
 
 if (isset($_POST['simpan_wajah_awal'])) {
     $b64 = $_POST['foto_wajah_master'] ?? '';
-    if (empty($b64)) {
+    $ada_file_w = !empty($_FILES['foto_wajah_file']['tmp_name']);
+    if (empty($b64) && !$ada_file_w) {
         $error = "Kamera belum menangkap foto wajah Anda.";
     } else {
         $file_m = simpanFotoWajah($b64, 'wajah_master', 'master', $id_pegawai);
@@ -980,7 +1000,7 @@ if ($cek_col_p2v and mysqli_num_rows($cek_col_p2v) > 0) {
                                 <br>Silakan lakukan pemindaian ulang dengan wajah Anda yang jelas dan menghadap kamera.
                             </div>
                         <?php endif; ?>
-                        <form method="POST">
+                        <form method="POST" enctype="multipart/form-data">
                             <div class="mb-3">
                                 <label class="form-label fw-semibold d-flex justify-content-between align-items-center">
                                     <span>Pemindaian Wajah Master</span>
@@ -998,6 +1018,7 @@ if ($cek_col_p2v and mysqli_num_rows($cek_col_p2v) > 0) {
                                     <button type="button" id="btn_scan_ulang_master" class="btn btn-outline-secondary btn-sm d-none" onclick="ulangScan('master')">Scan Ulang</button>
                                 </div>
                                 <input type="hidden" name="foto_wajah_master" id="foto_wajah_master">
+                                <input type="file" name="foto_wajah_file" id="file_wajah_master" class="d-none" accept="image/jpeg">
                             </div>
                             <button type="submit" name="simpan_wajah_awal" id="btn_submit_master" class="btn btn-primary w-100 fw-bold py-2" disabled>Kirim Data Wajah untuk Verifikasi Admin</button>
                         </form>
@@ -1036,7 +1057,7 @@ if ($cek_col_p2v and mysqli_num_rows($cek_col_p2v) > 0) {
                                 <div class="fw-bold">Shift Lintas Hari Belum Absen Pulang</div>
                                 <small>Anda tercatat masuk shift malam pada tanggal <b><?= date('d/m/Y', strtotime($kemarin)); ?></b> pukul <b><?= htmlspecialchars($absen_lintas_kemarin['jam_masuk']); ?></b>. Silakan catat absensi pulang terlebih dahulu.</small>
                             </div>
-                            <form method="POST">
+                            <form method="POST" enctype="multipart/form-data">
                                 <input type="hidden" name="tanggal_target_pulang" value="<?= $kemarin; ?>">
                                 <div class="mb-3">
                                     <label class="form-label fw-semibold d-flex justify-content-between align-items-center">
@@ -1055,6 +1076,7 @@ if ($cek_col_p2v and mysqli_num_rows($cek_col_p2v) > 0) {
                                         <button type="button" id="btn_scan_ulang_pulang" class="btn btn-outline-secondary btn-sm d-none" onclick="ulangScan('pulang')">Scan Ulang</button>
                                     </div>
                                     <input type="hidden" name="foto_wajah_pulang" id="foto_wajah_pulang">
+                                    <input type="file" name="foto_wajah_file" id="file_wajah_pulang" class="d-none" accept="image/jpeg">
                                 </div>
                                 <button type="submit" name="absen_pulang" id="btn_submit_pulang" class="btn btn-danger w-100 py-2 fw-bold" disabled>Catat Absensi Pulang Shift Malam</button>
                             </form>
@@ -1211,6 +1233,7 @@ if ($cek_col_p2v and mysqli_num_rows($cek_col_p2v) > 0) {
                                         <button type="button" id="btn_scan_ulang_masuk" class="btn btn-outline-secondary btn-sm d-none" onclick="ulangScan('masuk')">Scan Ulang</button>
                                     </div>
                                     <input type="hidden" name="foto_wajah" id="foto_wajah_masuk">
+                                    <input type="file" name="foto_wajah_file" id="file_wajah_masuk" class="d-none" accept="image/jpeg">
                                 </div>
 
                                 <div class="mb-3">
@@ -1244,7 +1267,7 @@ if ($cek_col_p2v and mysqli_num_rows($cek_col_p2v) > 0) {
                                     <div class="fw-bold"><i class="bi bi-check-circle-fill me-1 text-success"></i>Izin <?= htmlspecialchars($absen_hari_ini['status_kerja']); ?> Disetujui Admin</div>
                                     Silakan lakukan <b>Absen Masuk</b> seperti biasa (kamera wajah + GPS aktif; bebas dari batas radius kampus).
                                 </div>
-                                <form method="POST">
+                                <form method="POST" enctype="multipart/form-data">
                                     <div class="mb-3 p-3 bg-light border rounded-3 small">
                                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
                                             <span>Status GPS Lokasi Anda: <b id="status_gps" class="text-warning">Mencari lokasi...</b></span>
@@ -1271,6 +1294,7 @@ if ($cek_col_p2v and mysqli_num_rows($cek_col_p2v) > 0) {
                                             <button type="button" id="btn_scan_ulang_masuk" class="btn btn-outline-secondary btn-sm d-none" onclick="ulangScan('masuk')">Scan Ulang</button>
                                         </div>
                                         <input type="hidden" name="foto_wajah" id="foto_wajah_masuk">
+                                        <input type="file" name="foto_wajah_file" id="file_wajah_masuk" class="d-none" accept="image/jpeg">
                                     </div>
                                     <input type="hidden" name="lat_user" id="lat_user" value="0">
                                     <input type="hidden" name="lng_user" id="lng_user" value="0">
@@ -1340,7 +1364,7 @@ if ($cek_col_p2v and mysqli_num_rows($cek_col_p2v) > 0) {
                             <?php endif; ?>
 
                             <?php if (empty($absen_hari_ini[$col_pulang]) and in_array($absen_hari_ini['status_kerja'], ['WFO', 'WFH', 'WFA', 'Dinas Luar', 'Dinas Dalam'])): ?>
-                                <form method="POST">
+                                <form method="POST" enctype="multipart/form-data">
                                     <input type="hidden" name="tanggal_target_pulang" value="<?= $tanggal; ?>">
                                     <div class="mb-3">
                                         <label class="form-label fw-semibold d-flex justify-content-between align-items-center">
@@ -1359,6 +1383,7 @@ if ($cek_col_p2v and mysqli_num_rows($cek_col_p2v) > 0) {
                                             <button type="button" id="btn_scan_ulang_pulang" class="btn btn-outline-secondary btn-sm d-none" onclick="ulangScan('pulang')">Scan Ulang</button>
                                         </div>
                                         <input type="hidden" name="foto_wajah_pulang" id="foto_wajah_pulang">
+                                        <input type="file" name="foto_wajah_file" id="file_wajah_pulang" class="d-none" accept="image/jpeg">
                                     </div>
                                     <button type="submit" name="absen_pulang" id="btn_submit_pulang" class="btn btn-danger btn-touch w-100 py-2 fw-bold" disabled>
                                         <i class="bi bi-box-arrow-right me-1"></i>Catat Absensi Pulang

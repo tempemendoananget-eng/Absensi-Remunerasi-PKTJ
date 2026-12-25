@@ -972,7 +972,36 @@ if ($cek_col_p2v and mysqli_num_rows($cek_col_p2v) > 0) {
 <body>
 <?php include 'navbar_pegawai.php'; ?>
 
+<?php
+include_once __DIR__ . '/../config/pengumuman_helper.php';
+$peng_beranda = ambilPengumumanUntukPegawai($koneksi, $pegawai ?: ['id_pegawai' => $id_pegawai], true, 2);
+?>
+
 <div class="container pb-5">
+    <?php if (!empty($peng_beranda)): ?>
+    <div class="card border-0 shadow-sm mb-3 rounded-4 border-start border-4 border-primary">
+        <div class="card-body py-2 px-3">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+                <span class="fw-bold small text-primary"><i class="bi bi-megaphone-fill me-1"></i>Pengumuman &amp; Informasi</span>
+                <a href="pengumuman.php" class="small text-decoration-none fw-semibold">Lihat Semua &rarr;</a>
+            </div>
+            <?php foreach ($peng_beranda as $pb):
+                $p_cls = ($pb['prioritas'] === 'danger') ? 'bg-danger' : (($pb['prioritas'] === 'warning') ? 'bg-warning text-dark' : 'bg-info text-dark');
+                $p_lbl = ($pb['prioritas'] === 'danger') ? 'Mendesak' : (($pb['prioritas'] === 'warning') ? 'Penting' : 'Info');
+            ?>
+            <div class="py-1 border-top d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="small text-truncate" style="max-width: 78%;">
+                    <span class="badge <?= $p_cls; ?> me-1" style="font-size:10px;"><?= $p_lbl; ?></span>
+                    <?php if ((int)$pb['is_pinned'] === 1): ?><i class="bi bi-pin-angle-fill text-warning me-1"></i><?php endif; ?>
+                    <strong class="text-dark"><?= htmlspecialchars($pb['judul']); ?></strong>
+                    <span class="text-muted"> — <?= htmlspecialchars(mb_strimwidth(strip_tags($pb['isi']), 0, 75, '...')); ?></span>
+                </div>
+                <a href="pengumuman.php?id=<?= (int)$pb['id_pengumuman']; ?>" class="btn btn-outline-primary btn-sm py-0 px-2" style="font-size:11px;">Baca</a>
+            </div>
+            <?php endforeach; ?>
+        </div>
+    </div>
+    <?php endif; ?>
     <div class="row justify-content-center g-4">
         <div class="col-lg-6">
             <?php

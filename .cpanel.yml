@@ -3,6 +3,6 @@ deployment:
   tasks:
     - export DEPLOYPATH=/home/siap/public_html/
     - /usr/bin/rsync -rltv --no-perms --no-owner --no-group --omit-dir-times --chmod=D755,F644 --exclude='.git' --exclude='.cpanel.yml' --exclude='config/koneksi.php' --exclude='uploads/' --exclude='assets/uploads/' --exclude='backups/' ./ $DEPLOYPATH
-    - /bin/mkdir -p $DEPLOYPATH/uploads/data_dukung $DEPLOYPATH/assets/uploads/absensi $DEPLOYPATH/assets/uploads/wajah_master $DEPLOYPATH/backups
+    - /bin/mkdir -p $DEPLOYPATH/uploads/data_dukung $DEPLOYPATH/uploads/pengumuman $DEPLOYPATH/assets/uploads/absensi $DEPLOYPATH/assets/uploads/wajah_master $DEPLOYPATH/backups
     - /bin/chmod 0755 $DEPLOYPATH
     - /bin/chmod 0644 $DEPLOYPATH/.htaccess

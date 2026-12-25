@@ -1,10 +1,14 @@
 <?php
 include_once __DIR__ . '/../config/notifikasi_pegawai.php';
+include_once __DIR__ . '/../config/pengumuman_helper.php';
 $pgw_page = basename($_SERVER['PHP_SELF']);
 $pgw_nama = $pegawai['nama'] ?? ($_SESSION['nama'] ?? 'Pegawai');
 $pgw_nip  = $pegawai['nip'] ?? ($_SESSION['nip'] ?? '');
 $pgw_is_shift = (($aturan_hari_ini['tipe_kerja'] ?? ($pegawai['tipe_kerja'] ?? 'Reguler')) === 'Shift');
 $pgw_wajah_ok = $sudah_daftar_wajah ?? !empty($pegawai['foto_wajah_master']);
+$pgw_peng_unread = (isset($koneksi) && !empty($_SESSION['id_pegawai']))
+    ? hitungPengumumanBelumDibaca($koneksi, is_array($pegawai ?? null) ? $pegawai : ['id_pegawai' => (int)$_SESSION['id_pegawai']])
+    : 0;
 $pgw_notif_data = (isset($koneksi) && !empty($_SESSION['id_pegawai']))
     ? generateNotifikasiOtomatisPegawai($koneksi, (int)$_SESSION['id_pegawai'])
     : ['unread' => 0, 'items' => []];
@@ -344,6 +348,12 @@ foreach ($pgw_notif_items as $ni) {
         </a>
         <a href="sanggah_absensi.php" class="pgw-nav-item <?= ($pgw_page === 'sanggah_absensi.php') ? 'active' : ''; ?>">
             <i class="bi bi-chat-square-text"></i><span>Sanggah</span>
+        </a>
+        <a href="pengumuman.php" class="pgw-nav-item justify-content-between <?= ($pgw_page === 'pengumuman.php') ? 'active' : ''; ?>">
+            <span class="d-flex align-items-center gap-2"><i class="bi bi-megaphone"></i><span>Pengumuman</span></span>
+            <?php if ($pgw_peng_unread > 0): ?>
+                <span class="badge bg-warning text-dark rounded-pill"><?= $pgw_peng_unread; ?></span>
+            <?php endif; ?>
         </a>
         <?php if ($pgw_is_shift): ?>
             <a href="tukar_shift.php" class="pgw-nav-item <?= ($pgw_page === 'tukar_shift.php') ? 'active' : ''; ?>">

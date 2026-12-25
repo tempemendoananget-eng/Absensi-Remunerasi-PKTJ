@@ -70,6 +70,7 @@ function getKatalogMenuAdmin() {
         'sanggah_apel'       => 'Sanggah Apel & Upacara',
         'verifikasi_berkas'  => 'Verifikasi Berkas',
         'verifikasi_wfh_wfa' => 'Verifikasi WFH / WFA',
+        'pengumuman'         => 'Pengumuman & Info',
         'rekap_absensi'      => 'Rekap Absensi',
         'rekap_blu'          => 'Rekap Kehadiran BLU',
         'rekap_apel'         => 'Rekap Apel & Upacara',

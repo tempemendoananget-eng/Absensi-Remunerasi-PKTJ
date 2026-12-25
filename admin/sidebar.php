@@ -25,6 +25,7 @@ $link_lokasi        = cariFileAdmin(['master_lokasi.php', 'lokasi.php', 'lokasi_
 $link_fingerspot    = cariFileAdmin(['fingerspot.php', 'mesin_fingerspot.php'], 'fingerspot.php');
 $link_verif_absen   = cariFileAdmin(['verifikasi_absensi.php', 'verifikasi_data_dukung.php'], 'verifikasi_absensi.php');
 $link_verif_wfh_wfa = 'verifikasi_wfh_wfa.php';
+$link_pengumuman    = 'pengumuman.php';
 $link_rekap         = cariFileAdmin(['rekap_absensi.php', 'rekap.php', 'data_absensi.php'], 'rekap_absensi.php');
 $link_rekap_blu     = cariFileAdmin(['rekap_bulanan.php', 'rekap_kehadiran_blu.php'], 'rekap_bulanan.php');
 $link_statistik     = 'statistik_absensi.php';
@@ -449,7 +450,7 @@ $nama_role_tampil = isset($koneksi) ? getNamaRoleAktif($koneksi) : 'Super Admin'
         <?php endif; ?>
 
         <?php
-        $ada_grup_ops = (!isset($koneksi) || bolehAksesMenu($koneksi, 'tukar_shift') || bolehAksesMenu($koneksi, 'sanggah_absensi') || bolehAksesMenu($koneksi, 'sanggah_apel') || bolehAksesMenu($koneksi, 'verifikasi_berkas') || bolehAksesMenu($koneksi, 'verifikasi_wfh_wfa'));
+        $ada_grup_ops = (!isset($koneksi) || bolehAksesMenu($koneksi, 'tukar_shift') || bolehAksesMenu($koneksi, 'sanggah_absensi') || bolehAksesMenu($koneksi, 'sanggah_apel') || bolehAksesMenu($koneksi, 'verifikasi_berkas') || bolehAksesMenu($koneksi, 'verifikasi_wfh_wfa') || bolehAksesMenu($koneksi, 'pengumuman'));
         if ($ada_grup_ops):
         ?>
             <div class="sidebar-group-label">Operasional &amp; Verifikasi</div>
@@ -497,6 +498,12 @@ $nama_role_tampil = isset($koneksi) ? getNamaRoleAktif($koneksi) : 'Super Admin'
                 <?php if ($jml_pending_wfh_wfa > 0): ?>
                     <span class="badge bg-warning text-dark rounded-pill"><?= $jml_pending_wfh_wfa; ?></span>
                 <?php endif; ?>
+            </a>
+        <?php endif; ?>
+
+        <?php if (!isset($koneksi) or bolehAksesMenu($koneksi, 'pengumuman')): ?>
+            <a href="<?= $base_admin . $link_pengumuman; ?>" class="<?= ($halaman_aktif == $link_pengumuman) ? 'active' : ''; ?>">
+                <span class="d-flex align-items-center gap-2"><i class="bi bi-megaphone"></i><span>Pengumuman &amp; Info</span></span>
             </a>
         <?php endif; ?>
 

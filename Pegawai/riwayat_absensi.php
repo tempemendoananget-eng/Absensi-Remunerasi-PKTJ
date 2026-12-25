@@ -16,7 +16,16 @@ $tahun      = (int)($_GET['tahun'] ?? date('Y'));
 if (isset($_POST['simpan_laporan_wfh_wfa_riwayat'])) {
     $tgl_lap  = mysqli_real_escape_string($koneksi, trim($_POST['tanggal_laporan'] ?? ''));
     $link_lap = trim($_POST['link_laporan_wfa'] ?? '');
-    if ($tgl_lap === '' || !filter_var($link_lap, FILTER_VALIDATE_URL)) {
+    $aksi_lap = (($_POST['aksi_laporan'] ?? 'draft') === 'kirim') ? 'Terkirim' : 'Draft';
+
+    $q_cek_st = mysqli_query($koneksi, "SELECT id_absensi, status_laporan_wfa FROM absensi WHERE id_pegawai='$id_pegawai' AND tanggal='$tgl_lap' AND status_kerja IN ('WFH', 'WFA') LIMIT 1");
+    $r_cek_st = ($q_cek_st && mysqli_num_rows($q_cek_st) > 0) ? mysqli_fetch_assoc($q_cek_st) : null;
+
+    if (!$r_cek_st) {
+        $_SESSION['flash_riw_err'] = "Data WFH/WFA pada tanggal tersebut tidak ditemukan.";
+    } elseif (($r_cek_st['status_laporan_wfa'] ?? 'Draft') === 'Terkirim') {
+        $_SESSION['flash_riw_err'] = "Laporan harian sudah dikirim (terkunci) dan tidak dapat diubah lagi tanpa izin dari Admin.";
+    } elseif ($tgl_lap === '' || !filter_var($link_lap, FILTER_VALIDATE_URL)) {
         $_SESSION['flash_riw_err'] = "Masukkan tautan (URL) Google Drive yang valid (diawali https://).";
     } else {
         $host_lap = strtolower(parse_url($link_lap, PHP_URL_HOST) ?? '');
@@ -24,8 +33,10 @@ if (isset($_POST['simpan_laporan_wfh_wfa_riwayat'])) {
             $_SESSION['flash_riw_err'] = "Tautan laporan harus berasal dari Google Drive / Google Docs (drive.google.com atau docs.google.com).";
         } else {
             $link_esc = mysqli_real_escape_string($koneksi, $link_lap);
-            mysqli_query($koneksi, "UPDATE absensi SET link_laporan_wfa='$link_esc' WHERE id_pegawai='$id_pegawai' AND tanggal='$tgl_lap' AND status_kerja IN ('WFH', 'WFA')");
-            $_SESSION['flash_riw_ok'] = "Link laporan harian (Google Drive) tanggal " . date('d/m/Y', strtotime($tgl_lap)) . " berhasil disimpan.";
+            mysqli_query($koneksi, "UPDATE absensi SET link_laporan_wfa='$link_esc', status_laporan_wfa='$aksi_lap' WHERE id_absensi='" . (int)$r_cek_st['id_absensi'] . "'");
+            $_SESSION['flash_riw_ok'] = ($aksi_lap === 'Terkirim')
+                ? "Laporan harian tanggal " . date('d/m/Y', strtotime($tgl_lap)) . " berhasil dikirim & dikunci (tidak dapat diubah tanpa izin Admin)."
+                : "Draft laporan harian tanggal " . date('d/m/Y', strtotime($tgl_lap)) . " berhasil disimpan (masih dapat diedit sebelum dikirim).";
         }
     }
     header("Location: riwayat_absensi.php?bulan=" . urlencode($bulan) . "&tahun=" . urlencode((string)$tahun));
@@ -309,9 +320,10 @@ for ($d = 1; $d <= $jumlah_hari; $d++) {
             'status'        => $row['status'] ?? 'Hadir',
             'status_kerja'  => $row['status_kerja'] ?? '',
             'ketepatan'     => $row['status_waktu'] ?? '-',
-            'keterangan'       => $row['keterangan'] ?? '-',
-            'link_laporan_wfa' => $row['link_laporan_wfa'] ?? '',
-            'is_libur'         => false,
+            'keterangan'         => $row['keterangan'] ?? '-',
+            'link_laporan_wfa'   => $row['link_laporan_wfa'] ?? '',
+            'status_laporan_wfa' => $row['status_laporan_wfa'] ?? 'Draft',
+            'is_libur'           => false,
             'has_record'    => true
         ];
     } else {
@@ -812,18 +824,26 @@ $persen_p2_bln = round($rem_detail['pot_terlambat'] + $rem_detail['pot_disiplin_
                                     <?php
                                     $st_k_riw = strtoupper(trim($row['status_kerja'] ?? ''));
                                     $is_wfh_wfa_riw = in_array($st_k_riw, ['WFH', 'WFA'], true);
+                                    $st_lap_riw = $row['status_laporan_wfa'] ?? 'Draft';
+                                    $ada_link_riw = !empty($row['link_laporan_wfa']);
                                     ?>
-                                    <?php if (!empty($row['link_laporan_wfa'])): ?>
-                                        <a href="<?= htmlspecialchars($row['link_laporan_wfa']); ?>" target="_blank" rel="noopener noreferrer" class="badge bg-success text-decoration-none ms-1">Laporan Drive</a>
+                                    <?php if ($ada_link_riw): ?>
+                                        <a href="<?= htmlspecialchars($row['link_laporan_wfa']); ?>" target="_blank" rel="noopener noreferrer" class="badge <?= $st_lap_riw === 'Terkirim' ? 'bg-success' : 'bg-secondary'; ?> text-decoration-none ms-1">
+                                            <?= $st_lap_riw === 'Terkirim' ? '✓ Laporan Terkirim' : ($st_lap_riw === 'Revisi' ? 'Laporan (Revisi)' : 'Draft Drive'); ?>
+                                        </a>
                                     <?php endif; ?>
                                     <?php if ($is_wfh_wfa_riw && !empty($row['tanggal'])):
-                                        $jf_riw = JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP;
-                                    ?>
-                                        <button type="button" class="badge <?= !empty($row['link_laporan_wfa']) ? 'bg-light text-primary border border-primary' : 'bg-primary border-0'; ?> ms-1" style="cursor:pointer;"
-                                            onclick='bukaModalDriveRiw(<?= json_encode($row["tanggal"], $jf_riw); ?>, <?= json_encode($row["tanggal_fmt"], $jf_riw); ?>, <?= json_encode($st_k_riw, $jf_riw); ?>, <?= json_encode($row["link_laporan_wfa"] ?? "", $jf_riw); ?>)'>
-                                            <?= !empty($row['link_laporan_wfa']) ? 'Edit Link' : '+ Input Laporan Drive'; ?>
-                                        </button>
-                                    <?php endif; ?>
+                                        if ($st_lap_riw === 'Terkirim'): ?>
+                                            <span class="badge bg-light text-muted border ms-1" title="Sudah dikirim final. Hubungi Admin jika perlu izin perbaikan."><i class="bi bi-lock-fill me-1"></i>Terkunci</span>
+                                        <?php else:
+                                            $jf_riw = JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP;
+                                        ?>
+                                            <button type="button" class="badge <?= $st_lap_riw === 'Revisi' ? 'bg-warning text-dark border-0' : ($ada_link_riw ? 'bg-light text-primary border border-primary' : 'bg-primary border-0'); ?> ms-1" style="cursor:pointer;"
+                                                onclick='bukaModalDriveRiw(<?= json_encode($row["tanggal"], $jf_riw); ?>, <?= json_encode($row["tanggal_fmt"], $jf_riw); ?>, <?= json_encode($st_k_riw, $jf_riw); ?>, <?= json_encode($row["link_laporan_wfa"] ?? "", $jf_riw); ?>, <?= json_encode($st_lap_riw, $jf_riw); ?>)'>
+                                                <?= $st_lap_riw === 'Revisi' ? 'Perbaiki Laporan (Izin Admin)' : ($ada_link_riw ? 'Edit Draft / Kirim' : '+ Input Laporan Drive'); ?>
+                                            </button>
+                                        <?php endif;
+                                    endif; ?>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
@@ -852,14 +872,27 @@ $persen_p2_bln = round($rem_detail['pot_terlambat'] + $rem_detail['pot_disiplin_
                 </div>
                 <div class="modal-body">
                     <input type="hidden" name="tanggal_laporan" id="drv_tanggal">
+                    <input type="hidden" name="aksi_laporan" id="drv_aksi" value="draft">
+                    <div id="drv_info_revisi" class="alert alert-warning py-2 small d-none mb-2">
+                        <i class="bi bi-unlock-fill me-1"></i>Admin telah membuka izin perbaikan untuk laporan ini.
+                    </div>
                     <div class="small text-muted mb-2">Tanggal: <strong id="drv_tgl_fmt">-</strong></div>
                     <label class="form-label small fw-bold">Link Google Drive / Google Docs <span class="text-danger">*</span></label>
                     <input type="url" name="link_laporan_wfa" id="drv_link" class="form-control form-control-sm" placeholder="https://drive.google.com/..." required>
-                    <div class="form-text" style="font-size:11px;">Tempel link laporan harian Anda dan pastikan akses berbagi sudah dibuka agar bisa dicek Admin/Pimpinan.</div>
+                    <div class="form-text" style="font-size:11px;">
+                        Pilih <b>Simpan Draft</b> jika masih akan diubah lagi. Jika memilih <b>Kirim &amp; Kunci Laporan</b>, link akan terkunci dan tidak bisa diperbaiki kecuali atas izin Admin.
+                    </div>
                 </div>
-                <div class="modal-footer py-2">
+                <div class="modal-footer py-2 justify-content-between">
                     <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Batal</button>
-                    <button type="submit" name="simpan_laporan_wfh_wfa_riwayat" class="btn btn-primary btn-sm fw-bold">Simpan Link Laporan</button>
+                    <div class="d-flex gap-2">
+                        <button type="submit" name="simpan_laporan_wfh_wfa_riwayat" value="1" onclick="document.getElementById('drv_aksi').value='draft';" class="btn btn-outline-primary btn-sm fw-semibold">
+                            <i class="bi bi-file-earmark-text me-1"></i>Simpan Draft
+                        </button>
+                        <button type="submit" name="simpan_laporan_wfh_wfa_riwayat" value="1" onclick="document.getElementById('drv_aksi').value='kirim'; return confirm('Kirim laporan final sekarang? Setelah terkirim, laporan akan terkunci dan tidak dapat diperbaiki kecuali Admin memberikan izin.');" class="btn btn-success btn-sm fw-bold">
+                            <i class="bi bi-send-check me-1"></i>Kirim &amp; Kunci
+                        </button>
+                    </div>
                 </div>
             </form>
         </div>
@@ -868,11 +901,13 @@ $persen_p2_bln = round($rem_detail['pot_terlambat'] + $rem_detail['pot_disiplin_
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <script>
-function bukaModalDriveRiw(tgl, tglFmt, jenis, linkSkrg) {
+function bukaModalDriveRiw(tgl, tglFmt, jenis, linkSkrg, stLap) {
     document.getElementById('drv_tanggal').value = tgl;
     document.getElementById('drv_tgl_fmt').textContent = tglFmt;
     document.getElementById('drv_jenis').textContent = jenis;
     document.getElementById('drv_link').value = linkSkrg || '';
+    const revEl = document.getElementById('drv_info_revisi');
+    if (revEl) revEl.classList.toggle('d-none', stLap !== 'Revisi');
     new bootstrap.Modal(document.getElementById('modalDriveRiw')).show();
 }
 </script>

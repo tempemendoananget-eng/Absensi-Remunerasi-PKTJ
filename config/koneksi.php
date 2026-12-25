@@ -60,5 +60,10 @@ if ($cek_col_wfa_link && mysqli_num_rows($cek_col_wfa_link) === 0) {
     @mysqli_query($koneksi, "ALTER TABLE `absensi` ADD COLUMN `link_laporan_wfa` VARCHAR(500) DEFAULT NULL");
 }
 
+$cek_col_wfa_st = @mysqli_query($koneksi, "SHOW COLUMNS FROM `absensi` LIKE 'status_laporan_wfa'");
+if ($cek_col_wfa_st && mysqli_num_rows($cek_col_wfa_st) === 0) {
+    @mysqli_query($koneksi, "ALTER TABLE `absensi` ADD COLUMN `status_laporan_wfa` VARCHAR(20) NOT NULL DEFAULT 'Draft'");
+}
+
 include_once __DIR__ . '/csrf.php';
 ?>

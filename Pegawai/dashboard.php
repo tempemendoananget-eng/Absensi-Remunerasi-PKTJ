@@ -664,11 +664,14 @@ if (isset($_POST['absen_masuk'])) {
 
 if (isset($_POST['simpan_laporan_wfa'])) {
     $link_wfa = trim($_POST['link_laporan_wfa'] ?? '');
-    $q_ab_l   = mysqli_query($koneksi, "SELECT id_absensi, status_kerja FROM absensi WHERE id_pegawai='$id_pegawai' AND tanggal='$tanggal' LIMIT 1");
+    $aksi_lap = (($_POST['aksi_laporan'] ?? 'draft') === 'kirim') ? 'Terkirim' : 'Draft';
+    $q_ab_l   = mysqli_query($koneksi, "SELECT id_absensi, status_kerja, status_laporan_wfa FROM absensi WHERE id_pegawai='$id_pegawai' AND tanggal='$tanggal' LIMIT 1");
     $r_ab_l   = ($q_ab_l && mysqli_num_rows($q_ab_l) > 0) ? mysqli_fetch_assoc($q_ab_l) : null;
     $st_lap_ok = strtoupper(trim($r_ab_l['status_kerja'] ?? ''));
     if (!$r_ab_l || !in_array($st_lap_ok, ['WFH', 'WFA'], true)) {
         $error = "Input link laporan harian Google Drive hanya tersedia untuk status kehadiran WFH/WFA hari ini.";
+    } elseif (($r_ab_l['status_laporan_wfa'] ?? 'Draft') === 'Terkirim') {
+        $error = "Laporan harian sudah dikirim (terkunci) dan tidak dapat diubah lagi tanpa izin dari Admin.";
     } elseif ($link_wfa === '' || !filter_var($link_wfa, FILTER_VALIDATE_URL)) {
         $error = "Masukkan tautan (URL) Google Drive yang valid (diawali https://).";
     } else {
@@ -677,8 +680,11 @@ if (isset($_POST['simpan_laporan_wfa'])) {
             $error = "Tautan laporan harus berasal dari Google Drive / Google Docs (drive.google.com atau docs.google.com).";
         } else {
             $link_wfa_esc = mysqli_real_escape_string($koneksi, $link_wfa);
-            mysqli_query($koneksi, "UPDATE absensi SET link_laporan_wfa='$link_wfa_esc' WHERE id_absensi='" . (int)$r_ab_l['id_absensi'] . "'");
-            header("Location: dashboard.php?sukses=1&pesan=" . urlencode("Link laporan harian WFA (Google Drive) berhasil disimpan."));
+            mysqli_query($koneksi, "UPDATE absensi SET link_laporan_wfa='$link_wfa_esc', status_laporan_wfa='$aksi_lap' WHERE id_absensi='" . (int)$r_ab_l['id_absensi'] . "'");
+            $msg_lap = ($aksi_lap === 'Terkirim')
+                ? "Laporan harian (Google Drive) berhasil dikirim & dikunci."
+                : "Draft laporan harian (Google Drive) berhasil disimpan.";
+            header("Location: dashboard.php?sukses=1&pesan=" . urlencode($msg_lap));
             exit;
         }
     }
@@ -1442,24 +1448,38 @@ $peng_beranda = ambilPengumumanUntukPegawai($koneksi, $pegawai ?: ['id_pegawai' 
                                         <i class="bi bi-check2-circle me-1"></i>Kirim Absensi Masuk (<?= htmlspecialchars($absen_hari_ini['status_kerja']); ?>)
                                     </button>
                                 </form>
+                                <?php $st_lap_db1 = $absen_hari_ini['status_laporan_wfa'] ?? 'Draft'; ?>
                                 <div class="p-3 mt-3 rounded-3 border bg-light">
                                     <div class="d-flex justify-content-between align-items-center mb-2">
                                         <span class="fw-bold small text-primary"><i class="bi bi-google me-1"></i>Laporan Harian <?= htmlspecialchars($absen_hari_ini['status_kerja']); ?> (Link Google Drive)</span>
                                         <?php if (!empty($absen_hari_ini['link_laporan_wfa'])): ?>
-                                            <a href="<?= htmlspecialchars($absen_hari_ini['link_laporan_wfa']); ?>" target="_blank" rel="noopener noreferrer" class="badge bg-success text-decoration-none">
-                                                <i class="bi bi-box-arrow-up-right me-1"></i>Buka Link Tersimpan
+                                            <a href="<?= htmlspecialchars($absen_hari_ini['link_laporan_wfa']); ?>" target="_blank" rel="noopener noreferrer" class="badge <?= $st_lap_db1 === 'Terkirim' ? 'bg-success' : 'bg-secondary'; ?> text-decoration-none">
+                                                <i class="bi bi-box-arrow-up-right me-1"></i><?= $st_lap_db1 === 'Terkirim' ? 'Terkirim (Terkunci)' : 'Buka Draft'; ?>
                                             </a>
                                         <?php else: ?>
                                             <span class="badge bg-warning text-dark">Belum Diisi</span>
                                         <?php endif; ?>
                                     </div>
-                                    <form method="POST" class="d-flex flex-wrap gap-2">
-                                        <input type="url" name="link_laporan_wfa" class="form-control form-control-sm flex-grow-1" placeholder="Tempel link Google Drive (https://drive.google.com/...)" value="<?= htmlspecialchars($absen_hari_ini['link_laporan_wfa'] ?? ''); ?>" required>
-                                        <button type="submit" name="simpan_laporan_wfa" class="btn btn-primary btn-sm fw-semibold">
-                                            <i class="bi bi-save me-1"></i><?= !empty($absen_hari_ini['link_laporan_wfa']) ? 'Perbarui Link' : 'Simpan Link'; ?>
-                                        </button>
-                                    </form>
-                                    <div class="form-text mt-1" style="font-size:11px;">Pastikan akses link Google Drive sudah diset agar dapat dibuka oleh Admin/Pimpinan.</div>
+                                    <?php if ($st_lap_db1 === 'Terkirim'): ?>
+                                        <div class="small text-success fw-semibold"><i class="bi bi-lock-fill me-1"></i>Laporan harian sudah dikirim &amp; terkunci. Hubungi Admin jika memerlukan izin perbaikan.</div>
+                                    <?php else: ?>
+                                        <?php if ($st_lap_db1 === 'Revisi'): ?>
+                                            <div class="small text-warning-emphasis fw-semibold mb-2"><i class="bi bi-unlock-fill me-1"></i>Admin telah membuka izin perbaikan laporan.</div>
+                                        <?php endif; ?>
+                                        <form method="POST" class="d-flex flex-column gap-2">
+                                            <input type="url" name="link_laporan_wfa" class="form-control form-control-sm" placeholder="Tempel link Google Drive (https://drive.google.com/...)" value="<?= htmlspecialchars($absen_hari_ini['link_laporan_wfa'] ?? ''); ?>" required>
+                                            <div class="d-flex flex-wrap gap-2">
+                                                <button type="submit" name="simpan_laporan_wfa" value="1" onclick="this.form.aksi_laporan.value='draft';" class="btn btn-outline-primary btn-sm fw-semibold">
+                                                    <i class="bi bi-file-earmark-text me-1"></i>Simpan Draft
+                                                </button>
+                                                <button type="submit" name="simpan_laporan_wfa" value="1" onclick="this.form.aksi_laporan.value='kirim'; return confirm('Kirim laporan final sekarang? Setelah terkirim tidak dapat diubah kecuali atas izin Admin.');" class="btn btn-success btn-sm fw-bold">
+                                                    <i class="bi bi-send-check me-1"></i>Kirim &amp; Kunci Laporan
+                                                </button>
+                                            </div>
+                                            <input type="hidden" name="aksi_laporan" value="draft">
+                                        </form>
+                                        <div class="form-text mt-1" style="font-size:11px;">Pilih <b>Simpan Draft</b> jika masih akan diubah; <b>Kirim &amp; Kunci</b> jika sudah final.</div>
+                                    <?php endif; ?>
                                 </div>
                             <?php endif; ?>
                         <?php else: ?>
@@ -1479,25 +1499,40 @@ $peng_beranda = ambilPengumumanUntukPegawai($koneksi, $pegawai ?: ['id_pegawai' 
                                 </small>
                             </div>
 
-                            <?php if (in_array(strtoupper(trim($absen_hari_ini['status_kerja'] ?? '')), ['WFH', 'WFA'], true)): ?>
+                            <?php if (in_array(strtoupper(trim($absen_hari_ini['status_kerja'] ?? '')), ['WFH', 'WFA'], true)):
+                                $st_lap_db2 = $absen_hari_ini['status_laporan_wfa'] ?? 'Draft';
+                            ?>
                                 <div class="p-3 mb-3 rounded-3 border bg-light">
                                     <div class="d-flex justify-content-between align-items-center mb-2">
                                         <span class="fw-bold small text-primary"><i class="bi bi-google me-1"></i>Laporan Harian <?= htmlspecialchars($absen_hari_ini['status_kerja']); ?> (Link Google Drive)</span>
                                         <?php if (!empty($absen_hari_ini['link_laporan_wfa'])): ?>
-                                            <a href="<?= htmlspecialchars($absen_hari_ini['link_laporan_wfa']); ?>" target="_blank" rel="noopener noreferrer" class="badge bg-success text-decoration-none">
-                                                <i class="bi bi-box-arrow-up-right me-1"></i>Buka Link Tersimpan
+                                            <a href="<?= htmlspecialchars($absen_hari_ini['link_laporan_wfa']); ?>" target="_blank" rel="noopener noreferrer" class="badge <?= $st_lap_db2 === 'Terkirim' ? 'bg-success' : 'bg-secondary'; ?> text-decoration-none">
+                                                <i class="bi bi-box-arrow-up-right me-1"></i><?= $st_lap_db2 === 'Terkirim' ? 'Terkirim (Terkunci)' : 'Buka Draft'; ?>
                                             </a>
                                         <?php else: ?>
                                             <span class="badge bg-warning text-dark">Belum Diisi</span>
                                         <?php endif; ?>
                                     </div>
-                                    <form method="POST" class="d-flex flex-wrap gap-2">
-                                        <input type="url" name="link_laporan_wfa" class="form-control form-control-sm flex-grow-1" placeholder="Tempel link Google Drive (https://drive.google.com/...)" value="<?= htmlspecialchars($absen_hari_ini['link_laporan_wfa'] ?? ''); ?>" required>
-                                        <button type="submit" name="simpan_laporan_wfa" class="btn btn-primary btn-sm fw-semibold">
-                                            <i class="bi bi-save me-1"></i><?= !empty($absen_hari_ini['link_laporan_wfa']) ? 'Perbarui Link' : 'Simpan Link'; ?>
-                                        </button>
-                                    </form>
-                                    <div class="form-text mt-1" style="font-size:11px;">Pastikan akses link Google Drive sudah diset agar dapat dibuka oleh Admin/Pimpinan.</div>
+                                    <?php if ($st_lap_db2 === 'Terkirim'): ?>
+                                        <div class="small text-success fw-semibold"><i class="bi bi-lock-fill me-1"></i>Laporan harian sudah dikirim &amp; terkunci. Hubungi Admin jika memerlukan izin perbaikan.</div>
+                                    <?php else: ?>
+                                        <?php if ($st_lap_db2 === 'Revisi'): ?>
+                                            <div class="small text-warning-emphasis fw-semibold mb-2"><i class="bi bi-unlock-fill me-1"></i>Admin telah membuka izin perbaikan laporan.</div>
+                                        <?php endif; ?>
+                                        <form method="POST" class="d-flex flex-column gap-2">
+                                            <input type="url" name="link_laporan_wfa" class="form-control form-control-sm" placeholder="Tempel link Google Drive (https://drive.google.com/...)" value="<?= htmlspecialchars($absen_hari_ini['link_laporan_wfa'] ?? ''); ?>" required>
+                                            <div class="d-flex flex-wrap gap-2">
+                                                <button type="submit" name="simpan_laporan_wfa" value="1" onclick="this.form.aksi_laporan.value='draft';" class="btn btn-outline-primary btn-sm fw-semibold">
+                                                    <i class="bi bi-file-earmark-text me-1"></i>Simpan Draft
+                                                </button>
+                                                <button type="submit" name="simpan_laporan_wfa" value="1" onclick="this.form.aksi_laporan.value='kirim'; return confirm('Kirim laporan final sekarang? Setelah terkirim tidak dapat diubah kecuali atas izin Admin.');" class="btn btn-success btn-sm fw-bold">
+                                                    <i class="bi bi-send-check me-1"></i>Kirim &amp; Kunci Laporan
+                                                </button>
+                                            </div>
+                                            <input type="hidden" name="aksi_laporan" value="draft">
+                                        </form>
+                                        <div class="form-text mt-1" style="font-size:11px;">Pilih <b>Simpan Draft</b> jika masih akan diubah; <b>Kirim &amp; Kunci</b> jika sudah final.</div>
+                                    <?php endif; ?>
                                 </div>
                             <?php endif; ?>
 

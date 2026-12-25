@@ -13,6 +13,34 @@ if ($q_set_bg && $r_bg = mysqli_fetch_assoc($q_set_bg)) {
     if (!empty($r_bg['warna_latar'])) $warna_bg = $r_bg['warna_latar'];
 }
 
+// Aksi Admin: Berikan Izin Edit / Perbaikan Laporan WFH/WFA yang Sudah Terkirim
+if (isset($_POST['izinkan_edit_laporan'])) {
+    wajibSuperAdminAksi($koneksi, "verifikasi_wfh_wfa.php");
+    $id_abs_e   = (int)($_POST['id_absensi'] ?? 0);
+    $ret_bulan  = $_POST['ret_bulan'] ?? date('Y-m');
+    $ret_filter = $_POST['ret_filter'] ?? 'Menunggu';
+    $ret_jenis  = $_POST['ret_jenis'] ?? 'Semua';
+    if ($id_abs_e > 0) {
+        $q_e = mysqli_query($koneksi, "SELECT id_pegawai, tanggal, status_kerja FROM absensi WHERE id_absensi='$id_abs_e' AND status_kerja IN ('WFH', 'WFA') LIMIT 1");
+        if ($q_e && $re = mysqli_fetch_assoc($q_e)) {
+            mysqli_query($koneksi, "UPDATE absensi SET status_laporan_wfa='Revisi' WHERE id_absensi='$id_abs_e'");
+            include_once '../config/notifikasi_pegawai.php';
+            siapkanTabelNotifikasiPegawai($koneksi);
+            tambahNotifJikaBelumAda(
+                $koneksi,
+                (int)$re['id_pegawai'],
+                "revisi_lap_{$id_abs_e}_" . date('YmdHis'),
+                "Izin Perbaikan Laporan " . $re['status_kerja'],
+                "Admin telah membuka kunci laporan harian " . $re['status_kerja'] . " tanggal " . date('d/m/Y', strtotime($re['tanggal'])) . ". Silakan perbarui tautan Google Drive Anda lalu kirim ulang.",
+                'warning',
+                'riwayat_absensi.php'
+            );
+        }
+    }
+    header("Location: verifikasi_wfh_wfa.php?bulan=" . urlencode($ret_bulan) . "&status_verif=" . urlencode($ret_filter) . "&jenis=" . urlencode($ret_jenis) . "&msg=ok_buka_edit");
+    exit;
+}
+
 // Proses Verifikasi WFH / WFA (Khusus Super Admin)
 if (isset($_POST['proses_verifikasi_wfh_wfa'])) {
     wajibSuperAdminAksi($koneksi, "verifikasi_wfh_wfa.php");
@@ -201,6 +229,8 @@ unset($_SESSION['flash_error']);
                 <div class="alert alert-success alert-dismissible fade show py-2">✓ Pengajuan WFH/WFA berhasil <b>Disetujui</b>. Pegawai dapat melakukan absensi dan mengisi link laporan Google Drive.<button type="button" class="btn-close py-2" data-bs-dismiss="alert"></button></div>
             <?php } elseif (isset($_GET['msg']) && $_GET['msg'] === 'ok_tolak') { ?>
                 <div class="alert alert-warning alert-dismissible fade show py-2">⚠ Pengajuan WFH/WFA <b>Ditolak</b>.<button type="button" class="btn-close py-2" data-bs-dismiss="alert"></button></div>
+            <?php } elseif (isset($_GET['msg']) && $_GET['msg'] === 'ok_buka_edit') { ?>
+                <div class="alert alert-info alert-dismissible fade show py-2">🔓 Izin perbaikan laporan harian berhasil dibuka. Pegawai dapat mengedit dan mengirim ulang link Google Drive-nya.<button type="button" class="btn-close py-2" data-bs-dismiss="alert"></button></div>
             <?php } ?>
 
             <!-- KPI Ringkas -->
@@ -356,10 +386,31 @@ unset($_SESSION['flash_error']);
                                         <?php } ?>
                                     </td>
                                     <td class="text-center">
+                                        <?php $st_lap_adm = $row['status_laporan_wfa'] ?? 'Draft'; ?>
                                         <?php if ($link_drive !== '') { ?>
-                                            <a href="<?= htmlspecialchars($link_drive); ?>" target="_blank" rel="noopener noreferrer" class="btn btn-success btn-sm py-0 px-2 fw-semibold" style="font-size:12px;">
-                                                <i class="bi bi-google me-1"></i>Buka Laporan Drive
-                                            </a>
+                                            <div>
+                                                <a href="<?= htmlspecialchars($link_drive); ?>" target="_blank" rel="noopener noreferrer" class="btn <?= $st_lap_adm === 'Terkirim' ? 'btn-success' : 'btn-outline-secondary'; ?> btn-sm py-0 px-2 fw-semibold" style="font-size:12px;">
+                                                    <i class="bi bi-google me-1"></i><?= $st_lap_adm === 'Terkirim' ? 'Buka Laporan Drive' : 'Buka Draft Drive'; ?>
+                                                </a>
+                                            </div>
+                                            <div class="mt-1">
+                                                <?php if ($st_lap_adm === 'Terkirim') { ?>
+                                                    <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size:10px;"><i class="bi bi-lock-fill me-1"></i>Terkirim</span>
+                                                    <?php if ($is_super_admin) { ?>
+                                                        <form method="POST" class="d-inline ms-1">
+                                                            <input type="hidden" name="id_absensi" value="<?= (int)$row['id_absensi']; ?>">
+                                                            <input type="hidden" name="ret_bulan" value="<?= htmlspecialchars($bulan); ?>">
+                                                            <input type="hidden" name="ret_filter" value="<?= htmlspecialchars($filter_st); ?>">
+                                                            <input type="hidden" name="ret_jenis" value="<?= htmlspecialchars($filter_jenis); ?>">
+                                                            <button type="submit" name="izinkan_edit_laporan" value="1" class="btn btn-outline-warning text-dark btn-sm py-0 px-1" style="font-size:10px;" onclick="return confirm('Berikan izin kepada pegawai ini untuk memperbaiki laporan Google Drive-nya?')">Izinkan Edit</button>
+                                                        </form>
+                                                    <?php } ?>
+                                                <?php } elseif ($st_lap_adm === 'Revisi') { ?>
+                                                    <span class="badge bg-warning text-dark" style="font-size:10px;"><i class="bi bi-unlock-fill me-1"></i>Diizinkan Edit</span>
+                                                <?php } else { ?>
+                                                    <span class="badge bg-secondary-subtle text-secondary border" style="font-size:10px;">Masih Draft</span>
+                                                <?php } ?>
+                                            </div>
                                         <?php } else { ?>
                                             <span class="badge bg-secondary-subtle text-secondary border">Belum Upload Link</span>
                                         <?php } ?>

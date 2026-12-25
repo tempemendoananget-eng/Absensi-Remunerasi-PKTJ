@@ -974,29 +974,43 @@ if ($cek_col_p2v and mysqli_num_rows($cek_col_p2v) > 0) {
 
 <?php
 include_once __DIR__ . '/../config/pengumuman_helper.php';
-$peng_beranda = ambilPengumumanUntukPegawai($koneksi, $pegawai ?: ['id_pegawai' => $id_pegawai], true, 2);
+$peng_beranda = ambilPengumumanUntukPegawai($koneksi, $pegawai ?: ['id_pegawai' => $id_pegawai], true, 3);
 ?>
 
 <div class="container pb-5">
     <?php if (!empty($peng_beranda)): ?>
     <div class="card border-0 shadow-sm mb-3 rounded-4 border-start border-4 border-primary">
-        <div class="card-body py-2 px-3">
-            <div class="d-flex justify-content-between align-items-center mb-1">
-                <span class="fw-bold small text-primary"><i class="bi bi-megaphone-fill me-1"></i>Pengumuman &amp; Informasi</span>
+        <div class="card-body py-3 px-3">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="fw-bold text-primary" style="font-size: 14px;"><i class="bi bi-megaphone-fill me-1"></i>Pengumuman &amp; Informasi Terbaru</span>
                 <a href="pengumuman.php" class="small text-decoration-none fw-semibold">Lihat Semua &rarr;</a>
             </div>
             <?php foreach ($peng_beranda as $pb):
                 $p_cls = ($pb['prioritas'] === 'danger') ? 'bg-danger' : (($pb['prioritas'] === 'warning') ? 'bg-warning text-dark' : 'bg-info text-dark');
                 $p_lbl = ($pb['prioritas'] === 'danger') ? 'Mendesak' : (($pb['prioritas'] === 'warning') ? 'Penting' : 'Info');
+                $is_baru = ((int)($pb['sudah_dibaca'] ?? 0) === 0);
             ?>
-            <div class="py-1 border-top d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <div class="small text-truncate" style="max-width: 78%;">
-                    <span class="badge <?= $p_cls; ?> me-1" style="font-size:10px;"><?= $p_lbl; ?></span>
-                    <?php if ((int)$pb['is_pinned'] === 1): ?><i class="bi bi-pin-angle-fill text-warning me-1"></i><?php endif; ?>
-                    <strong class="text-dark"><?= htmlspecialchars($pb['judul']); ?></strong>
-                    <span class="text-muted"> — <?= htmlspecialchars(mb_strimwidth(strip_tags($pb['isi']), 0, 75, '...')); ?></span>
+            <div class="py-2 border-top d-flex flex-wrap justify-content-between align-items-start gap-2">
+                <div class="flex-grow-1" style="min-width: 200px;">
+                    <div class="d-flex flex-wrap align-items-center gap-1 mb-1">
+                        <span class="badge <?= $p_cls; ?>" style="font-size:10px;"><?= $p_lbl; ?></span>
+                        <?php if ($is_baru): ?><span class="badge bg-success" style="font-size:10px;">Baru</span><?php endif; ?>
+                        <?php if ((int)$pb['is_pinned'] === 1): ?><i class="bi bi-pin-angle-fill text-warning" title="Disematkan"></i><?php endif; ?>
+                        <strong class="text-dark small"><?= htmlspecialchars($pb['judul']); ?></strong>
+                    </div>
+                    <div class="text-muted small" style="line-height: 1.45;">
+                        <?= htmlspecialchars(mb_strimwidth(strip_tags($pb['isi']), 0, 160, '...')); ?>
+                    </div>
                 </div>
-                <a href="pengumuman.php?id=<?= (int)$pb['id_pengumuman']; ?>" class="btn btn-outline-primary btn-sm py-0 px-2" style="font-size:11px;">Baca</a>
+                <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                    <?php if (!empty($pb['file_lampiran'])): ?>
+                        <a href="../uploads/pengumuman/<?= rawurlencode($pb['file_lampiran']); ?>" target="_blank" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size:11px;" title="Unduh Lampiran">📎</a>
+                    <?php endif; ?>
+                    <?php if (!empty($pb['link_lampiran'])): ?>
+                        <a href="<?= htmlspecialchars($pb['link_lampiran']); ?>" target="_blank" rel="noopener noreferrer" class="btn btn-outline-success btn-sm py-0 px-2" style="font-size:11px;">Link</a>
+                    <?php endif; ?>
+                    <a href="pengumuman.php?id=<?= (int)$pb['id_pengumuman']; ?>" class="btn btn-primary btn-sm py-0 px-2 fw-semibold" style="font-size:11px;">Baca</a>
+                </div>
             </div>
             <?php endforeach; ?>
         </div>

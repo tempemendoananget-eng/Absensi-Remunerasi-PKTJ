@@ -743,8 +743,66 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
     <title>Data Pegawai & Parameter SKPK - SIAP PKTJ</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
-        .tabel-pegawai th, .tabel-pegawai td { vertical-align: middle; font-size: 13.5px; }
-        .badge-kelas { background-color: #dbeafe; color: #1d4ed8; font-weight: 700; padding: 6px 14px; border-radius: 8px; }
+        .tabel-pegawai th, .tabel-pegawai td { vertical-align: middle; font-size: 13px; padding: 0.55rem 0.65rem; }
+        .badge-kelas { background-color: #dbeafe; color: #1d4ed8; font-weight: 700; padding: 5px 11px; border-radius: 8px; white-space: nowrap; }
+        .table-pegawai-scroll {
+            max-height: 70vh;
+            overflow: auto;
+            position: relative;
+            scrollbar-width: thin;
+        }
+        .tabel-pegawai thead th {
+            position: sticky;
+            top: 0;
+            z-index: 3;
+            background-color: #f8fafc !important;
+            box-shadow: inset 0 -1px 0 #e2e8f0;
+            white-space: nowrap;
+        }
+        @media (min-width: 768px) {
+            .tabel-pegawai th:nth-child(2),
+            .tabel-pegawai td:nth-child(2) {
+                position: sticky;
+                left: 0;
+                z-index: 2;
+                background-color: #ffffff;
+                min-width: 210px;
+                max-width: 245px;
+                box-shadow: 2px 0 6px -2px rgba(15, 23, 42, 0.12);
+            }
+            .tabel-pegawai thead th:nth-child(2) {
+                z-index: 4;
+                background-color: #f8fafc !important;
+            }
+            .tabel-pegawai th:last-child,
+            .tabel-pegawai td:last-child {
+                position: sticky;
+                right: 0;
+                z-index: 2;
+                background-color: #ffffff;
+                box-shadow: -2px 0 6px -2px rgba(15, 23, 42, 0.12);
+            }
+            .tabel-pegawai thead th:last-child {
+                z-index: 4;
+                background-color: #f8fafc !important;
+            }
+            .tabel-pegawai tbody tr:hover td:nth-child(2),
+            .tabel-pegawai tbody tr:hover td:last-child {
+                background-color: #f8fafc;
+            }
+        }
+        .aksi-pegawai-wrap {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+            justify-content: flex-end;
+            min-width: 195px;
+        }
+        .aksi-pegawai-wrap .btn {
+            padding: 0.2rem 0.48rem;
+            font-size: 11.5px;
+            line-height: 1.25;
+        }
     </style>
 </head>
 <body class="bg-light" style="background-color: <?= htmlspecialchars($warna_bg); ?> !important;">
@@ -907,19 +965,19 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                     </div>
                 </div>
                 <div class="card-body p-0">
-                    <div class="table-responsive">
+                    <div class="table-responsive table-pegawai-scroll">
                         <table class="table table-hover align-middle mb-0 tabel-pegawai">
                             <thead class="table-light">
                                 <tr>
-                                    <th class="text-center" width="55">No</th>
+                                    <th class="text-center" width="48">No</th>
                                     <th>Nama &amp; NIP</th>
                                     <th>Jabatan</th>
-                                    <th class="text-center">Kelas Jabatan Efektif</th>
+                                    <th class="text-center">Kelas Efektif</th>
                                     <th class="text-center">Status &amp; Kategori</th>
-                                    <th class="text-center">Pola Jam Kerja</th>
-                                    <th class="text-center">% Bobot Pedoman</th>
-                                    <th>Keterangan Khusus SKPK</th>
-                                    <th class="text-end pe-4" width="245">Aksi</th>
+                                    <th class="text-center">Pola Kerja</th>
+                                    <th class="text-center">% Bobot</th>
+                                    <th>Ket. Khusus SKPK</th>
+                                    <th class="text-end pe-3" width="210">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -963,8 +1021,8 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                                             </td>
                                             <td class="text-center fw-bold"><?= number_format((float)($p['bobot_pedoman'] ?? 100), 0); ?>%</td>
                                             <td><?= !empty($ket_khusus) ? htmlspecialchars(implode(', ', $ket_khusus)) : '-'; ?></td>
-                                            <td class="text-end pe-4 text-nowrap">
-                                                <div class="btn-group btn-group-sm" role="group">
+                                            <td class="text-end pe-3">
+                                                <div class="aksi-pegawai-wrap">
                                                     <button type="button" class="btn btn-outline-primary"
                                                         onclick='bukaModalEditPegawai(<?= json_encode([
                                                             "id_pegawai" => (int)$p["id_pegawai"],

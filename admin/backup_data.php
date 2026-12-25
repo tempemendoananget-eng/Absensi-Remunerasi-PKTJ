@@ -161,6 +161,24 @@ if (isset($_POST['jalankan_auto_backup_sekarang'])) {
     exit;
 }
 
+// Bersihkan foto selfie harian lama (> X hari) untuk menjaga kapasitas disk server
+if (isset($_POST['bersihkan_selfie_lama'])) {
+    $umur_h = (int)($_POST['umur_selfie_hari'] ?? 180);
+    if (!in_array($umur_h, [90, 180, 365], true)) $umur_h = 180;
+    $res_cl = bersihkanFotoSelfieLama($umur_h);
+    $_SESSION['flash_clean_info'] = "Pembersihan foto selfie absensi lebih dari <b>{$umur_h} hari</b> selesai: <b>{$res_cl['terhapus']} file</b> dihapus (<b>{$res_cl['mb_bebas']} MB</b> ruang dibebaskan). Data rekap absensi &amp; Wajah Master tetap utuh.";
+    header("Location: backup_data.php?msg=clean_ok");
+    exit;
+}
+
+$stat_selfie   = hitungUkuranFolderStorage(__DIR__ . '/../assets/uploads/absensi');
+$stat_master   = hitungUkuranFolderStorage(__DIR__ . '/../assets/uploads/wajah_master');
+$stat_uploads  = hitungUkuranFolderStorage(__DIR__ . '/../uploads');
+$stat_backups  = hitungUkuranFolderStorage($backup_dir);
+$total_disk_mb = round(($stat_selfie['bytes'] + $stat_master['bytes'] + $stat_uploads['bytes'] + $stat_backups['bytes']) / (1024 * 1024), 2);
+$flash_clean_info = $_SESSION['flash_clean_info'] ?? '';
+unset($_SESSION['flash_clean_info']);
+
 // Daftar file backup yang tersimpan di folder backups/
 $arsip_files = [];
 if (is_dir($backup_dir)) {
@@ -206,16 +224,64 @@ if (is_dir($backup_dir)) {
                 echo '<div class="alert alert-info">File arsip backup telah dihapus dari server.</div>';
             } elseif (isset($_GET['msg']) and $_GET['msg'] == 'auto_ok') {
                 echo '<div class="alert alert-success">✓ Backup otomatis (Database SQL + Berkas Upload ZIP) berhasil dibuat dan disimpan ke folder <code>backups/</code>!</div>';
+            } elseif (isset($_GET['msg']) and $_GET['msg'] == 'clean_ok' && $flash_clean_info !== '') {
+                echo '<div class="alert alert-success">✓ ' . $flash_clean_info . '</div>';
             } ?>
-            <div class="card border-0 shadow-sm mb-4 border-start border-4 border-success">
+            <div class="card border-0 shadow-sm mb-3 border-start border-4 border-success">
                 <div class="card-body py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
                     <div>
-                        <div class="fw-bold text-success">Backup Otomatis Harian Aktif (Retensi 14 Hari)</div>
-                        <small class="text-muted">Sistem otomatis mencadangkan database (<code>.sql</code>) dan berkas upload (<code>.zip</code>) 1x sehari saat Admin membuka Dashboard, atau melalui Cron Server: <code>0 2 * * * php <?= htmlspecialchars(realpath(__DIR__ . '/../config/cron_backup.php') ?: 'config/cron_backup.php'); ?></code></small>
+                        <div class="fw-bold text-success">Backup Otomatis Hemat Disk Aktif (SQL 14 Hari &bull; ZIP Mingguan Maks. 2 Salinan)</div>
+                        <small class="text-muted">Database (<code>.sql</code>) dicadangkan otomatis 1x sehari (retensi 14 hari), sedangkan arsip berkas upload (<code>.zip</code>) dibuat mingguan dan dibatasi 2 salinan terbaru agar kapasitas disk server selalu lega. Cron Server: <code>0 2 * * * php <?= htmlspecialchars(realpath(__DIR__ . '/../config/cron_backup.php') ?: 'config/cron_backup.php'); ?></code></small>
                     </div>
                     <form method="POST" class="m-0">
                         <button type="submit" name="jalankan_auto_backup_sekarang" class="btn btn-outline-success btn-sm fw-semibold">Jalankan Auto-Backup Sekarang</button>
                     </form>
+                </div>
+            </div>
+
+            <!-- Pemantauan Kapasitas Penyimpanan & Pembersih Foto Selfie Lama -->
+            <div class="card border-0 shadow-sm mb-4 border-start border-4 border-primary">
+                <div class="card-body py-3">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                        <div>
+                            <div class="fw-bold text-primary">Pemantauan Penyimpanan &amp; Pembersih Foto Selfie Lama</div>
+                            <small class="text-muted">Total ruang berkas aplikasi saat ini: <strong><?= number_format($total_disk_mb, 2); ?> MB</strong> (Database MySQL: <strong><?= number_format($total_ukuran_kb / 1024, 2); ?> MB</strong>)</small>
+                        </div>
+                        <form method="POST" class="d-flex flex-wrap align-items-center gap-2 m-0" onsubmit="return confirm('Hapus file foto selfie absensi lama sesuai usia yang dipilih? Data rekap absensi dan Wajah Master TIDAK akan terhapus.');">
+                            <select name="umur_selfie_hari" class="form-select form-select-sm" style="width:auto;">
+                                <option value="90">Foto Selfie &gt; 3 Bulan (90 hari)</option>
+                                <option value="180" selected>Foto Selfie &gt; 6 Bulan (180 hari — Disarankan)</option>
+                                <option value="365">Foto Selfie &gt; 1 Tahun (365 hari)</option>
+                            </select>
+                            <button type="submit" name="bersihkan_selfie_lama" class="btn btn-outline-danger btn-sm fw-semibold">Bersihkan Foto Lama</button>
+                        </form>
+                    </div>
+                    <div class="row g-2 small">
+                        <div class="col-6 col-md-3">
+                            <div class="p-2 rounded bg-light border">
+                                <div class="text-muted">Foto Selfie Absensi</div>
+                                <div class="fw-bold"><?= $stat_selfie['mb']; ?> MB <span class="text-muted fw-normal">(<?= $stat_selfie['files']; ?> file)</span></div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <div class="p-2 rounded bg-light border">
+                                <div class="text-muted">Foto Wajah Master</div>
+                                <div class="fw-bold"><?= $stat_master['mb']; ?> MB <span class="text-muted fw-normal">(<?= $stat_master['files']; ?> file)</span></div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <div class="p-2 rounded bg-light border">
+                                <div class="text-muted">Data Dukung &amp; Pengumuman</div>
+                                <div class="fw-bold"><?= $stat_uploads['mb']; ?> MB <span class="text-muted fw-normal">(<?= $stat_uploads['files']; ?> file)</span></div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <div class="p-2 rounded bg-light border">
+                                <div class="text-muted">Arsip Folder Backups</div>
+                                <div class="fw-bold"><?= $stat_backups['mb']; ?> MB <span class="text-muted fw-normal">(<?= $stat_backups['files']; ?> file)</span></div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
             <?php

@@ -90,11 +90,20 @@ if (!function_exists('jalankanBackupOtomatis')) {
         $sql_content = buatIsiSqlBackup($koneksi, $db_name);
         $ok_sql = (@file_put_contents($backup_dir . '/' . $sql_file, $sql_content) !== false);
 
-        // Backup folder uploads & assets/uploads ke ZIP jika ZipArchive tersedia
+        // Backup folder uploads & assets/uploads ke ZIP mingguan (maks. 2 salinan terbaru agar hemat disk server)
+        $max_zip_simpan = 2;
         $zip_file = "AutoBackup_Files_{$tgl_hari_ini}.zip";
         $zip_path = $backup_dir . '/' . $zip_file;
         $ok_zip = false;
-        if (class_exists('ZipArchive') && ($paksa || !file_exists($zip_path))) {
+        $existing_zips = glob($backup_dir . '/AutoBackup_Files_*.zip') ?: [];
+        $zip_terbaru_ts = 0;
+        foreach ($existing_zips as $ez) {
+            $mt = @filemtime($ez) ?: 0;
+            if ($mt > $zip_terbaru_ts) $zip_terbaru_ts = $mt;
+        }
+        $perlu_zip_mingguan = ($zip_terbaru_ts === 0) || ((time() - $zip_terbaru_ts) >= (7 * 86400));
+
+        if (class_exists('ZipArchive') && ($paksa || ($perlu_zip_mingguan && !file_exists($zip_path)))) {
             $zip = new ZipArchive();
             if ($zip->open($zip_path, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true) {
                 $sumber_dirs = [
@@ -119,18 +128,74 @@ if (!function_exists('jalankanBackupOtomatis')) {
             }
         }
 
-        // Rotasi arsip otomatis lama (simpan maksimal $max_hari_simpan file terbaru)
-        foreach (['AutoBackup_SIAP_PKTJ_*.sql', 'AutoBackup_Files_*.zip'] as $pola) {
+        // Rotasi arsip otomatis lama: SQL simpan 14 hari terbaru, ZIP simpan maksimal 2 salinan terbaru
+        $rotasi_map = [
+            'AutoBackup_SIAP_PKTJ_*.sql' => $max_hari_simpan,
+            'AutoBackup_Files_*.zip'     => $max_zip_simpan
+        ];
+        foreach ($rotasi_map as $pola => $batas_simpan) {
             $files = glob($backup_dir . '/' . $pola);
-            if ($files && count($files) > $max_hari_simpan) {
+            if ($files && count($files) > $batas_simpan) {
                 usort($files, function ($a, $b) { return filemtime($b) <=> filemtime($a); });
-                foreach (array_slice($files, $max_hari_simpan) as $lama) {
+                foreach (array_slice($files, $batas_simpan) as $lama) {
                     @unlink($lama);
                 }
             }
         }
 
         return ['ok' => $ok_sql, 'skipped' => false, 'file_sql' => $sql_file, 'file_zip' => $ok_zip ? $zip_file : null];
+    }
+}
+
+if (!function_exists('hitungUkuranFolderStorage')) {
+    function hitungUkuranFolderStorage(string $dir): array {
+        $files = 0;
+        $bytes = 0;
+        $real = realpath($dir);
+        if ($real && is_dir($real)) {
+            $it = new RecursiveIteratorIterator(
+                new RecursiveDirectoryIterator($real, RecursiveDirectoryIterator::SKIP_DOTS)
+            );
+            foreach ($it as $f) {
+                if ($f->isFile() && $f->getFilename() !== '.htaccess') {
+                    $files++;
+                    $bytes += (int)$f->getSize();
+                }
+            }
+        }
+        return ['files' => $files, 'bytes' => $bytes, 'mb' => round($bytes / (1024 * 1024), 2)];
+    }
+}
+
+if (!function_exists('bersihkanFotoSelfieLama')) {
+    /**
+     * Menghapus hanya file foto selfie harian lama di assets/uploads/absensi/ (> $umur_hari).
+     * Tidak menghapus foto Wajah Master, berkas Data Dukung, maupun data rekap absensi di database.
+     */
+    function bersihkanFotoSelfieLama(int $umur_hari = 180): array {
+        $umur_hari = max(30, $umur_hari);
+        $dir = realpath(__DIR__ . '/../assets/uploads/absensi');
+        $terhapus = 0;
+        $bytes = 0;
+        if ($dir && is_dir($dir)) {
+            $batas_ts = time() - ($umur_hari * 86400);
+            foreach (scandir($dir) as $fn) {
+                if ($fn === '.' || $fn === '..' || $fn === '.htaccess') continue;
+                $fp = $dir . DIRECTORY_SEPARATOR . $fn;
+                if (!is_file($fp)) continue;
+                $ext = strtolower(pathinfo($fn, PATHINFO_EXTENSION));
+                if (!in_array($ext, ['jpg', 'jpeg', 'png'], true)) continue;
+                $mt = @filemtime($fp);
+                if ($mt !== false && $mt < $batas_ts) {
+                    $sz = (int)@filesize($fp);
+                    if (@unlink($fp)) {
+                        $terhapus++;
+                        $bytes += $sz;
+                    }
+                }
+            }
+        }
+        return ['terhapus' => $terhapus, 'mb_bebas' => round($bytes / (1024 * 1024), 2)];
     }
 }
 ?>

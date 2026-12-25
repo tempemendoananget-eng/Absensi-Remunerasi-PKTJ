@@ -158,6 +158,7 @@ function simpanBerkasDataDukung($fileArr, $id_pegawai, $status_kerja) {
     if (!move_uploaded_file($fileArr['tmp_name'], $dir . $nama)) {
         return ['ok' => false, 'msg' => "Gagal menyimpan berkas data dukung ke server."];
     }
+    @chmod($dir . $nama, 0644);
     return ['ok' => true, 'file' => $nama];
 }
 

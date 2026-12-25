@@ -12,13 +12,15 @@ $ip_admin_now = getClientIPAbsen();
 if (isset($_POST['simpan_keamanan_absen'])) {
     $wajib_wifi = isset($_POST['wajib_wifi_wfo']) ? 1 : 0;
     $deteksi_gps = isset($_POST['deteksi_anomali_gps']) ? 1 : 0;
+    $maks_akun  = (int)($_POST['maks_akun_per_perangkat'] ?? 2);
+    if (!in_array($maks_akun, [0, 1, 2, 3], true)) $maks_akun = 2;
     $daftar_ip = mysqli_real_escape_string($koneksi, trim($_POST['daftar_ip_kantor'] ?? ''));
 
     mysqli_query($koneksi, "UPDATE pengaturan_keamanan_absen
-        SET wajib_wifi_wfo='$wajib_wifi', daftar_ip_kantor='$daftar_ip', deteksi_anomali_gps='$deteksi_gps'
+        SET wajib_wifi_wfo='$wajib_wifi', daftar_ip_kantor='$daftar_ip', deteksi_anomali_gps='$deteksi_gps', maks_akun_per_perangkat='$maks_akun'
         WHERE id=1");
     $set_keamanan = getPengaturanKeamananAbsen($koneksi);
-    $sukses = "Pengaturan keamanan Anti-Fake GPS &amp; Whitelist IP WiFi Kantor berhasil disimpan!";
+    $sukses = "Pengaturan keamanan Anti-Fake GPS, Whitelist IP WiFi Kantor, &amp; Batas Akun per Perangkat berhasil disimpan!";
 }
 
 // Deteksi otomatis semua nama kolom aktual di tabel lokasi_absen
@@ -176,9 +178,19 @@ $data_lokasi = mysqli_query($koneksi, "SELECT * FROM lokasi_absen ORDER BY `$col
                                 <input class="form-check-input" type="checkbox" id="wajibWifiWfo" name="wajib_wifi_wfo" value="1" <?= $set_keamanan['wajib_wifi_wfo'] ? 'checked' : ''; ?>>
                                 <label class="form-check-label small fw-semibold" for="wajibWifiWfo">Wajib WiFi Kantor untuk Absen WFO</label>
                             </div>
-                            <div class="form-check form-switch mb-0">
+                            <div class="form-check form-switch mb-2">
                                 <input class="form-check-input" type="checkbox" id="deteksiGps" name="deteksi_anomali_gps" value="1" <?= $set_keamanan['deteksi_anomali_gps'] ? 'checked' : ''; ?>>
                                 <label class="form-check-label small fw-semibold" for="deteksiGps">Deteksi Anomali GPS &amp; Titip Absen</label>
+                            </div>
+                            <div class="mt-2">
+                                <label class="form-label small fw-semibold mb-1" for="maksAkunPerangkat">Batas Akun per Perangkat / IP (per Hari)</label>
+                                <select name="maks_akun_per_perangkat" id="maksAkunPerangkat" class="form-select form-select-sm">
+                                    <?php $mk_now = (int)($set_keamanan['maks_akun_per_perangkat'] ?? 2); ?>
+                                    <option value="1" <?= $mk_now === 1 ? 'selected' : ''; ?>>1 Akun (Ketat — 1 HP hanya 1 Pegawai)</option>
+                                    <option value="2" <?= $mk_now === 2 ? 'selected' : ''; ?>>2 Akun (Disarankan — boleh bantu darurat)</option>
+                                    <option value="3" <?= $mk_now === 3 ? 'selected' : ''; ?>>3 Akun (Longgar — PC/HP bersama)</option>
+                                    <option value="0" <?= $mk_now === 0 ? 'selected' : ''; ?>>Tanpa Batas (Hanya catat di Radar Anomali)</option>
+                                </select>
                             </div>
                         </div>
                         <div class="col-md-2">

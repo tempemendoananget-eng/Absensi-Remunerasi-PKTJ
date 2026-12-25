@@ -232,18 +232,22 @@ if (isset($_POST['simpan_absen_apel'])) {
                 }
             }
 
-            // 2b. Validasi Anti-Titip Absen (1 Perangkat = 1 Pegawai per Jadwal)
+            // 2b. Validasi Anti-Titip Absen sesuai batas maksimal akun per perangkat di Pengaturan Keamanan
             $dev_raw  = trim($_POST['device_token_apel'] ?? ($_COOKIE['siap_dev_token'] ?? ''));
             $dev_hash = hash('sha256', ($dev_raw !== '' ? $dev_raw : getClientIPAbsen()) . '|' . ($_SERVER['HTTP_USER_AGENT'] ?? ''));
             $dev_hash_esc = mysqli_real_escape_string($koneksi, $dev_hash);
-            if ($pesan_error === '') {
-                $q_cek_dev = @mysqli_query($koneksi, "SELECT l.id_pegawai, p.nama FROM log_apel_upacara_pegawai l
+            $maks_dev_au  = (int)($set_keamanan_au['maks_akun_per_perangkat'] ?? 2);
+            if ($pesan_error === '' && $maks_dev_au > 0) {
+                $q_cek_dev = @mysqli_query($koneksi, "SELECT COUNT(DISTINCT l.id_pegawai) AS jml_lain,
+                                                             GROUP_CONCAT(DISTINCT p.nama SEPARATOR ', ') AS daftar_nama
+                                                      FROM log_apel_upacara_pegawai l
                                                       INNER JOIN pegawai p ON l.id_pegawai = p.id_pegawai
                                                       WHERE l.id_jadwal='$id_jadwal_post' AND l.device_hash='$dev_hash_esc'
-                                                        AND l.id_pegawai != '$id_pegawai' AND l.status_kehadiran='Hadir' LIMIT 1");
-                if ($q_cek_dev && mysqli_num_rows($q_cek_dev) > 0) {
-                    $r_dev = mysqli_fetch_assoc($q_cek_dev);
-                    $pesan_error = "Perangkat ini sudah dipakai absen Hadir oleh <b>" . htmlspecialchars($r_dev['nama']) . "</b> pada jadwal ini. Tidak diperbolehkan membantu absenkan / titip absen akun lain!";
+                                                        AND l.id_pegawai != '$id_pegawai' AND l.status_kehadiran='Hadir'");
+                if ($q_cek_dev && $r_dev = mysqli_fetch_assoc($q_cek_dev)) {
+                    if ((int)$r_dev['jml_lain'] >= $maks_dev_au) {
+                        $pesan_error = "Perangkat ini sudah mencapai batas maksimal ({$maks_dev_au} akun) pada jadwal ini karena telah dipakai oleh <b>" . htmlspecialchars($r_dev['daftar_nama'] ?? '-') . "</b>.";
+                    }
                 }
             }
 

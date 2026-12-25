@@ -19,6 +19,7 @@ function siapkanSkemaKeamananAbsen($koneksi) {
     )");
     mysqli_query($koneksi, "INSERT IGNORE INTO `pengaturan_keamanan_absen` (`id`, `wajib_wifi_wfo`, `daftar_ip_kantor`, `deteksi_anomali_gps`) VALUES (1, 0, '', 1)");
 
+    pastikanKolomKeamananAbsen($koneksi, 'pengaturan_keamanan_absen', 'maks_akun_per_perangkat', "TINYINT(2) NOT NULL DEFAULT 2");
     pastikanKolomKeamananAbsen($koneksi, 'absensi', 'ip_absen', "VARCHAR(60) DEFAULT NULL");
     pastikanKolomKeamananAbsen($koneksi, 'absensi', 'user_agent', "VARCHAR(255) DEFAULT NULL");
     pastikanKolomKeamananAbsen($koneksi, 'absensi', 'akurasi_gps', "DECIMAL(8,2) DEFAULT NULL");
@@ -34,12 +35,13 @@ function getPengaturanKeamananAbsen($koneksi) {
     $q = @mysqli_query($koneksi, "SELECT * FROM pengaturan_keamanan_absen WHERE id=1 LIMIT 1");
     if ($q && $r = mysqli_fetch_assoc($q)) {
         return [
-            'wajib_wifi_wfo'      => (int)($r['wajib_wifi_wfo'] ?? 0),
-            'daftar_ip_kantor'    => trim($r['daftar_ip_kantor'] ?? ''),
-            'deteksi_anomali_gps' => (int)($r['deteksi_anomali_gps'] ?? 1)
+            'wajib_wifi_wfo'          => (int)($r['wajib_wifi_wfo'] ?? 0),
+            'daftar_ip_kantor'        => trim($r['daftar_ip_kantor'] ?? ''),
+            'deteksi_anomali_gps'     => (int)($r['deteksi_anomali_gps'] ?? 1),
+            'maks_akun_per_perangkat' => (int)($r['maks_akun_per_perangkat'] ?? 2)
         ];
     }
-    return ['wajib_wifi_wfo' => 0, 'daftar_ip_kantor' => '', 'deteksi_anomali_gps' => 1];
+    return ['wajib_wifi_wfo' => 0, 'daftar_ip_kantor' => '', 'deteksi_anomali_gps' => 1, 'maks_akun_per_perangkat' => 2];
 }
 
 function getClientIPAbsen() {
@@ -138,8 +140,11 @@ function evaluasiAnomaliGpsDanPerangkat($koneksi, int $id_pegawai, string $tangg
         }
     }
 
-    // 3. Indikasi titip absen: NIP lain absen dari IP non-kantor & User-Agent persis sama pada hari yang sama
+    // 3. Indikasi titip absen: jumlah akun lain di IP non-kantor & User-Agent sama mencapai/melebihi batas kelonggaran
     if (!$is_ip_kantor && $ip !== '' && $ip !== '127.0.0.1' && $ip !== '::1' && $ua !== '') {
+        $set_k_now = getPengaturanKeamananAbsen($koneksi);
+        $maks_dev  = (int)($set_k_now['maks_akun_per_perangkat'] ?? 2);
+        $batas_flag = ($maks_dev > 0) ? $maks_dev : 2;
         $ip_esc = mysqli_real_escape_string($koneksi, $ip);
         $ua_esc = mysqli_real_escape_string($koneksi, substr($ua, 0, 255));
         $q_dup = @mysqli_query($koneksi, "SELECT COUNT(DISTINCT id_pegawai) AS jml
@@ -147,8 +152,8 @@ function evaluasiAnomaliGpsDanPerangkat($koneksi, int $id_pegawai, string $tangg
             WHERE tanggal='$tanggal' AND id_pegawai != '$id_pegawai'
             AND ip_absen='$ip_esc' AND user_agent='$ua_esc'");
         if ($q_dup && $rd = mysqli_fetch_assoc($q_dup)) {
-            if ((int)$rd['jml'] > 0) {
-                $indikasi[] = "Perangkat & IP identik dgn akun lain";
+            if ((int)$rd['jml'] >= $batas_flag) {
+                $indikasi[] = "Perangkat & IP identik dgn " . (int)$rd['jml'] . " akun lain";
             }
         }
     }

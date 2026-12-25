@@ -392,16 +392,21 @@ if (isset($_POST['absen_masuk'])) {
     // Validasi Anti-Titip Absen WFO (1 Perangkat = 1 Pegawai per Hari)
     $dev_raw_h      = trim($_POST['device_token_harian'] ?? ($_COOKIE['siap_dev_token'] ?? ''));
     $dev_hash_h     = hash('sha256', ($dev_raw_h !== '' ? $dev_raw_h : ($_SERVER['REMOTE_ADDR'] ?? '0')) . '|' . ($_SERVER['HTTP_USER_AGENT'] ?? ''));
-    $dev_hash_h_esc = mysqli_real_escape_string($koneksi, $dev_hash_h);
-    if ($valid and $status === 'WFO') {
-        $q_cek_dev_h = @mysqli_query($koneksi, "SELECT a.id_pegawai, p.nama FROM absensi a
+    $set_keamanan_pgw = getPengaturanKeamananAbsen($koneksi);
+    $maks_akun_dev    = (int)($set_keamanan_pgw['maks_akun_per_perangkat'] ?? 2);
+    $dev_hash_h_esc   = mysqli_real_escape_string($koneksi, $dev_hash_h);
+    if ($valid and $status === 'WFO' and $maks_akun_dev > 0) {
+        $q_cek_dev_h = @mysqli_query($koneksi, "SELECT COUNT(DISTINCT a.id_pegawai) AS jml_lain,
+                                                       GROUP_CONCAT(DISTINCT p.nama SEPARATOR ', ') AS daftar_nama
+                                                FROM absensi a
                                                 INNER JOIN pegawai p ON a.id_pegawai = p.id_pegawai
                                                 WHERE a.tanggal='$tanggal' AND a.device_hash='$dev_hash_h_esc'
-                                                  AND a.id_pegawai != '$id_pegawai' AND a.status_kerja='WFO' LIMIT 1");
-        if ($q_cek_dev_h && mysqli_num_rows($q_cek_dev_h) > 0) {
-            $r_dev_h = mysqli_fetch_assoc($q_cek_dev_h);
-            $valid   = false;
-            $error   = "Perangkat ini sudah dipakai absen WFO oleh <b>" . htmlspecialchars($r_dev_h['nama']) . "</b> hari ini. Tidak diperbolehkan membantu absenkan / titip absen akun lain!";
+                                                  AND a.id_pegawai != '$id_pegawai' AND a.status_kerja='WFO'");
+        if ($q_cek_dev_h && $r_dev_h = mysqli_fetch_assoc($q_cek_dev_h)) {
+            if ((int)$r_dev_h['jml_lain'] >= $maks_akun_dev) {
+                $valid = false;
+                $error = "Perangkat ini sudah mencapai batas maksimal ({$maks_akun_dev} akun/hari) karena telah dipakai oleh <b>" . htmlspecialchars($r_dev_h['daftar_nama'] ?? '-') . "</b> hari ini.";
+            }
         }
     }
 
@@ -415,7 +420,6 @@ if (isset($_POST['absen_masuk'])) {
         }
     }
 
-    $set_keamanan_pgw = getPengaturanKeamananAbsen($koneksi);
     $ip_user_absen    = getClientIPAbsen();
     $ua_user_absen    = substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 255);
     $akurasi_gps_post = (isset($_POST['akurasi_gps']) && $_POST['akurasi_gps'] !== '') ? (float)$_POST['akurasi_gps'] : null;
@@ -698,13 +702,26 @@ if (isset($_POST['absen_masuk_wfh_wfa'])) {
             $dev_hash_w     = hash('sha256', ($dev_raw_w !== '' ? $dev_raw_w : getClientIPAbsen()) . '|' . ($_SERVER['HTTP_USER_AGENT'] ?? ''));
             $dev_hash_w_esc = mysqli_real_escape_string($koneksi, $dev_hash_w);
 
-            $q_cek_dev_w = @mysqli_query($koneksi, "SELECT a.id_pegawai, p.nama FROM absensi a
-                                                    INNER JOIN pegawai p ON a.id_pegawai = p.id_pegawai
-                                                    WHERE a.tanggal='$tanggal' AND a.device_hash='$dev_hash_w_esc'
-                                                      AND a.id_pegawai != '$id_pegawai' LIMIT 1");
-            if ($q_cek_dev_w && mysqli_num_rows($q_cek_dev_w) > 0) {
-                $r_dw = mysqli_fetch_assoc($q_cek_dev_w);
-                $error = "Perangkat ini sudah dipakai absen oleh <b>" . htmlspecialchars($r_dw['nama']) . "</b> hari ini. Dilarang titip absen!";
+            $set_keam_w     = getPengaturanKeamananAbsen($koneksi);
+            $maks_dev_w     = (int)($set_keam_w['maks_akun_per_perangkat'] ?? 2);
+            $dev_blocked_w  = false;
+            $dev_names_w    = '';
+            if ($maks_dev_w > 0) {
+                $q_cek_dev_w = @mysqli_query($koneksi, "SELECT COUNT(DISTINCT a.id_pegawai) AS jml_lain,
+                                                               GROUP_CONCAT(DISTINCT p.nama SEPARATOR ', ') AS daftar_nama
+                                                        FROM absensi a
+                                                        INNER JOIN pegawai p ON a.id_pegawai = p.id_pegawai
+                                                        WHERE a.tanggal='$tanggal' AND a.device_hash='$dev_hash_w_esc'
+                                                          AND a.id_pegawai != '$id_pegawai'");
+                if ($q_cek_dev_w && $r_dw = mysqli_fetch_assoc($q_cek_dev_w)) {
+                    if ((int)$r_dw['jml_lain'] >= $maks_dev_w) {
+                        $dev_blocked_w = true;
+                        $dev_names_w   = $r_dw['daftar_nama'] ?? '-';
+                    }
+                }
+            }
+            if ($dev_blocked_w) {
+                $error = "Perangkat ini sudah mencapai batas maksimal ({$maks_dev_w} akun/hari) karena telah dipakai oleh <b>" . htmlspecialchars($dev_names_w) . "</b> hari ini.";
             } elseif ($lat_w == 0 || $lng_w == 0) {
                 $error = "Koordinat GPS belum terbaca! Aktifkan izin lokasi lalu klik <b>Refresh GPS</b> agar titik lokasi WFH/WFA Anda tercatat.";
             } elseif (empty($b64_w)) {

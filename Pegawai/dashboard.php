@@ -1794,15 +1794,30 @@ $peng_beranda = ambilPengumumanUntukPegawai($koneksi, $pegawai ?: ['id_pegawai' 
             <div class="card-body">
                 <div class="mb-2">
                     <label class="form-label small fw-semibold">Password Lama</label>
-                    <input type="password" name="password_lama" class="form-control" required>
+                    <div class="input-group">
+                        <input type="password" name="password_lama" id="ubahPwLama" class="form-control" required>
+                        <button type="button" class="btn btn-outline-secondary" onclick="toggleLihatPassword('ubahPwLama', this)" aria-label="Tampilkan atau sembunyikan password" title="Lihat/Sembunyikan Password">
+                            <i class="bi bi-eye"></i>
+                        </button>
+                    </div>
                 </div>
                 <div class="mb-2">
                     <label class="form-label small fw-semibold">Password Baru</label>
-                    <input type="password" name="password_baru" class="form-control" required>
+                    <div class="input-group">
+                        <input type="password" name="password_baru" id="ubahPwBaru" class="form-control" required>
+                        <button type="button" class="btn btn-outline-secondary" onclick="toggleLihatPassword('ubahPwBaru', this)" aria-label="Tampilkan atau sembunyikan password" title="Lihat/Sembunyikan Password">
+                            <i class="bi bi-eye"></i>
+                        </button>
+                    </div>
                 </div>
                 <div class="mb-2">
                     <label class="form-label small fw-semibold">Konfirmasi Password Baru</label>
-                    <input type="password" name="konfirmasi_password" class="form-control" required>
+                    <div class="input-group">
+                        <input type="password" name="konfirmasi_password" id="ubahPwKonf" class="form-control" required>
+                        <button type="button" class="btn btn-outline-secondary" onclick="toggleLihatPassword('ubahPwKonf', this)" aria-label="Tampilkan atau sembunyikan password" title="Lihat/Sembunyikan Password">
+                            <i class="bi bi-eye"></i>
+                        </button>
+                    </div>
                 </div>
             </div>
             <div class="card-footer bg-white text-end">
@@ -1814,6 +1829,20 @@ $peng_beranda = ambilPengumumanUntukPegawai($koneksi, $pegawai ?: ['id_pegawai' 
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+function toggleLihatPassword(inputId, btn) {
+    var inp = document.getElementById(inputId);
+    if (!inp) return;
+    var icon = btn.querySelector('i');
+    if (inp.type === 'password') {
+        inp.type = 'text';
+        if (icon) { icon.classList.remove('bi-eye'); icon.classList.add('bi-eye-slash'); }
+    } else {
+        inp.type = 'password';
+        if (icon) { icon.classList.remove('bi-eye-slash'); icon.classList.add('bi-eye'); }
+    }
+}
+</script>
 <script>
 (function() {
     try {

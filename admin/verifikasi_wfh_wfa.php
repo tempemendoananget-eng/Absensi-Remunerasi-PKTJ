@@ -173,7 +173,8 @@ unset($_SESSION['flash_error']);
                 <th>Jam Masuk / Pulang</th>
                 <th>Koordinat GPS</th>
                 <th>Keterangan</th>
-                <th>Link Laporan Harian WFA (Google Drive)</th>
+                <th>Link Laporan Harian WFH/WFA (Google Drive)</th>
+                <th>Status Laporan</th>
                 <th>Status Verifikasi</th>
             </tr>
         </thead>
@@ -193,10 +194,11 @@ unset($_SESSION['flash_error']);
                     <td><?= htmlspecialchars($koor); ?></td>
                     <td><?= htmlspecialchars($row['keterangan'] ?? '-'); ?></td>
                     <td><?= htmlspecialchars($row['link_laporan_wfa'] ?: '-'); ?></td>
+                    <td><?= !empty($row['link_laporan_wfa']) ? htmlspecialchars($row['status_laporan_wfa'] ?? 'Draft') : 'Belum Upload'; ?></td>
                     <td><?= htmlspecialchars($row['status_verif'] ?: 'Menunggu'); ?></td>
                 </tr>
             <?php } } else { ?>
-                <tr><td colspan="10" align="center">Tidak ada data WFH/WFA pada periode ini.</td></tr>
+                <tr><td colspan="11" align="center">Tidak ada data WFH/WFA pada periode ini.</td></tr>
             <?php } ?>
         </tbody>
     </table>

@@ -1081,9 +1081,12 @@ $daftar_pegawai = mysqli_query($koneksi, "SELECT id_pegawai, nama, nip, tipe_ker
                                     }
                                     if (!empty($r['link_laporan_wfa'])) {
                                         $url_drv_r = htmlspecialchars($r['link_laporan_wfa']);
+                                        $st_drv_r  = $r['status_laporan_wfa'] ?? 'Draft';
+                                        $lbl_drv_r = ($st_drv_r === 'Terkirim') ? 'Laporan Drive' : 'Draft Drive';
+                                        $cls_drv_r = ($st_drv_r === 'Terkirim') ? 'bg-success' : 'bg-secondary';
                                         $ket_tampil .= $is_excel
-                                            ? " [Laporan Drive: {$url_drv_r}]"
-                                            : " <a href='{$url_drv_r}' target='_blank' rel='noopener noreferrer' class='badge bg-success text-decoration-none ms-1'>Laporan Drive</a>";
+                                            ? " [{$lbl_drv_r}: {$url_drv_r}]"
+                                            : " <a href='{$url_drv_r}' target='_blank' rel='noopener noreferrer' class='badge {$cls_drv_r} text-decoration-none ms-1'>{$lbl_drv_r}</a>";
                                     }
                                     if (!$is_excel && (!empty($r['foto_masuk']) || !empty($r['foto_pulang']))) {
                                         $jf_r = JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP;
@@ -1411,7 +1414,10 @@ $daftar_pegawai = mysqli_query($koneksi, "SELECT id_pegawai, nama, nip, tipe_ker
                                                 $sel_masuk .= "<br><button type='button' class='badge bg-primary border-0 mt-1 no-print' style='font-size:9px;cursor:pointer;' onclick='event.stopPropagation(); bukaModalFotoRekap(" . htmlspecialchars($js_foto_c, ENT_QUOTES, 'UTF-8') . ")'>Foto</button>";
                                             }
                                             if (!$is_excel && !empty($data_h['link_laporan_wfa'])) {
-                                                $sel_masuk .= "<br><a href='" . htmlspecialchars($data_h['link_laporan_wfa']) . "' target='_blank' rel='noopener noreferrer' onclick='event.stopPropagation();' class='badge bg-success text-decoration-none mt-1 no-print' style='font-size:9px;'>Drive</a>";
+                                                $st_drv_c  = $data_h['status_laporan_wfa'] ?? 'Draft';
+                                                $cls_drv_c = ($st_drv_c === 'Terkirim') ? 'bg-success' : 'bg-secondary';
+                                                $lbl_drv_c = ($st_drv_c === 'Terkirim') ? 'Drive' : 'Draft';
+                                                $sel_masuk .= "<br><a href='" . htmlspecialchars($data_h['link_laporan_wfa']) . "' target='_blank' rel='noopener noreferrer' onclick='event.stopPropagation();' class='badge {$cls_drv_c} text-decoration-none mt-1 no-print' style='font-size:9px;'>{$lbl_drv_c}</a>";
                                             }
 
                                             $detik_telat_c = 0;

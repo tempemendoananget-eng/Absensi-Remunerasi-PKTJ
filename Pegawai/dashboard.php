@@ -452,6 +452,9 @@ if (isset($_POST['absen_masuk'])) {
                     }
                 }
             }
+        } else {
+            $valid = false;
+            $error = "Titik lokasi kampus tidak valid! Silakan pilih lokasi kampus terlebih dahulu.";
         }
     }
 
@@ -761,15 +764,68 @@ if (isset($_POST['absen_masuk_wfh_wfa'])) {
 
 if (isset($_POST['absen_pulang'])) {
     $b64_p = $_POST['foto_wajah_pulang'] ?? '';
+    $ada_file_p = !empty($_FILES['foto_wajah_file']['tmp_name']);
     $tgl_target_pulang = mysqli_real_escape_string($koneksi, $_POST['tanggal_target_pulang'] ?? $tanggal);
-    if (empty($b64_p)) {
+
+    $q_ab_plg = mysqli_query($koneksi, "SELECT * FROM absensi WHERE id_pegawai='$id_pegawai' AND tanggal='$tgl_target_pulang' LIMIT 1");
+    $r_ab_plg = ($q_ab_plg && mysqli_num_rows($q_ab_plg) > 0) ? mysqli_fetch_assoc($q_ab_plg) : null;
+
+    if (empty($b64_p) && !$ada_file_p) {
         $error = "Scan muka pulang belum terbaca!";
+    } elseif (!$r_ab_plg) {
+        $error = "Data absensi masuk untuk tanggal tersebut tidak ditemukan.";
     } else {
-        $f_pulang = simpanFotoWajah($b64_p, 'absensi', 'pulang', $id_pegawai);
-        $fp_sql = ($f_pulang != '') ? ", foto_pulang='$f_pulang'" : "";
-        mysqli_query($koneksi, "UPDATE absensi SET `$col_pulang`='$jam_sekarang' $fp_sql WHERE id_pegawai='$id_pegawai' AND tanggal='$tgl_target_pulang'");
-        header("Location: dashboard.php?pulang=1");
-        exit;
+        $valid_plg = true;
+        $st_plg = strtoupper(trim($r_ab_plg['status_kerja'] ?? 'WFO'));
+        if ($st_plg === 'WFO') {
+            $lat_p = (float)($_POST['lat_user'] ?? 0);
+            $lng_p = (float)($_POST['lng_user'] ?? 0);
+            $id_lok_p = (int)($_POST['id_lokasi_pulang'] ?? ($r_ab_plg['id_lokasi'] ?? 0));
+            $set_keam_p = getPengaturanKeamananAbsen($koneksi);
+            $ip_plg_now = getClientIPAbsen();
+
+            $ql_p = ($id_lok_p > 0)
+                ? mysqli_query($koneksi, "SELECT * FROM lokasi_absen WHERE `$lok_col_id`='$id_lok_p' LIMIT 1")
+                : mysqli_query($koneksi, "SELECT * FROM lokasi_absen ORDER BY `$lok_col_id` ASC LIMIT 1");
+
+            if ($ql_p && mysqli_num_rows($ql_p) > 0) {
+                $lok_p = mysqli_fetch_assoc($ql_p);
+                $ip_wifi_p = trim($lok_p['ip_wifi'] ?? '');
+                if ($set_keam_p['wajib_wifi_wfo'] === 1 && ($ip_wifi_p !== '' || $set_keam_p['daftar_ip_kantor'] !== '')) {
+                    if (!cekIpUntukLokasi($ip_plg_now, $ip_wifi_p, $set_keam_p['daftar_ip_kantor'])) {
+                        $valid_plg = false;
+                        $nm_kp = htmlspecialchars($lok_p[$lok_col_nama] ?? 'Kampus');
+                        $error = "Absen pulang WFO di <b>{$nm_kp}</b> ditolak! Hubungkan perangkat ke WiFi kampus (IP Anda: <b>" . htmlspecialchars($ip_plg_now) . "</b>).";
+                    }
+                }
+                $lk_p  = (float)($lok_p[$lok_col_lat] ?? 0);
+                $lg_p  = (float)($lok_p[$lok_col_lng] ?? 0);
+                $rad_p = (int)($lok_p[$lok_col_rad] ?? 100);
+                if ($valid_plg && $lk_p != 0 && $lg_p != 0) {
+                    if ($lat_p == 0 || $lng_p == 0) {
+                        $valid_plg = false;
+                        $error = "Koordinat GPS belum terbaca! Aktifkan izin lokasi (GPS) lalu klik <b>Refresh GPS</b> sebelum absen pulang.";
+                    } else {
+                        $jarak_p = hitungJarak($lat_p, $lng_p, $lk_p, $lg_p);
+                        if ($jarak_p > $rad_p) {
+                            $valid_plg = false;
+                            $error = "Absen pulang ditolak! Jarak Anda <b>{$jarak_p} m</b> dari titik kampus (Maksimal radius: <b>{$rad_p} m</b>).";
+                        }
+                    }
+                }
+            } else {
+                $valid_plg = false;
+                $error = "Titik lokasi kampus tidak ditemukan. Silakan hubungi Admin.";
+            }
+        }
+
+        if ($valid_plg) {
+            $f_pulang = simpanFotoWajah($b64_p, 'absensi', 'pulang', $id_pegawai);
+            $fp_sql = ($f_pulang != '') ? ", foto_pulang='$f_pulang'" : "";
+            mysqli_query($koneksi, "UPDATE absensi SET `$col_pulang`='$jam_sekarang' $fp_sql WHERE id_pegawai='$id_pegawai' AND tanggal='$tgl_target_pulang'");
+            header("Location: dashboard.php?pulang=1");
+            exit;
+        }
     }
 }
 
@@ -1119,6 +1175,27 @@ $peng_beranda = ambilPengumumanUntukPegawai($koneksi, $pegawai ?: ['id_pegawai' 
                             </div>
                             <form method="POST" enctype="multipart/form-data">
                                 <input type="hidden" name="tanggal_target_pulang" value="<?= $kemarin; ?>">
+                                <?php if (strtoupper(trim($absen_lintas_kemarin['status_kerja'] ?? 'WFO')) === 'WFO' && !empty($list_lokasi_arr)): ?>
+                                <div class="mb-3">
+                                    <label class="form-label fw-semibold">Lokasi Kampus (Absen Pulang)</label>
+                                    <select name="id_lokasi_pulang" id="id_lokasi" class="form-select form-select-sm mb-2" onchange="cekJarakGPS()">
+                                        <?php foreach ($list_lokasi_arr as $lk_p): ?>
+                                            <option value="<?= $lk_p['id']; ?>" data-lat="<?= $lk_p['lat']; ?>" data-lng="<?= $lk_p['lng']; ?>" data-rad="<?= $lk_p['radius']; ?>" <?= ((int)($absen_lintas_kemarin['id_lokasi'] ?? 0) === $lk_p['id']) ? 'selected' : ''; ?>>
+                                                <?= htmlspecialchars($lk_p['nama']); ?> (Radius <?= $lk_p['radius']; ?>m)
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                    <div class="p-2 bg-light border rounded-3 small">
+                                        <div class="d-flex justify-content-between align-items-center gap-2">
+                                            <span>Status GPS: <b id="status_gps" class="text-warning">Mencari...</b></span>
+                                            <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" onclick="ambilGPS()"><i class="bi bi-geo-alt-fill me-1"></i>Refresh GPS</button>
+                                        </div>
+                                        <div id="info_jarak" class="text-muted mt-1">Menunggu koordinat GPS...</div>
+                                    </div>
+                                    <input type="hidden" name="lat_user" id="lat_user" value="0">
+                                    <input type="hidden" name="lng_user" id="lng_user" value="0">
+                                </div>
+                                <?php endif; ?>
                                 <div class="mb-3">
                                     <label class="form-label fw-semibold d-flex justify-content-between align-items-center">
                                         <span>Verifikasi Scan Muka Pulang</span>
@@ -1426,6 +1503,27 @@ $peng_beranda = ambilPengumumanUntukPegawai($koneksi, $pegawai ?: ['id_pegawai' 
                             <?php if (empty($absen_hari_ini[$col_pulang]) and in_array($absen_hari_ini['status_kerja'], ['WFO', 'WFH', 'WFA', 'Dinas Luar', 'Dinas Dalam'])): ?>
                                 <form method="POST" enctype="multipart/form-data">
                                     <input type="hidden" name="tanggal_target_pulang" value="<?= $tanggal; ?>">
+                                    <?php if (strtoupper(trim($absen_hari_ini['status_kerja'] ?? 'WFO')) === 'WFO' && !empty($list_lokasi_arr)): ?>
+                                    <div class="mb-3">
+                                        <label class="form-label fw-semibold">Lokasi Kampus (Absen Pulang)</label>
+                                        <select name="id_lokasi_pulang" id="id_lokasi" class="form-select form-select-sm mb-2" onchange="cekJarakGPS()">
+                                            <?php foreach ($list_lokasi_arr as $lk_p): ?>
+                                                <option value="<?= $lk_p['id']; ?>" data-lat="<?= $lk_p['lat']; ?>" data-lng="<?= $lk_p['lng']; ?>" data-rad="<?= $lk_p['radius']; ?>" <?= ((int)($absen_hari_ini['id_lokasi'] ?? 0) === $lk_p['id']) ? 'selected' : ''; ?>>
+                                                    <?= htmlspecialchars($lk_p['nama']); ?> (Radius <?= $lk_p['radius']; ?>m)
+                                                </option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                        <div class="p-2 bg-light border rounded-3 small">
+                                            <div class="d-flex justify-content-between align-items-center gap-2">
+                                                <span>Status GPS: <b id="status_gps" class="text-warning">Mencari...</b></span>
+                                                <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" onclick="ambilGPS()"><i class="bi bi-geo-alt-fill me-1"></i>Refresh GPS</button>
+                                            </div>
+                                            <div id="info_jarak" class="text-muted mt-1">Menunggu koordinat GPS...</div>
+                                        </div>
+                                        <input type="hidden" name="lat_user" id="lat_user" value="0">
+                                        <input type="hidden" name="lng_user" id="lng_user" value="0">
+                                    </div>
+                                    <?php endif; ?>
                                     <div class="mb-3">
                                         <label class="form-label fw-semibold d-flex justify-content-between align-items-center">
                                             <span>Verifikasi Scan Muka Pulang</span>

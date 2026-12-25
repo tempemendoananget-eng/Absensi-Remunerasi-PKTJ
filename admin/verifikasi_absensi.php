@@ -270,10 +270,12 @@ $q_pengajuan = mysqli_query($koneksi, "SELECT a.*, p.nama, p.nip, j.nama_jabatan
                                         <?php } ?>
                                     </td>
                                     <td class="text-center">
-                                        <?php if ($file_dk !== '') { ?>
+                                        <?php if ($file_dk !== '' && file_exists("../uploads/data_dukung/" . $file_dk)) { ?>
                                             <a href="../uploads/data_dukung/<?= rawurlencode($file_dk); ?>" target="_blank" class="btn btn-outline-primary btn-sm py-0 px-2" style="font-size:12px;">
                                                 📎 Buka File
                                             </a>
+                                        <?php } elseif ($file_dk !== '') { ?>
+                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle" title="<?= htmlspecialchars($file_dk); ?>">File Belum di Server</span>
                                         <?php } else { ?>
                                             <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Tidak Ada Berkas</span>
                                         <?php } ?>

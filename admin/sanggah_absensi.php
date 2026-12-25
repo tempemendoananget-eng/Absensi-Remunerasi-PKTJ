@@ -4,6 +4,10 @@ include '../config/koneksi.php';
 include '../config/akses_role.php';
 
 wajibAksesMenu($koneksi, 'sanggah_absensi');
+$is_super_admin = isSuperAdmin($koneksi);
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$is_super_admin) {
+    wajibSuperAdminAksi($koneksi, "sanggah_absensi.php");
+}
 date_default_timezone_set('Asia/Jakarta');
 
 // 1. Pastikan tabel sanggah_absensi & pengaturan_sanggah tersedia
@@ -32,6 +36,10 @@ mysqli_query($koneksi, "INSERT IGNORE INTO `pengaturan_sanggah` (`id`, `batas_pe
 
 $pesan_sukses = '';
 $pesan_error  = '';
+if (!empty($_SESSION['flash_error'])) {
+    $pesan_error = $_SESSION['flash_error'];
+    unset($_SESSION['flash_error']);
+}
 
 // 2. Simpan Pengaturan Batas Sanggah per Bulan
 if (isset($_POST['simpan_setting'])) {
@@ -179,6 +187,9 @@ $q_list = mysqli_query($koneksi, "
                     <h4 class="fw-bold mb-0">Verifikasi Sanggah Perbaikan Absensi</h4>
                     <small class="text-muted">Kelola pengajuan koreksi absensi pegawai akibat kendala jaringan atau lupa melakukan presensi</small>
                 </div>
+                <?php if (!$is_super_admin): ?>
+                    <span class="badge bg-secondary-subtle text-secondary border px-3 py-2">Mode Baca-Saja</span>
+                <?php endif; ?>
             </div>
 
             <?php if ($pesan_sukses): ?>
@@ -188,6 +199,20 @@ $q_list = mysqli_query($koneksi, "
                 </div>
             <?php endif; ?>
 
+            <?php if ($pesan_error): ?>
+                <div class="alert alert-danger alert-dismissible fade show py-2 small" role="alert">
+                    <?= htmlspecialchars($pesan_error); ?>
+                    <button type="button" class="btn-close btn-sm" data-bs-dismiss="alert"></button>
+                </div>
+            <?php endif; ?>
+
+            <?php if (!$is_super_admin): ?>
+                <div class="alert alert-info py-2 small border-0 shadow-sm">
+                    <i class="bi bi-eye me-1"></i><strong>Mode Pantau (Read-Only):</strong> Anda hanya dapat melihat daftar pengajuan sanggah. Perubahan pengaturan atau persetujuan/penolakan hanya dapat dilakukan oleh <strong>Super Admin</strong>.
+                </div>
+            <?php endif; ?>
+
+            <?php if ($is_super_admin): ?>
             <!-- Pengaturan Kuota Batas Pengajuan Sanggah -->
             <div class="card border-0 shadow-sm mb-4">
                 <div class="card-header bg-white py-3">
@@ -215,6 +240,7 @@ $q_list = mysqli_query($koneksi, "
                     </form>
                 </div>
             </div>
+            <?php endif; ?>
 
             <!-- Filter & Daftar Pengajuan Sanggah -->
             <div class="card border-0 shadow-sm">
@@ -278,15 +304,19 @@ $q_list = mysqli_query($koneksi, "
                                     <td class="text-center">
                                         <span class="badge <?= $badge_cls; ?> mb-2"><?= htmlspecialchars($row['status']); ?></span>
                                         <?php if ($row['status'] === 'Menunggu'): ?>
-                                            <form method="POST" class="text-start border-top pt-2 mt-1">
-                                                <input type="hidden" name="id_sanggah" value="<?= $row['id_sanggah']; ?>">
-                                                <input type="text" name="catatan_admin" class="form-control form-control-sm mb-1" placeholder="Catatan verifikasi (opsional)">
-                                                <div class="d-flex gap-1">
-                                                    <button type="submit" name="proses_sanggah" onclick="this.form.aksi_status.value='Disetujui'" class="btn btn-success btn-sm w-50 fw-semibold">Setujui</button>
-                                                    <button type="submit" name="proses_sanggah" onclick="this.form.aksi_status.value='Ditolak'" class="btn btn-danger btn-sm w-50 fw-semibold">Tolak</button>
-                                                    <input type="hidden" name="aksi_status" value="">
-                                                </div>
-                                            </form>
+                                            <?php if ($is_super_admin): ?>
+                                                <form method="POST" class="text-start border-top pt-2 mt-1">
+                                                    <input type="hidden" name="id_sanggah" value="<?= $row['id_sanggah']; ?>">
+                                                    <input type="text" name="catatan_admin" class="form-control form-control-sm mb-1" placeholder="Catatan verifikasi (opsional)">
+                                                    <div class="d-flex gap-1">
+                                                        <button type="submit" name="proses_sanggah" onclick="this.form.aksi_status.value='Disetujui'" class="btn btn-success btn-sm w-50 fw-semibold">Setujui</button>
+                                                        <button type="submit" name="proses_sanggah" onclick="this.form.aksi_status.value='Ditolak'" class="btn btn-danger btn-sm w-50 fw-semibold">Tolak</button>
+                                                        <input type="hidden" name="aksi_status" value="">
+                                                    </div>
+                                                </form>
+                                            <?php else: ?>
+                                                <div class="small text-muted fst-italic border-top pt-2 mt-1">Hanya Super Admin</div>
+                                            <?php endif; ?>
                                         <?php else: ?>
                                             <?php if (!empty($row['catatan_admin'])): ?>
                                                 <div class="small text-muted fst-italic">"<?= htmlspecialchars($row['catatan_admin']); ?>"</div>

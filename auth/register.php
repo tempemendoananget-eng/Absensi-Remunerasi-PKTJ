@@ -68,6 +68,7 @@ if (isset($_POST['register_pegawai'])) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Registrasi Akun Pegawai - SIAP PKTJ</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -154,11 +155,21 @@ if (isset($_POST['register_pegawai'])) {
             </div>
             <div class="col-6">
                 <label class="form-label small fw-bold mb-1">Password <span class="text-danger">*</span></label>
-                <input type="password" name="password" class="form-control form-control-sm" minlength="5" required>
+                <div class="input-group input-group-sm">
+                    <input type="password" name="password" id="regPass" class="form-control" minlength="5" required>
+                    <button type="button" class="btn btn-outline-secondary" onclick="togglePassInput('regPass', this)" aria-label="Tampilkan atau sembunyikan password" title="Lihat/Sembunyikan Password">
+                        <i class="bi bi-eye"></i>
+                    </button>
+                </div>
             </div>
             <div class="col-6">
                 <label class="form-label small fw-bold mb-1">Ulangi Password <span class="text-danger">*</span></label>
-                <input type="password" name="password_konfirmasi" class="form-control form-control-sm" minlength="5" required>
+                <div class="input-group input-group-sm">
+                    <input type="password" name="password_konfirmasi" id="regPassKonf" class="form-control" minlength="5" required>
+                    <button type="button" class="btn btn-outline-secondary" onclick="togglePassInput('regPassKonf', this)" aria-label="Tampilkan atau sembunyikan password" title="Lihat/Sembunyikan Password">
+                        <i class="bi bi-eye"></i>
+                    </button>
+                </div>
             </div>
             <div class="col-12 mt-3 d-grid">
                 <button type="submit" name="register_pegawai" class="btn btn-primary fw-bold">Kirim Pendaftaran (Menunggu ACC Admin)</button>
@@ -169,5 +180,19 @@ if (isset($_POST['register_pegawai'])) {
         </form>
     <?php endif; ?>
 </div>
+<script>
+function togglePassInput(inputId, btn) {
+    var inp = document.getElementById(inputId);
+    if (!inp) return;
+    var icon = btn.querySelector('i');
+    if (inp.type === 'password') {
+        inp.type = 'text';
+        if (icon) { icon.classList.remove('bi-eye'); icon.classList.add('bi-eye-slash'); }
+    } else {
+        inp.type = 'password';
+        if (icon) { icon.classList.remove('bi-eye-slash'); icon.classList.add('bi-eye'); }
+    }
+}
+</script>
 </body>
 </html>

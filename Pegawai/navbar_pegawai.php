@@ -362,7 +362,7 @@ foreach ($pgw_notif_items as $ni) {
         <?php endif; ?>
 
         <div class="pgw-group-label">Akun &amp; Bantuan</div>
-        <?php if ($pgw_page === 'dashboard.php' && $pgw_wajah_ok): ?>
+        <?php if ($pgw_wajah_ok): ?>
             <a href="dashboard.php?atur_wajah=1" class="pgw-nav-item">
                 <i class="bi bi-person-bounding-box"></i><span>Setting Wajah</span>
             </a>
@@ -371,6 +371,10 @@ foreach ($pgw_notif_items as $ni) {
             <button type="button" class="pgw-nav-item" onclick="if (window.innerWidth < 768) togglePgwSidebarMobile(); document.getElementById('modalUbahPassword').style.display='flex';">
                 <i class="bi bi-key"></i><span>Ubah Password</span>
             </button>
+        <?php else: ?>
+            <a href="dashboard.php?ubah_password=1" class="pgw-nav-item">
+                <i class="bi bi-key"></i><span>Ubah Password</span>
+            </a>
         <?php endif; ?>
         <button type="button" class="pgw-nav-item" data-bs-toggle="modal" data-bs-target="#modalPanduanPortal" onclick="if (window.innerWidth < 768) togglePgwSidebarMobile();">
             <i class="bi bi-question-circle"></i><span>Panduan</span>
@@ -459,7 +463,7 @@ foreach ($pgw_notif_items as $ni) {
             <div class="modal-body small">
                 <div class="mb-3">
                     <div class="fw-bold text-primary"><i class="bi bi-1-circle-fill me-1"></i>Absen Harian (Beranda)</div>
-                    <div class="text-muted">Gunakan formulir utama di <strong>Beranda</strong> untuk absen Masuk &amp; Pulang (kamera wajah + GPS/WiFi kampus) atau mengajukan <em>WFH, WFA, Dinas, Izin, Sakit, atau Cuti</em>. Khusus <strong>WFH / WFA</strong>, setelah disetujui Admin Anda tetap melakukan Absen Masuk &amp; Pulang dengan perekaman titik GPS.</div>
+                    <div class="text-muted">Gunakan formulir utama di <strong>Beranda</strong> untuk absen Masuk &amp; Pulang (kamera wajah + GPS/WiFi kampus) atau mengajukan <em>WFH, WFA, Dinas, Izin, Sakit, atau Cuti</em>. Khusus <strong>WFH / WFA</strong>, setelah disetujui Admin Anda tetap melakukan Absen Masuk &amp; Pulang dengan perekaman titik GPS, lalu menginput <strong>Laporan Harian (Google Drive)</strong> di menu <em>Daftar Absensi</em> dengan opsi <strong>Simpan Draft</strong> dan <strong>Kirim Laporan (Final)</strong> (terkunci setelah dikirim kecuali diberi izin edit oleh Admin).</div>
                 </div>
                 <div class="mb-3">
                     <div class="fw-bold text-primary"><i class="bi bi-2-circle-fill me-1"></i>Absen Apel Pagi &amp; Upacara</div>
@@ -469,9 +473,13 @@ foreach ($pgw_notif_items as $ni) {
                     <div class="fw-bold text-primary"><i class="bi bi-3-circle-fill me-1"></i>Kendala / Lupa Absen (Sanggah)</div>
                     <div class="text-muted">Untuk kendala absensi harian ajukan lewat menu <strong>Sanggah</strong>. Untuk kendala/lupa absen Apel atau Upacara ajukan lewat <strong>Apel &amp; Upacara &rarr; Form Sanggah</strong> disertai bukti.</div>
                 </div>
-                <div class="mb-0">
+                <div class="mb-3">
                     <div class="fw-bold text-primary"><i class="bi bi-4-circle-fill me-1"></i>Cek Jam Kerja &amp; Rincian Remunerasi</div>
                     <div class="text-muted">Buka menu <strong>Daftar Absensi</strong> untuk melihat total jam kerja harian, menit terlambat/pulang cepat, serta detail jabatan &amp; capaian P2 Anda.</div>
+                </div>
+                <div class="mb-0">
+                    <div class="fw-bold text-primary"><i class="bi bi-5-circle-fill me-1"></i>Pengumuman &amp; Informasi Resmi</div>
+                    <div class="text-muted">Pengumuman resmi terbaru dari Admin akan tampil otomatis di bagian atas <strong>Beranda</strong> dan dapat dibaca selengkapnya melalui menu <strong>Pengumuman</strong>.</div>
                 </div>
             </div>
             <div class="modal-footer py-2">

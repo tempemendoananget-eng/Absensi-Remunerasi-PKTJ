@@ -313,7 +313,7 @@ if (isset($_POST['ubah_password'])) {
     elseif (strlen($baru) < 4) $error = "Password baru minimal 4 karakter!";
     elseif ($baru !== $konf) $error = "Konfirmasi password tidak cocok!";
     else {
-        $simpan = (strpos($db, '$2y$') === 0) ? password_hash($baru, PASSWORD_DEFAULT) : mysqli_real_escape_string($koneksi, $baru);
+        $simpan = mysqli_real_escape_string($koneksi, password_hash($baru, PASSWORD_DEFAULT));
         mysqli_query($koneksi, "UPDATE pegawai SET password='$simpan' WHERE id_pegawai='$id_pegawai'");
         header("Location: dashboard.php?pass_ok=1");
         exit;
@@ -1842,6 +1842,18 @@ function toggleLihatPassword(inputId, btn) {
         if (icon) { icon.classList.remove('bi-eye-slash'); icon.classList.add('bi-eye'); }
     }
 }
+(function() {
+    var params = new URLSearchParams(window.location.search);
+    if (params.get('ubah_password') === '1') {
+        var m = document.getElementById('modalUbahPassword');
+        if (m) m.style.display = 'flex';
+        params.delete('ubah_password');
+        var cleanUrl = window.location.pathname + (params.toString() ? '?' + params.toString() : '');
+        if (window.history && window.history.replaceState) {
+            window.history.replaceState({}, '', cleanUrl);
+        }
+    }
+})();
 </script>
 <script>
 (function() {

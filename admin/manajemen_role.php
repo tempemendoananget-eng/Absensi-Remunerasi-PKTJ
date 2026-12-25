@@ -311,7 +311,12 @@ $q_admins = mysqli_query($koneksi, "
                         </div>
                         <div class="col-md-2">
                             <label class="form-label small fw-semibold mb-1">Password</label>
-                            <input type="password" name="password" class="form-control form-control-sm" placeholder="Minimal 4 karakter" required>
+                            <div class="input-group input-group-sm">
+                                <input type="password" name="password" class="form-control" placeholder="Minimal 4 karakter" required>
+                                <button type="button" class="btn btn-outline-secondary" onclick="togglePassField(this)" aria-label="Tampilkan atau sembunyikan password" title="Lihat/Sembunyikan Password">
+                                    <i class="bi bi-eye"></i>
+                                </button>
+                            </div>
                         </div>
                         <div class="col-md-2">
                             <button type="submit" name="tambah_admin" class="btn btn-primary btn-sm w-100 fw-bold">+ Tambah Akun</button>
@@ -354,7 +359,12 @@ $q_admins = mysqli_query($koneksi, "
                                             </select>
                                         </td>
                                         <td>
-                                            <input type="password" name="password_baru" class="form-control form-control-sm" placeholder="Kosongkan jika tetap">
+                                            <div class="input-group input-group-sm">
+                                                <input type="password" name="password_baru" class="form-control" placeholder="Kosongkan jika tetap">
+                                                <button type="button" class="btn btn-outline-secondary" onclick="togglePassField(this)" aria-label="Tampilkan atau sembunyikan password" title="Lihat/Sembunyikan Password">
+                                                    <i class="bi bi-eye"></i>
+                                                </button>
+                                            </div>
                                         </td>
                                         <td class="text-center">
                                             <div class="btn-group btn-group-sm">
@@ -423,5 +433,21 @@ $q_admins = mysqli_query($koneksi, "
     </div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+function togglePassField(btn) {
+    var grp = btn.closest('.input-group');
+    if (!grp) return;
+    var inp = grp.querySelector('input');
+    if (!inp) return;
+    var icon = btn.querySelector('i');
+    if (inp.type === 'password') {
+        inp.type = 'text';
+        if (icon) { icon.classList.remove('bi-eye'); icon.classList.add('bi-eye-slash'); }
+    } else {
+        inp.type = 'password';
+        if (icon) { icon.classList.remove('bi-eye-slash'); icon.classList.add('bi-eye'); }
+    }
+}
+</script>
 </body>
 </html>

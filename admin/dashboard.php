@@ -179,7 +179,35 @@ $log_hari_ini = mysqli_query($koneksi, "SELECT a.*, p.nip, p.nama, p.tipe_kerja,
         </div>
 
         <!-- Pusat Kendali Tugas & Alur Kerja Admin -->
+        <?php
+        $ada_antrean_role = (
+            bolehAksesMenu($koneksi, 'verifikasi_berkas') ||
+            bolehAksesMenu($koneksi, 'verifikasi_wfh_wfa') ||
+            bolehAksesMenu($koneksi, 'sanggah_absensi') ||
+            bolehAksesMenu($koneksi, 'sanggah_apel') ||
+            bolehAksesMenu($koneksi, 'tukar_shift') ||
+            bolehAksesMenu($koneksi, 'radar_anomali')
+        );
+        $pintasan_pantau = [
+            ['rekap_absensi', 'rekap_absensi.php', 'Rekap Absensi', 'bi-clipboard-data text-primary'],
+            ['rekap_blu', 'rekap_bulanan.php', 'Rekap BLU', 'bi-file-earmark-spreadsheet text-success'],
+            ['remunerasi', 'remunerasi.php', 'Remunerasi (SKPK)', 'bi-cash-coin text-warning'],
+            ['rekap_apel', 'rekap_apel_upacara.php', 'Apel &amp; Upacara', 'bi-flag text-info'],
+            ['statistik_absensi', 'statistik_absensi.php', 'Statistik &amp; Audit', 'bi-bar-chart-line text-primary'],
+            ['pengumuman', 'pengumuman.php', 'Pengumuman &amp; Info', 'bi-megaphone text-danger'],
+        ];
+        $pintasan_tersedia = array_values(array_filter($pintasan_pantau, function ($it) use ($koneksi) {
+            return bolehAksesMenu($koneksi, $it[0]);
+        }));
+        $tautanMenu = function ($kode, $href, $label) use ($koneksi) {
+            if (bolehAksesMenu($koneksi, $kode)) {
+                return '<a href="' . htmlspecialchars($href) . '" class="fw-semibold text-decoration-none">' . $label . '</a>';
+            }
+            return '<span class="fw-semibold text-secondary">' . $label . '</span>';
+        };
+        ?>
         <div class="row g-3 mb-4">
+            <?php if ($ada_antrean_role): ?>
             <div class="col-lg-7">
                 <div class="card border-0 shadow-sm h-100">
                     <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
@@ -240,18 +268,40 @@ $log_hari_ini = mysqli_query($koneksi, "SELECT a.*, p.nip, p.nama, p.tipe_kerja,
                     </div>
                 </div>
             </div>
-            <div class="col-lg-5">
+            <?php elseif (!empty($pintasan_tersedia)): ?>
+            <div class="col-lg-7">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                        <h6 class="fw-bold mb-0"><i class="bi bi-compass-fill text-primary me-2"></i>Akses Cepat Pemantauan</h6>
+                        <small class="text-muted">Sesuai hak akses role Anda</small>
+                    </div>
+                    <div class="card-body p-3">
+                        <div class="row g-2">
+                            <?php foreach ($pintasan_tersedia as $pt): ?>
+                            <div class="col-6 col-md-4">
+                                <a href="<?= htmlspecialchars($pt[1]); ?>" class="text-decoration-none d-flex align-items-center gap-2 p-2 rounded-3 border bg-light h-100 text-dark fw-semibold small">
+                                    <i class="bi <?= htmlspecialchars($pt[3]); ?> fs-5"></i>
+                                    <span><?= $pt[2]; ?></span>
+                                </a>
+                            </div>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <?php endif; ?>
+            <div class="<?= ($ada_antrean_role || !empty($pintasan_tersedia)) ? 'col-lg-5' : 'col-12'; ?>">
                 <div class="card border-0 shadow-sm h-100 border-start border-4 border-primary">
                     <div class="card-header bg-white py-3">
                         <h6 class="fw-bold mb-0"><i class="bi bi-list-check text-primary me-2"></i>Alur Tutup Buku Bulanan</h6>
                     </div>
                     <div class="card-body py-2 px-3 small">
                         <ol class="mb-0 ps-3 lh-lg">
-                            <li>Selesaikan <a href="verifikasi_absensi.php" class="fw-semibold text-decoration-none">Verifikasi Berkas</a>, <a href="verifikasi_wfh_wfa.php" class="fw-semibold text-decoration-none">WFH/WFA</a> &amp; <a href="sanggah_absensi.php" class="fw-semibold text-decoration-none">Sanggah</a>.</li>
-                            <li>Cek <a href="rekap_absensi.php" class="fw-semibold text-decoration-none">Rekap Absensi</a> &amp; <a href="rekap_bulanan.php" class="fw-semibold text-decoration-none">Rekap BLU</a>.</li>
-                            <li>Tinjau <a href="rekap_apel_upacara.php" class="fw-semibold text-decoration-none">Apel &amp; Upacara</a> + <a href="input_nilai_kinerja.php" class="fw-semibold text-decoration-none">Nilai Kinerja</a>.</li>
-                            <li>Hitung &amp; Arsipkan <a href="remunerasi.php" class="fw-semibold text-decoration-none">Remunerasi (SKPK)</a>.</li>
-                            <li>Cek kesiapan pemeriksaan di <a href="statistik_absensi.php" class="fw-semibold text-decoration-none">Statistik &amp; Audit</a>.</li>
+                            <li>Selesaikan <?= $tautanMenu('verifikasi_berkas', 'verifikasi_absensi.php', 'Verifikasi Berkas'); ?>, <?= $tautanMenu('verifikasi_wfh_wfa', 'verifikasi_wfh_wfa.php', 'WFH/WFA'); ?> &amp; <?= $tautanMenu('sanggah_absensi', 'sanggah_absensi.php', 'Sanggah'); ?>.</li>
+                            <li>Cek <?= $tautanMenu('rekap_absensi', 'rekap_absensi.php', 'Rekap Absensi'); ?> &amp; <?= $tautanMenu('rekap_blu', 'rekap_bulanan.php', 'Rekap BLU'); ?>.</li>
+                            <li>Tinjau <?= $tautanMenu('rekap_apel', 'rekap_apel_upacara.php', 'Apel &amp; Upacara'); ?> + <?= $tautanMenu('input_nilai_kinerja', 'input_nilai_kinerja.php', 'Nilai Kinerja'); ?>.</li>
+                            <li>Hitung &amp; Arsipkan <?= $tautanMenu('remunerasi', 'remunerasi.php', 'Remunerasi (SKPK)'); ?>.</li>
+                            <li>Cek kesiapan pemeriksaan di <?= $tautanMenu('statistik_absensi', 'statistik_absensi.php', 'Statistik &amp; Audit'); ?>.</li>
                         </ol>
                     </div>
                 </div>
@@ -262,7 +312,9 @@ $log_hari_ini = mysqli_query($koneksi, "SELECT a.*, p.nip, p.nama, p.tipe_kerja,
         <div class="card border-0 shadow-sm">
             <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <h6 class="fw-bold mb-0"><i class="bi bi-activity me-2 text-primary"></i>Log Kehadiran Hari Ini (<?= date('d/m/Y'); ?>)</h6>
-                <a href="master_absensi.php" class="btn btn-sm btn-outline-primary rounded-pill px-3">Kelola Absensi &amp; Shift</a>
+                <?php if (bolehAksesMenu($koneksi, 'master_absensi')): ?>
+                    <a href="master_absensi.php" class="btn btn-sm btn-outline-primary rounded-pill px-3">Kelola Absensi &amp; Shift</a>
+                <?php endif; ?>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">

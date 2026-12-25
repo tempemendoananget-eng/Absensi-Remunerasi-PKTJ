@@ -9,6 +9,8 @@ if (!isset($_SESSION['status']) or $_SESSION['status'] !== 'login' or empty($_SE
 
 date_default_timezone_set('Asia/Jakarta');
 $id_pegawai = (int) $_SESSION['id_pegawai'];
+$q_peg_sg = mysqli_query($koneksi, "SELECT p.*, j.nama_jabatan FROM pegawai p LEFT JOIN jabatan j ON p.id_jabatan = j.id_jabatan WHERE p.id_pegawai='$id_pegawai' LIMIT 1");
+$pegawai  = ($q_peg_sg && mysqli_num_rows($q_peg_sg) > 0) ? mysqli_fetch_assoc($q_peg_sg) : [];
 
 // Pastikan tabel tersedia
 mysqli_query($koneksi, "CREATE TABLE IF NOT EXISTS `sanggah_absensi` (

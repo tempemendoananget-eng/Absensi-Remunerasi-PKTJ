@@ -25,7 +25,7 @@ if (isset($koneksi)) {
             'super_admin',
             'Super Admin',
             'Akses penuh ke seluruh menu konfigurasi, mesin, jadwal, sanggah, rekap absensi, remunerasi, dan manajemen role.',
-            'dashboard,data_jabatan,data_pegawai,master_absensi,jadwal_shift,tukar_shift,sanggah_absensi,lokasi_absen,mesin_fingerspot,rekap_absensi,rekap_blu,remunerasi,backup_data,ganti_background,manajemen_role'
+            'dashboard,data_jabatan,data_pegawai,master_absensi,jadwal_shift,lokasi_absen,mesin_fingerspot,tukar_shift,sanggah_absensi,sanggah_apel,verifikasi_berkas,verifikasi_wfh_wfa,pengumuman,rekap_absensi,rekap_blu,rekap_apel,input_nilai_kinerja,remunerasi,statistik_absensi,radar_anomali,backup_data,ganti_background,manajemen_role'
         ],
         [
             'admin_unit',
@@ -79,7 +79,7 @@ function getKatalogMenuAdmin() {
         'statistik_absensi'  => 'Statistik & Audit Absensi',
         'radar_anomali'      => 'Radar Anomali & Fake GPS',
         'backup_data'        => 'Backup Data',
-        'ganti_background'   => 'Ganti Background',
+        'ganti_background'   => 'Tampilan & Warna',
         'manajemen_role'     => 'Role & Wewenang'
     ];
 }

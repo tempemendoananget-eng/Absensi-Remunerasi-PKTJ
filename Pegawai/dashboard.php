@@ -272,21 +272,27 @@ $aturan_hari_ini = getAturanJamKerjaHariIni($koneksi, $id_pegawai, $tanggal);
 $aturan_kemarin  = getAturanJamKerjaHariIni($koneksi, $id_pegawai, $kemarin);
 
 if (isset($_POST['simpan_wajah_awal'])) {
-    $b64 = $_POST['foto_wajah_master'] ?? '';
-    $ada_file_w = !empty($_FILES['foto_wajah_file']['tmp_name']);
-    if (empty($b64) && !$ada_file_w) {
-        $error = "Kamera belum menangkap foto wajah Anda.";
+    $sudah_wajah_post  = (!empty($pegawai['foto_wajah_master']) and file_exists("../assets/uploads/wajah_master/" . $pegawai['foto_wajah_master']));
+    $status_wajah_post = $pegawai['status_verif_wajah'] ?? ($sudah_wajah_post ? 'Disetujui' : 'Belum');
+    if ($sudah_wajah_post and $status_wajah_post === 'Disetujui') {
+        $error = "Data wajah Anda sudah diverifikasi Admin dan terkunci. Hubungi Admin jika perlu memperbarui foto wajah.";
     } else {
-        $file_m = simpanFotoWajah($b64, 'wajah_master', 'master', $id_pegawai);
-        if ($file_m != '') {
-            if (!empty($pegawai['foto_wajah_master']) and file_exists("../assets/uploads/wajah_master/" . $pegawai['foto_wajah_master'])) {
-                unlink("../assets/uploads/wajah_master/" . $pegawai['foto_wajah_master']);
+        $b64 = $_POST['foto_wajah_master'] ?? '';
+        $ada_file_w = !empty($_FILES['foto_wajah_file']['tmp_name']);
+        if (empty($b64) && !$ada_file_w) {
+            $error = "Kamera belum menangkap foto wajah Anda.";
+        } else {
+            $file_m = simpanFotoWajah($b64, 'wajah_master', 'master', $id_pegawai);
+            if ($file_m != '') {
+                if (!empty($pegawai['foto_wajah_master']) and file_exists("../assets/uploads/wajah_master/" . $pegawai['foto_wajah_master'])) {
+                    unlink("../assets/uploads/wajah_master/" . $pegawai['foto_wajah_master']);
+                }
+                mysqli_query($koneksi, "UPDATE pegawai SET foto_wajah_master='$file_m', status_verif_wajah='Menunggu', catatan_verif_akun=NULL WHERE id_pegawai='$id_pegawai'");
+                header("Location: dashboard.php?reg_wajah_ok=1");
+                exit;
             }
-            mysqli_query($koneksi, "UPDATE pegawai SET foto_wajah_master='$file_m', status_verif_wajah='Menunggu', catatan_verif_akun=NULL WHERE id_pegawai='$id_pegawai'");
-            header("Location: dashboard.php?reg_wajah_ok=1");
-            exit;
+            $error = "Gagal menyimpan foto ke folder server.";
         }
-        $error = "Gagal menyimpan foto ke folder server.";
     }
 }
 
@@ -838,7 +844,8 @@ if (isset($_POST['absen_pulang'])) {
 
 $sudah_daftar_wajah = (!empty($pegawai['foto_wajah_master']) and file_exists("../assets/uploads/wajah_master/" . $pegawai['foto_wajah_master']));
 $status_verif_wajah = $pegawai['status_verif_wajah'] ?? ($sudah_daftar_wajah ? 'Disetujui' : 'Belum');
-$mode_atur_ulang    = (isset($_GET['atur_wajah']) and $_GET['atur_wajah'] == '1');
+$wajah_terkunci     = ($sudah_daftar_wajah and $status_verif_wajah === 'Disetujui');
+$mode_atur_ulang    = (isset($_GET['atur_wajah']) and $_GET['atur_wajah'] == '1' and !$wajah_terkunci);
 $daftar_jam_kerja   = mysqli_query($koneksi, "SELECT * FROM jam_kerja ORDER BY kategori DESC, id_jam ASC");
 
 $list_lokasi_arr = [];
@@ -1171,9 +1178,9 @@ $peng_beranda = ambilPengumumanUntukPegawai($koneksi, $pegawai ?: ['id_pegawai' 
                 <div class="card card-modern">
                     <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center rounded-top-4 border-bottom">
                         <span class="fw-bold">Form Kehadiran Hari Ini</span>
-                        <a href="dashboard.php?atur_wajah=1" class="text-decoration-none small text-muted" title="Perbarui Foto Wajah">
-                            <i class="bi bi-person-bounding-box"></i>
-                        </a>
+                        <span class="badge bg-success-subtle text-success border border-success-subtle fw-semibold" title="Data wajah sudah diverifikasi Admin dan terkunci">
+                            <i class="bi bi-patch-check-fill me-1"></i>Wajah Terverifikasi
+                        </span>
                     </div>
                     <div class="card-body">
                         <?php if ($absen_lintas_kemarin): ?>

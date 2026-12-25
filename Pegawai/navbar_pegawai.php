@@ -5,7 +5,10 @@ $pgw_page = basename($_SERVER['PHP_SELF']);
 $pgw_nama = $pegawai['nama'] ?? ($_SESSION['nama'] ?? 'Pegawai');
 $pgw_nip  = $pegawai['nip'] ?? ($_SESSION['nip'] ?? '');
 $pgw_is_shift = (($aturan_hari_ini['tipe_kerja'] ?? ($pegawai['tipe_kerja'] ?? 'Reguler')) === 'Shift');
-$pgw_wajah_ok = $sudah_daftar_wajah ?? !empty($pegawai['foto_wajah_master']);
+$pgw_wajah_file = trim($pegawai['foto_wajah_master'] ?? '');
+$pgw_wajah_ok = $sudah_daftar_wajah ?? ($pgw_wajah_file !== '' && file_exists(__DIR__ . '/../assets/uploads/wajah_master/' . $pgw_wajah_file));
+$pgw_status_wajah = $status_verif_wajah ?? ($pegawai['status_verif_wajah'] ?? ($pgw_wajah_ok ? 'Disetujui' : 'Belum'));
+$pgw_boleh_atur_wajah = !($pgw_wajah_ok && $pgw_status_wajah === 'Disetujui');
 $pgw_peng_unread = (isset($koneksi) && !empty($_SESSION['id_pegawai']))
     ? hitungPengumumanBelumDibaca($koneksi, is_array($pegawai ?? null) ? $pegawai : ['id_pegawai' => (int)$_SESSION['id_pegawai']])
     : 0;
@@ -362,7 +365,7 @@ foreach ($pgw_notif_items as $ni) {
         <?php endif; ?>
 
         <div class="pgw-group-label">Akun &amp; Bantuan</div>
-        <?php if ($pgw_wajah_ok): ?>
+        <?php if ($pgw_boleh_atur_wajah): ?>
             <a href="dashboard.php?atur_wajah=1" class="pgw-nav-item">
                 <i class="bi bi-person-bounding-box"></i><span>Setting Wajah</span>
             </a>

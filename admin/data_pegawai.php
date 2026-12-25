@@ -649,6 +649,24 @@ if (isset($_GET['hapus'])) {
     exit;
 }
 
+// 3C. Reset Wajah Master Pegawai agar bisa melakukan Setting Wajah ulang
+if (isset($_POST['reset_wajah_pegawai'])) {
+    $id_rw = (int)($_POST['id_pegawai_reset_wajah'] ?? 0);
+    if ($id_rw > 0) {
+        $q_rw = mysqli_query($koneksi, "SELECT nama, foto_wajah_master FROM pegawai WHERE id_pegawai='$id_rw' LIMIT 1");
+        if ($q_rw && $d_rw = mysqli_fetch_assoc($q_rw)) {
+            $foto_lama = trim($d_rw['foto_wajah_master'] ?? '');
+            if ($foto_lama !== '' && file_exists("../assets/uploads/wajah_master/" . $foto_lama)) {
+                @unlink("../assets/uploads/wajah_master/" . $foto_lama);
+            }
+            mysqli_query($koneksi, "UPDATE pegawai SET foto_wajah_master=NULL, status_verif_wajah='Belum', catatan_verif_akun=NULL WHERE id_pegawai='$id_rw'");
+            $_SESSION['flash_sukses'] = "Data wajah <b>" . htmlspecialchars($d_rw['nama']) . "</b> berhasil direset. Pegawai kini dapat melakukan Setting Wajah ulang.";
+        }
+    }
+    header("Location: data_pegawai.php");
+    exit;
+}
+
 // 5. Proses Verifikasi Akun Baru & Registrasi Wajah Pegawai
 if (isset($_POST['aksi_verif_pegawai'])) {
     $id_v   = (int)($_POST['id_pegawai_verif'] ?? 0);
@@ -968,6 +986,12 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                                                             class="btn btn-outline-secondary"
                                                             title="Set Password Manual"
                                                             onclick='bukaModalResetPw(<?= (int)$p["id_pegawai"]; ?>, <?= json_encode($p["nama"], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>, <?= json_encode($p["nip"], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>)'>Set PW</button>
+                                                    <?php if (!empty($p['foto_wajah_master']) || ($p['status_verif_wajah'] ?? 'Belum') !== 'Belum'): ?>
+                                                    <button type="button"
+                                                            class="btn btn-outline-info"
+                                                            title="Reset Data Wajah agar pegawai bisa scan ulang"
+                                                            onclick='konfirmasiResetWajah(<?= (int)$p["id_pegawai"]; ?>, <?= json_encode($p["nama"], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>)'>Reset Wajah</button>
+                                                    <?php endif; ?>
                                                     <a href="data_pegawai.php?hapus=<?= (int)$p['id_pegawai']; ?>"
                                                        class="btn btn-outline-danger"
                                                        onclick="return confirm('Hapus pegawai <?= htmlspecialchars(addslashes($p['nama'])); ?>?');">Hapus</a>
@@ -1248,6 +1272,18 @@ function bukaModalResetPw(idPeg, namaPeg, nipPeg) {
     document.getElementById('reset_password_baru').value = nipPeg;
     new bootstrap.Modal(document.getElementById('modalResetPwCustom')).show();
 }
+
+function konfirmasiResetWajah(idPeg, namaPeg) {
+    if (!confirm('Reset foto wajah master ' + namaPeg + '? Pegawai akan diminta melakukan scan wajah ulang dan menunggu persetujuan Admin kembali.')) {
+        return;
+    }
+    document.getElementById('id_pegawai_reset_wajah').value = idPeg;
+    document.getElementById('formResetWajah').submit();
+}
 </script>
+<form id="formResetWajah" method="POST" class="d-none">
+    <input type="hidden" name="id_pegawai_reset_wajah" id="id_pegawai_reset_wajah">
+    <input type="hidden" name="reset_wajah_pegawai" value="1">
+</form>
 </body>
 </html>

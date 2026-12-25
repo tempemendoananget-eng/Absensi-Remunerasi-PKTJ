@@ -306,7 +306,7 @@ unset($_SESSION['flash_error']);
                     Daftar Pengajuan WFH / WFA &amp; Laporan Harian Google Drive (<?= count($list_rows); ?>)
                 </div>
                 <div class="card-body p-0">
-                    <div class="table-responsive">
+                    <div class="table-responsive table-scroll-sticky">
                         <table class="table table-hover align-middle mb-0" style="font-size: 13px;">
                             <thead class="table-light">
                                 <tr>

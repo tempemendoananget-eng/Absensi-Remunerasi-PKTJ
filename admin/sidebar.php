@@ -203,6 +203,19 @@ $nama_role_tampil = isset($koneksi) ? getNamaRoleAktif($koneksi) : 'Super Admin'
         font-weight: 700;
         border-bottom-color: #e2e8f0;
     }
+    .table-scroll-sticky {
+        max-height: 70vh;
+        overflow: auto;
+        position: relative;
+        scrollbar-width: thin;
+    }
+    .table-scroll-sticky thead th {
+        position: sticky;
+        top: 0;
+        z-index: 3;
+        background-color: #f8fafc !important;
+        box-shadow: inset 0 -1px 0 #e2e8f0;
+    }
     .table-hover tbody tr:hover {
         background-color: #f8fafc;
     }

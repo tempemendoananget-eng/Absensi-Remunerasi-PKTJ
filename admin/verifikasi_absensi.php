@@ -193,7 +193,7 @@ $q_pengajuan = mysqli_query($koneksi, "SELECT a.*, p.nama, p.nip, j.nama_jabatan
                     Daftar Pengajuan Kehadiran &amp; Data Dukung
                 </div>
                 <div class="card-body p-0">
-                    <div class="table-responsive">
+                    <div class="table-responsive table-scroll-sticky">
                         <table class="table table-hover align-middle mb-0" style="font-size: 13px;">
                             <thead class="table-light">
                                 <tr>

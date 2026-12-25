@@ -9,6 +9,18 @@ if (php_sapi_name() === 'cli') {
     return;
 }
 
+// Sinkronisasi kolom tambahan otomatis di server produksi (karena config/koneksi.php di-exclude saat deploy Git cPanel)
+if (isset($koneksi) && $koneksi) {
+    $cek_col_l_wfa = @mysqli_query($koneksi, "SHOW COLUMNS FROM `absensi` LIKE 'link_laporan_wfa'");
+    if ($cek_col_l_wfa && mysqli_num_rows($cek_col_l_wfa) === 0) {
+        @mysqli_query($koneksi, "ALTER TABLE `absensi` ADD COLUMN `link_laporan_wfa` VARCHAR(500) DEFAULT NULL");
+    }
+    $cek_col_s_wfa = @mysqli_query($koneksi, "SHOW COLUMNS FROM `absensi` LIKE 'status_laporan_wfa'");
+    if ($cek_col_s_wfa && mysqli_num_rows($cek_col_s_wfa) === 0) {
+        @mysqli_query($koneksi, "ALTER TABLE `absensi` ADD COLUMN `status_laporan_wfa` VARCHAR(20) NOT NULL DEFAULT 'Draft'");
+    }
+}
+
 if (session_status() !== PHP_SESSION_ACTIVE) {
     return;
 }

@@ -277,7 +277,8 @@ $map_target = [
                                             ? '<span class="badge bg-secondary">Nonaktif</span>'
                                             : ($berakhir ? '<span class="badge bg-light text-muted border">Kedaluwarsa</span>' : ($sedang_tayang ? '<span class="badge bg-success">Tayang</span>' : '<span class="badge bg-primary-subtle text-primary">Terjadwal</span>'));
 
-                                        $ringkas = mb_strimwidth(strip_tags($p['isi']), 0, 120, '...');
+                                        $isi_plain_p = trim(strip_tags($p['isi']));
+                                        $ringkas = function_exists('mb_strimwidth') ? mb_strimwidth($isi_plain_p, 0, 120, '...') : (strlen($isi_plain_p) > 120 ? substr($isi_plain_p, 0, 117) . '...' : $isi_plain_p);
                                 ?>
                                     <tr class="baris-peng">
                                         <td class="ps-3 text-muted"><?= $no++; ?></td>

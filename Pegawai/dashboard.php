@@ -1079,7 +1079,8 @@ $peng_beranda = ambilPengumumanUntukPegawai($koneksi, $pegawai ?: ['id_pegawai' 
                         <strong class="text-dark small"><?= htmlspecialchars($pb['judul']); ?></strong>
                     </div>
                     <div class="text-muted small" style="line-height: 1.45;">
-                        <?= htmlspecialchars(mb_strimwidth(strip_tags($pb['isi']), 0, 160, '...')); ?>
+                        <?php $isi_bersih_pb = trim(strip_tags($pb['isi'])); ?>
+                        <?= htmlspecialchars(function_exists('mb_strimwidth') ? mb_strimwidth($isi_bersih_pb, 0, 160, '...') : (strlen($isi_bersih_pb) > 160 ? substr($isi_bersih_pb, 0, 157) . '...' : $isi_bersih_pb)); ?>
                     </div>
                 </div>
                 <div class="d-flex align-items-center gap-1 flex-shrink-0">

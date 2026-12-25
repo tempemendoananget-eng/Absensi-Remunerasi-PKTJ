@@ -57,7 +57,7 @@ if (!function_exists('ambilPengumumanUntukPegawai')) {
 
         $where = "p.is_aktif = 1";
         if ($hanya_tayang) {
-            $where .= " AND p.tanggal_mulai <= '$today' AND (p.tanggal_selesai IS NULL OR p.tanggal_selesai = '' OR p.tanggal_selesai >= '$today')";
+            $where .= " AND p.tanggal_mulai <= '$today' AND (p.tanggal_selesai IS NULL OR p.tanggal_selesai >= '$today')";
         }
 
         $sql = "SELECT p.*, IF(d.id IS NULL, 0, 1) AS sudah_dibaca

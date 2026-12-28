@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /auth/login.php
+Allow: /auth/register.php
+Disallow: /admin/
+Disallow: /Pegawai/
+Disallow: /api/
+Disallow: /config/
+Disallow: /uploads/
+Disallow: /backups/
+
+Sitemap: https://siap.pktj.ac.id/sitemap.xml

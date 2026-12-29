@@ -4,6 +4,7 @@ include '../config/koneksi.php';
 include '../config/akses_role.php';
 
 wajibAksesMenu($koneksi, 'unit_kerja');
+include_once '../config/sk13_unit_sync.php';
 $is_super_admin = isSuperAdmin($koneksi);
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$is_super_admin) {
     wajibSuperAdminAksi($koneksi, "unit_kerja.php");
@@ -12,6 +13,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$is_super_admin) {
 $pesan_sukses = $_SESSION['flash_sukses'] ?? '';
 $pesan_error  = $_SESSION['flash_error'] ?? '';
 unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
+
+// 0. Sinkronkan ulang sesuai SK-PKTJ 13 Tahun 2026
+if (isset($_POST['sinkron_sk13'])) {
+    $res_sk = terapkanStrukturSK13($koneksi, true);
+    $_SESSION['flash_sukses'] = "Struktur unit kerja, penempatan pegawai (<b>{$res_sk['pegawai']}</b> diperbarui), dan lingkup Pimpinan (<b>{$res_sk['pimpinan']}</b> diperbarui) berhasil disinkronkan sesuai <b>SK-PKTJ 13 Tahun 2026</b>.";
+    header("Location: unit_kerja.php");
+    exit;
+}
 
 // 1. Tambah / Edit Unit Kerja
 if (isset($_POST['simpan_unit'])) {
@@ -134,9 +143,16 @@ if ($q_peg_all) {
                     <h4 class="fw-bold mb-0"><i class="bi bi-diagram-3 text-primary me-2"></i>Struktur Unit Kerja &amp; Penempatan Bawahan</h4>
                     <small class="text-muted">Atur hierarki Bagian / Tim (Direktur &rarr; Kabag Umum &amp; Kabag Akademik &rarr; Ketua Tim) agar Pimpinan hanya melihat bawahannya</small>
                 </div>
-                <a href="manajemen_role.php" class="btn btn-outline-primary btn-sm fw-semibold">
-                    <i class="bi bi-shield-lock me-1"></i>Atur Lingkup Pimpinan di Role &amp; Wewenang &rarr;
-                </a>
+                <div class="d-flex flex-wrap gap-2">
+                    <form method="POST" class="m-0" onsubmit="return confirm('Terapkan/sinkronkan ulang seluruh struktur 23 unit, penempatan 155 pegawai, dan akun Pimpinan sesuai SK-PKTJ 13 Tahun 2026?');">
+                        <button type="submit" name="sinkron_sk13" class="btn btn-success btn-sm fw-bold">
+                            <i class="bi bi-arrow-repeat me-1"></i>Sinkronkan SK-PKTJ 13/2026
+                        </button>
+                    </form>
+                    <a href="manajemen_role.php" class="btn btn-outline-primary btn-sm fw-semibold">
+                        <i class="bi bi-shield-lock me-1"></i>Atur Lingkup Pimpinan &rarr;
+                    </a>
+                </div>
             </div>
 
             <?php if ($pesan_sukses !== ''): ?>

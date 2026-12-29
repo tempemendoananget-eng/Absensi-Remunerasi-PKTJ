@@ -64,14 +64,6 @@ if (isset($koneksi)) {
         `urutan` INT NOT NULL DEFAULT 0
     )");
 
-    $cek_uk = @mysqli_query($koneksi, "SELECT COUNT(*) AS jml FROM `unit_kerja`");
-    if ($cek_uk && ($duk = mysqli_fetch_assoc($cek_uk)) && (int)$duk['jml'] === 0) {
-        mysqli_query($koneksi, "INSERT INTO `unit_kerja` (`id_unit`, `nama_unit`, `parent_id`, `tingkat`, `urutan`) VALUES
-            (1, 'PKTJ Tegal (Seluruh Unit / Direktur & Wadir)', NULL, 1, 1),
-            (2, 'Bagian Umum', 1, 2, 2),
-            (3, 'Bagian Akademik & Ketarunaan', 1, 2, 3)");
-    }
-
     $cek_col_peg_unit = @mysqli_query($koneksi, "SHOW COLUMNS FROM `pegawai` LIKE 'id_unit'");
     if ($cek_col_peg_unit && mysqli_num_rows($cek_col_peg_unit) === 0) {
         @mysqli_query($koneksi, "ALTER TABLE `pegawai` ADD COLUMN `id_unit` INT DEFAULT NULL");
@@ -86,6 +78,12 @@ if (isset($koneksi)) {
         if ($cek_col_adm_unit && mysqli_num_rows($cek_col_adm_unit) === 0) {
             @mysqli_query($koneksi, "ALTER TABLE `admin` ADD COLUMN `id_unit_kelola` INT DEFAULT NULL");
         }
+    }
+
+    $cek_uk = @mysqli_query($koneksi, "SELECT COUNT(*) AS jml FROM `unit_kerja`");
+    if ($cek_uk && ($duk = mysqli_fetch_assoc($cek_uk)) && (int)$duk['jml'] <= 3) {
+        include_once __DIR__ . '/sk13_unit_sync.php';
+        terapkanStrukturSK13($koneksi, false);
     }
 }
 

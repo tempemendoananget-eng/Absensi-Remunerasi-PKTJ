@@ -32,8 +32,9 @@ foreach ($pgw_notif_items as $ni) {
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-<link rel="icon" type="image/png" href="../assets/img/ikon_siap_pktj.png">
-<link rel="apple-touch-icon" href="../assets/img/ikon_siap_pktj.png">
+<?php $ikon_siap_pgw_v = @filemtime(__DIR__ . '/../assets/img/ikon_siap_pktj.png') ?: 1; ?>
+<link rel="icon" type="image/png" href="../assets/img/ikon_siap_pktj.png?v=<?= $ikon_siap_pgw_v; ?>">
+<link rel="apple-touch-icon" href="../assets/img/ikon_siap_pktj.png?v=<?= $ikon_siap_pgw_v; ?>">
 <style>
     @keyframes siapFloatPgw {
         0%, 100% { transform: translateY(0px); }
@@ -259,7 +260,7 @@ foreach ($pgw_notif_items as $ni) {
         <button type="button" class="btn btn-sm border-0 p-1 px-2 text-white" style="background: rgba(255,255,255,0.18);" onclick="togglePgwSidebarMobile()" aria-label="Buka Menu">
             <i class="bi bi-list fs-4"></i>
         </button>
-        <img src="../assets/img/ikon_siap_pktj.png" alt="SIAP PKTJ" class="pgw-brand-img" style="width: 32px; height: 32px; border-radius: 8px;">
+        <img src="../assets/img/ikon_siap_pktj.png?v=<?= $ikon_siap_pgw_v; ?>" alt="SIAP PKTJ" class="pgw-brand-img" style="width: 32px; height: 32px; border-radius: 8px;">
         <a href="dashboard.php" class="text-white text-decoration-none lh-1">
             <div class="fw-bold" style="font-size: 0.95rem;">SIAP PKTJ</div>
             <small class="opacity-75" style="font-size: 0.7rem;">Portal Pegawai</small>
@@ -310,7 +311,7 @@ foreach ($pgw_notif_items as $ni) {
     <!-- Brand & Notifikasi -->
     <div class="d-flex justify-content-between align-items-center pb-3 mb-2 border-bottom border-light border-opacity-25 flex-shrink-0">
         <a href="dashboard.php" class="d-flex align-items-center gap-2 text-white text-decoration-none">
-            <img src="../assets/img/ikon_siap_pktj.png" alt="SIAP PKTJ" class="pgw-brand-img">
+            <img src="../assets/img/ikon_siap_pktj.png?v=<?= $ikon_siap_pgw_v; ?>" alt="SIAP PKTJ" class="pgw-brand-img">
             <span class="lh-1">
                 <span class="d-block fw-bold" style="font-size: 1rem;">SIAP PKTJ</span>
                 <small class="d-block opacity-75" style="font-size: 0.7rem;">Portal Pegawai</small>

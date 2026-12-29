@@ -1261,17 +1261,12 @@ $peng_beranda = ambilPengumumanUntukPegawai($koneksi, $pegawai ?: ['id_pegawai' 
                                     <a href="pengajuan.php" class="btn btn-outline-primary btn-sm rounded-pill px-3 fw-semibold">Buka Menu Pengajuan &rarr;</a>
                                 </div>
                                 <div class="mb-3">
-                                    <label class="form-label fw-semibold">Status Kehadiran</label>
-                                    <select name="status_kerja" id="status_kerja" class="form-select" onchange="aturTampilanStatus()" required>
-                                        <option value="WFO">WFO — Hadir di Kampus</option>
-                                        <option value="WFH">WFH — Pengajuan Work From Home</option>
-                                        <option value="WFA">WFA — Pengajuan Work From Anywhere</option>
-                                        <option value="Dinas Luar">Dinas Luar</option>
-                                        <option value="Dinas Dalam">Dinas Dalam</option>
-                                        <option value="Izin">Izin</option>
-                                        <option value="Sakit">Sakit</option>
-                                        <option value="Cuti">Cuti</option>
-                                    </select>
+                                    <label class="form-label fw-semibold d-flex justify-content-between align-items-center">
+                                        <span>Status Kehadiran</span>
+                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle fw-normal">Absen Harian Kampus</span>
+                                    </label>
+                                    <input type="hidden" name="status_kerja" id="status_kerja" value="WFO">
+                                    <input type="text" class="form-control bg-light fw-semibold" value="WFO — Hadir di Kampus" readonly>
                                 </div>
 
                                 <div class="mb-3" id="blok_jadwal_kerja">

@@ -10,6 +10,7 @@ if (empty($_SESSION['status']) or $_SESSION['status'] !== 'login' or empty($_SES
 
 date_default_timezone_set('Asia/Jakarta');
 $id_pegawai = (int)$_SESSION['id_pegawai'];
+$halaman_remunerasi_only = !empty($halaman_remunerasi_only);
 $bulan      = str_pad((string)((int)($_GET['bulan'] ?? date('m'))), 2, '0', STR_PAD_LEFT);
 $tahun      = (int)($_GET['tahun'] ?? date('Y'));
 
@@ -532,7 +533,7 @@ $persen_p2_bln = round($rem_detail['pot_terlambat'] + $rem_detail['pot_disiplin_
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Daftar Absensi Saya - SIAP PKTJ</title>
+    <title><?= $halaman_remunerasi_only ? 'Rincian Remunerasi (SKPK / P2)' : 'Daftar Absensi Saya'; ?> - SIAP PKTJ</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
 </head>
 <body>
@@ -541,24 +542,39 @@ $persen_p2_bln = round($rem_detail['pot_terlambat'] + $rem_detail['pot_disiplin_
 <div class="container pb-5">
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
         <div>
-            <h4 class="fw-bold mb-0">Daftar Riwayat Kehadiran Saya</h4>
-            <small class="text-muted">Pantau jam masuk, jam pulang (Fingerspot &amp; portal), serta status Shift Lintas Hari</small>
+            <?php if ($halaman_remunerasi_only): ?>
+                <h4 class="fw-bold mb-0">Rincian Remunerasi (SKPK / P2)</h4>
+                <small class="text-muted">Detail jabatan, nilai kinerja, unsur pengurang, dan capaian akhir P2 Anda</small>
+            <?php else: ?>
+                <h4 class="fw-bold mb-0">Daftar Riwayat Kehadiran Saya</h4>
+                <small class="text-muted">Pantau jam masuk, jam pulang, status kehadiran, serta laporan harian WFH/WFA</small>
+            <?php endif; ?>
         </div>
-        <form method="GET" class="d-flex gap-2">
-            <select name="bulan" class="form-select form-select-sm">
+        <form method="GET" class="d-flex flex-wrap gap-2">
+            <select name="bulan" class="form-select form-select-sm" style="width:auto;">
                 <?php foreach ($nama_bulan as $k => $v): ?>
                     <option value="<?= $k; ?>" <?= $bulan == $k ? 'selected' : ''; ?>><?= $v; ?></option>
                 <?php endforeach; ?>
             </select>
-            <select name="tahun" class="form-select form-select-sm">
+            <select name="tahun" class="form-select form-select-sm" style="width:auto;">
                 <?php for ($y = date('Y'); $y >= date('Y') - 2; $y--): ?>
                     <option value="<?= $y; ?>" <?= $tahun == $y ? 'selected' : ''; ?>><?= $y; ?></option>
                 <?php endfor; ?>
             </select>
             <button type="submit" class="btn btn-primary btn-sm fw-bold px-3">Tampilkan</button>
+            <?php if ($halaman_remunerasi_only): ?>
+                <a href="riwayat_absensi.php?bulan=<?= urlencode($bulan); ?>&tahun=<?= urlencode((string)$tahun); ?>" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-calendar-check me-1"></i>Daftar Absensi
+                </a>
+            <?php else: ?>
+                <a href="remunerasi.php?bulan=<?= urlencode($bulan); ?>&tahun=<?= urlencode((string)$tahun); ?>" class="btn btn-outline-primary btn-sm fw-semibold">
+                    <i class="bi bi-cash-coin me-1"></i>Rincian P2 &rarr;
+                </a>
+            <?php endif; ?>
         </form>
     </div>
 
+    <?php if (!$halaman_remunerasi_only): ?>
     <!-- Ringkasan Kehadiran & Jam Kerja Bulanan -->
     <div class="row g-3 mb-3">
         <div class="<?= $izin_tampil_p2 ? 'col-6 col-lg-3' : 'col-6 col-md-4'; ?>">
@@ -624,6 +640,9 @@ $persen_p2_bln = round($rem_detail['pot_terlambat'] + $rem_detail['pot_disiplin_
         </div>
     </div>
 
+    <?php endif; ?>
+
+    <?php if ($halaman_remunerasi_only): ?>
     <!-- Detail Pegawai & Rincian Data Remunerasi (SKPK) -->
     <div id="rincian-remunerasi" class="card card-modern mb-4 border-start border-4 border-primary">
         <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -714,6 +733,9 @@ $persen_p2_bln = round($rem_detail['pot_terlambat'] + $rem_detail['pot_disiplin_
         </div>
     </div>
 
+    <?php endif; ?>
+
+    <?php if (!$halaman_remunerasi_only): ?>
     <?php if (!empty($_SESSION['flash_riw_ok'])): ?>
         <div class="alert alert-success alert-dismissible fade show py-2 small">✓ <?= htmlspecialchars($_SESSION['flash_riw_ok']); ?><button type="button" class="btn-close py-2" data-bs-dismiss="alert"></button></div>
         <?php unset($_SESSION['flash_riw_ok']); ?>
@@ -861,7 +883,9 @@ $persen_p2_bln = round($rem_detail['pot_terlambat'] + $rem_detail['pot_disiplin_
             </div>
         </div>
     </div>
+    <?php endif; ?>
 </div>
+<?php if (!$halaman_remunerasi_only): ?>
 <div class="modal fade" id="modalDriveRiw" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow">
@@ -911,5 +935,6 @@ function bukaModalDriveRiw(tgl, tglFmt, jenis, linkSkrg, stLap) {
     new bootstrap.Modal(document.getElementById('modalDriveRiw')).show();
 }
 </script>
+<?php endif; ?>
 </body>
 </html>

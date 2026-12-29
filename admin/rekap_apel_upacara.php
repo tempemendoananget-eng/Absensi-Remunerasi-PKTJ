@@ -839,7 +839,14 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                         Ketentuan Potongan: <strong>Apel = 0,50% / WFO</strong> &bull; <strong>Upacara = 1,00% / WFO</strong> &bull; Otomatis tersinkron ke menu <strong>Remunerasi (SKPK)</strong>
                     </small>
                 </div>
-                <div class="d-flex flex-wrap gap-2">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <form method="GET" class="d-flex align-items-center gap-1 m-0">
+                        <input type="month" name="periode" class="form-control form-control-sm" style="width: 145px;" value="<?= htmlspecialchars($periode); ?>">
+                        <button type="submit" class="btn btn-outline-primary btn-sm fw-bold">Pilih</button>
+                    </form>
+                    <button type="button" class="btn btn-outline-secondary btn-sm fw-bold text-nowrap" data-bs-toggle="collapse" data-bs-target="#panelKontrolApel" aria-expanded="<?= empty($jadwal_list) ? 'true' : 'false'; ?>">
+                        <i class="bi bi-sliders me-1"></i>Pengaturan &amp; Jadwal
+                    </button>
                     <a href="sanggah_apel_upacara.php?periode=<?= urlencode($periode); ?>" class="btn btn-warning text-dark btn-sm fw-bold px-3">
                         <i class="bi bi-exclamation-triangle me-1"></i>Verifikasi Sanggah Apel
                     </a>
@@ -856,7 +863,8 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                 <div class="alert alert-danger alert-dismissible fade show no-print"><?= $flash_error; ?><button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
             <?php } ?>
 
-            <!-- Pengaturan Sistem Absen Apel & Upacara (Web vs Finger) -->
+            <!-- Pengaturan Sistem Absen Apel & Upacara (Web vs Finger) - Bisa Dilipat -->
+            <div class="collapse <?= empty($jadwal_list) ? 'show' : ''; ?> no-print" id="panelKontrolApel">
             <div class="card border-0 shadow-sm mb-3 no-print">
                 <div class="card-body py-2 px-3">
                     <form method="POST" class="row g-2 align-items-center">
@@ -1075,6 +1083,7 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                 </div>
             </div>
             <?php } ?>
+            </div>
             <?php } ?>
 
             <!-- Tabel Rekap Matriks Apel & Upacara dengan Matrix Scroll & Freeze Column -->

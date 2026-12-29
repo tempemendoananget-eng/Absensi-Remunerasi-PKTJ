@@ -796,15 +796,15 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
             }
         }
         .aksi-pegawai-wrap {
-            display: flex;
-            flex-wrap: wrap;
+            display: inline-flex;
+            align-items: center;
             gap: 4px;
             justify-content: flex-end;
-            min-width: 195px;
+            min-width: 128px;
         }
         .aksi-pegawai-wrap .btn {
-            padding: 0.2rem 0.48rem;
-            font-size: 11.5px;
+            padding: 0.22rem 0.52rem;
+            font-size: 12px;
             line-height: 1.25;
         }
     </style>
@@ -981,7 +981,7 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                                     <th class="text-center">Pola Kerja</th>
                                     <th class="text-center">% Bobot</th>
                                     <th>Ket. Khusus SKPK</th>
-                                    <th class="text-end pe-3" width="210">Aksi</th>
+                                    <th class="text-end pe-3" width="145">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -1030,7 +1030,7 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                                             </td>
                                             <td class="text-center fw-bold"><?= number_format((float)($p['bobot_pedoman'] ?? 100), 0); ?>%</td>
                                             <td><?= !empty($ket_khusus) ? htmlspecialchars(implode(', ', $ket_khusus)) : '-'; ?></td>
-                                            <td class="text-end pe-3">
+                                            <td class="text-end pe-3 text-nowrap">
                                                 <div class="aksi-pegawai-wrap">
                                                     <button type="button" class="btn btn-outline-primary"
                                                         onclick='bukaModalEditPegawai(<?= json_encode([
@@ -1046,23 +1046,40 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                                                             "is_tugas_belajar" => $is_tubel ? 1 : 0,
                                                             "is_ketua_tim" => $is_katim ? 1 : 0
                                                         ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>)'>Edit</button>
-                                                    <a href="data_pegawai.php?reset_pw=<?= (int)$p['id_pegawai']; ?>"
-                                                       class="btn btn-outline-warning fw-semibold"
-                                                       title="Reset Password ke 18 digit NIP"
-                                                       onclick="return confirm('Reset password <?= htmlspecialchars(addslashes($p['nama'])); ?> kembali ke NIP (<?= htmlspecialchars($p['nip']); ?>)?');">Reset PW</a>
-                                                    <button type="button"
-                                                            class="btn btn-outline-secondary"
-                                                            title="Set Password Manual"
-                                                            onclick='bukaModalResetPw(<?= (int)$p["id_pegawai"]; ?>, <?= json_encode($p["nama"], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>, <?= json_encode($p["nip"], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>)'>Set PW</button>
-                                                    <?php if (!empty($p['foto_wajah_master']) || ($p['status_verif_wajah'] ?? 'Belum') !== 'Belum'): ?>
-                                                    <button type="button"
-                                                            class="btn btn-outline-info"
-                                                            title="Reset Data Wajah agar pegawai bisa scan ulang"
-                                                            onclick='konfirmasiResetWajah(<?= (int)$p["id_pegawai"]; ?>, <?= json_encode($p["nama"], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>)'>Reset Wajah</button>
-                                                    <?php endif; ?>
-                                                    <a href="data_pegawai.php?hapus=<?= (int)$p['id_pegawai']; ?>"
-                                                       class="btn btn-outline-danger"
-                                                       onclick="return confirm('Hapus pegawai <?= htmlspecialchars(addslashes($p['nama'])); ?>?');">Hapus</a>
+                                                    <div class="dropdown d-inline-block">
+                                                        <button type="button" class="btn btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false">Lainnya</button>
+                                                        <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="font-size: 12.5px;">
+                                                            <li>
+                                                                <a href="data_pegawai.php?reset_pw=<?= (int)$p['id_pegawai']; ?>"
+                                                                   class="dropdown-item"
+                                                                   onclick="return confirm('Reset password <?= htmlspecialchars(addslashes($p['nama'])); ?> kembali ke NIP (<?= htmlspecialchars($p['nip']); ?>)?');">
+                                                                    <i class="bi bi-arrow-counterclockwise text-warning me-2"></i>Reset PW ke NIP
+                                                                </a>
+                                                            </li>
+                                                            <li>
+                                                                <button type="button" class="dropdown-item"
+                                                                        onclick='bukaModalResetPw(<?= (int)$p["id_pegawai"]; ?>, <?= json_encode($p["nama"], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>, <?= json_encode($p["nip"], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>)'>
+                                                                    <i class="bi bi-key text-secondary me-2"></i>Set PW Manual
+                                                                </button>
+                                                            </li>
+                                                            <?php if (!empty($p['foto_wajah_master']) || ($p['status_verif_wajah'] ?? 'Belum') !== 'Belum'): ?>
+                                                            <li>
+                                                                <button type="button" class="dropdown-item"
+                                                                        onclick='konfirmasiResetWajah(<?= (int)$p["id_pegawai"]; ?>, <?= json_encode($p["nama"], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>)'>
+                                                                    <i class="bi bi-person-bounding-box text-info me-2"></i>Reset Wajah
+                                                                </button>
+                                                            </li>
+                                                            <?php endif; ?>
+                                                            <li><hr class="dropdown-divider my-1"></li>
+                                                            <li>
+                                                                <a href="data_pegawai.php?hapus=<?= (int)$p['id_pegawai']; ?>"
+                                                                   class="dropdown-item text-danger"
+                                                                   onclick="return confirm('Hapus pegawai <?= htmlspecialchars(addslashes($p['nama'])); ?>?');">
+                                                                    <i class="bi bi-trash me-2"></i>Hapus Pegawai
+                                                                </a>
+                                                            </li>
+                                                        </ul>
+                                                    </div>
                                                 </div>
                                             </td>
                                         </tr>

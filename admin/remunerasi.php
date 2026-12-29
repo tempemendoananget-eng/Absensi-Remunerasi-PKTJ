@@ -900,6 +900,13 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                     </small>
                 </div>
                 <div class="d-flex flex-wrap align-items-center gap-2">
+                    <form method="GET" class="d-flex align-items-center gap-1 m-0">
+                        <input type="month" name="periode" class="form-control form-control-sm" style="width: 145px;" value="<?= htmlspecialchars($periode); ?>">
+                        <button type="submit" class="btn btn-outline-primary btn-sm fw-bold">Pilih</button>
+                    </form>
+                    <button type="button" class="btn btn-outline-secondary btn-sm fw-bold text-nowrap" data-bs-toggle="collapse" data-bs-target="#panelKontrolRemun" aria-expanded="false">
+                        <i class="bi bi-sliders me-1"></i>Pengaturan &amp; Import
+                    </button>
                     <?php if (!$is_super_admin) { ?>
                         <span class="badge bg-info text-dark align-self-center px-3 py-2">Mode Pantau (Pimpinan &mdash; Hanya Baca)</span>
                     <?php } ?>
@@ -946,7 +953,8 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                 <div class="alert alert-danger alert-dismissible fade show no-print"><?= $flash_error; ?><button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
             <?php } ?>
 
-            <!-- Alur Kerja Admin 4 Langkah -->
+            <!-- Alur Kerja Admin 4 Langkah (Bisa Dilipat agar Tabel Langsung Lega) -->
+            <div class="collapse no-print" id="panelKontrolRemun">
             <div class="row g-3 mb-4 no-print">
                 <div class="col-md-6 col-xl-3">
                     <div class="card border-0 shadow-sm rounded-3 h-100">
@@ -1075,6 +1083,7 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                         </div>
                     </div>
                 </div>
+            </div>
             </div>
             <?php } ?>
 

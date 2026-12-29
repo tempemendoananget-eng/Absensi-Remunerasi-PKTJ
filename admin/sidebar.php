@@ -160,7 +160,9 @@ $nama_role_tampil = isset($koneksi) ? getNamaRoleAktif($koneksi) : 'Super Admin'
     .siap-brand-img {
         width: 38px;
         height: 38px;
-        object-fit: cover;
+        object-fit: contain;
+        background: #ffffff;
+        padding: 2px;
         border-radius: 10px;
         border: 1.5px solid rgba(255,255,255,0.65);
         box-shadow: 0 3px 10px rgba(0,0,0,0.18);

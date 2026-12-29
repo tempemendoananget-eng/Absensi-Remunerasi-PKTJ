@@ -432,13 +432,8 @@ if (isset($_POST['login'])) {
     <div class="kemenhub-bar"><span></span><span></span><span></span></div>
 
     <?php if ($logo_file != ""): ?>
-    <div class="text-center mb-2 d-flex justify-content-center align-items-center gap-2">
-        <img src="<?= $logo_file; ?>?v=<?= time(); ?>" alt="Logo PKTJ" class="login-logo">
-        <img src="../assets/img/ikon_siap_pktj.jpg" alt="Ikon SIAP PKTJ" class="siap-ikon-anim" style="width: 58px; height: 58px; border-radius: 14px;">
-    </div>
-    <?php else: ?>
     <div class="text-center mb-2">
-        <img src="../assets/img/ikon_siap_pktj.jpg" alt="Ikon SIAP PKTJ" class="siap-ikon-anim">
+        <img src="<?= $logo_file; ?>?v=<?= time(); ?>" alt="Logo PKTJ" class="login-logo">
     </div>
     <?php endif; ?>
     
@@ -477,10 +472,6 @@ if (isset($_POST['login'])) {
             <a href="javascript:void(0)" onclick="bukaModalLupaSandi()" class="link-lupa-sandi">Lupa Kata Sandi?</a>
         </div>
         <button type="submit" name="login" class="btn btn-primary btn-login-bold w-100">Masuk</button>
-        <div class="text-center mt-3" style="font-size: 13px; color: #64748b;">
-            Pegawai baru belum punya akun?
-            <a href="register.php" class="fw-bold text-primary text-decoration-none">Registrasi Akun</a>
-        </div>
     </form>
 
     <div class="login-footer">

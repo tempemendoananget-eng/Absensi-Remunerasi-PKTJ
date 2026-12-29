@@ -370,14 +370,14 @@ foreach ($pgw_notif_items as $ni) {
         <a href="riwayat_absensi.php" class="pgw-nav-item <?= ($pgw_page === 'riwayat_absensi.php') ? 'active' : ''; ?>">
             <i class="bi bi-calendar-check"></i><span>Daftar Absensi</span>
         </a>
-        <a href="remunerasi.php" class="pgw-nav-item <?= ($pgw_page === 'remunerasi.php') ? 'active' : ''; ?>">
-            <i class="bi bi-cash-coin"></i><span>Rincian Remunerasi (P2)</span>
-        </a>
         <a href="apel_upacara.php" class="pgw-nav-item <?= ($pgw_page === 'apel_upacara.php') ? 'active' : ''; ?>">
             <i class="bi bi-flag"></i><span>Apel &amp; Upacara</span>
         </a>
         <a href="sanggah_absensi.php" class="pgw-nav-item <?= ($pgw_page === 'sanggah_absensi.php') ? 'active' : ''; ?>">
             <i class="bi bi-chat-square-text"></i><span>Sanggah Absensi Harian</span>
+        </a>
+        <a href="remunerasi.php" class="pgw-nav-item <?= ($pgw_page === 'remunerasi.php') ? 'active' : ''; ?>">
+            <i class="bi bi-cash-coin"></i><span>Rincian Remunerasi (P2)</span>
         </a>
         <a href="pengumuman.php" class="pgw-nav-item justify-content-between <?= ($pgw_page === 'pengumuman.php') ? 'active' : ''; ?>">
             <span class="d-flex align-items-center gap-2"><i class="bi bi-megaphone"></i><span>Pengumuman</span></span>

@@ -702,9 +702,10 @@ $jml_reguler    = 0;
 $jml_shift      = 0;
 $jml_status     = ['PNS' => 0, 'CPNS' => 0, 'PPPK' => 0, 'BLU' => 0];
 $jml_tubel      = 0;
-$q_peg = mysqli_query($koneksi, "SELECT p.*, j.nama_jabatan, j.kelas_jabatan
+$q_peg = mysqli_query($koneksi, "SELECT p.*, j.nama_jabatan, j.kelas_jabatan, u.nama_unit
                                  FROM pegawai p
                                  LEFT JOIN jabatan j ON p.id_jabatan = j.id_jabatan
+                                 LEFT JOIN unit_kerja u ON p.id_unit = u.id_unit
                                  ORDER BY p.nama ASC");
 if ($q_peg) {
     while ($rp = mysqli_fetch_assoc($q_peg)) {
@@ -1003,7 +1004,12 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                                                 <div class="fw-bold"><?= htmlspecialchars($p['nama']); ?></div>
                                                 <small class="text-muted"><?= htmlspecialchars($p['nip']); ?></small>
                                             </td>
-                                            <td><?= htmlspecialchars($p['nama_jabatan'] ?? '-'); ?></td>
+                                            <td>
+                                                <div><?= htmlspecialchars($p['nama_jabatan'] ?? '-'); ?></div>
+                                                <?php if (!empty($p['nama_unit'])): ?>
+                                                    <small class="text-primary d-block" style="font-size:11px;"><i class="bi bi-diagram-3 me-1"></i><?= htmlspecialchars($p['nama_unit']); ?></small>
+                                                <?php endif; ?>
+                                            </td>
                                             <td class="text-center">
                                                 <span class="badge-kelas d-inline-block">Kelas <?= htmlspecialchars($kelas_tampil); ?></span>
                                             </td>

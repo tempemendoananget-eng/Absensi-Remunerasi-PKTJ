@@ -615,15 +615,18 @@ $where = "WHERE a.tanggal LIKE '$bulan_safe%'";
 $nama_pegawai_terpilih = 'Semua Pegawai';
 $tipe_pegawai_terpilih = 'Reguler';
 $dp_sel = [];
+$sql_scope_rekap = sqlFilterUnitPegawai($koneksi, 'p');
 
 if ($id_peg != '') {
     $id_peg_safe = mysqli_real_escape_string($koneksi, $id_peg);
-    $where .= " AND a.id_pegawai='$id_peg_safe'";
-    $qp_sel = mysqli_query($koneksi, "SELECT p.*, j.nama_jabatan FROM pegawai p LEFT JOIN jabatan j ON p.id_jabatan=j.id_jabatan WHERE p.id_pegawai='$id_peg_safe'");
+    $qp_sel = mysqli_query($koneksi, "SELECT p.*, j.nama_jabatan FROM pegawai p LEFT JOIN jabatan j ON p.id_jabatan=j.id_jabatan WHERE p.id_pegawai='$id_peg_safe' $sql_scope_rekap");
     if ($qp_sel and mysqli_num_rows($qp_sel) > 0) {
+        $where .= " AND a.id_pegawai='$id_peg_safe'";
         $dp_sel = mysqli_fetch_assoc($qp_sel);
         $tipe_pegawai_terpilih = $dp_sel['tipe_kerja'] ?? 'Reguler';
         $nama_pegawai_terpilih = $dp_sel['nama'] . ' (' . $dp_sel['nip'] . ') [' . $tipe_pegawai_terpilih . ']';
+    } else {
+        $id_peg = '';
     }
 }
 
@@ -696,7 +699,6 @@ if ($is_excel) {
     echo "\xEF\xBB\xBF";
 }
 
-$sql_scope_rekap = sqlFilterUnitPegawai($koneksi, 'p');
 $daftar_pegawai = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nama, p.nip, p.tipe_kerja FROM pegawai p WHERE 1=1 $sql_scope_rekap ORDER BY p.nama ASC");
 ?>
 <!DOCTYPE html>

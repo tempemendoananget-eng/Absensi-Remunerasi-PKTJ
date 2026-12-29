@@ -79,12 +79,15 @@ $filter_st    = $_GET['status_verif'] ?? 'Menunggu';
 $filter_jenis = $_GET['jenis'] ?? 'Semua';
 if (!in_array($filter_jenis, ['Semua', 'WFH', 'WFA'], true)) $filter_jenis = 'Semua';
 
+$sql_scope_wfa = sqlFilterUnitPegawai($koneksi, 'p');
+
 // Ringkasan WFH / WFA bulan terpilih
 $cnt_menunggu = 0; $cnt_disetujui = 0; $cnt_laporan_wfa = 0;
-$q_stat = mysqli_query($koneksi, "SELECT status_kerja, status_verif, link_laporan_wfa FROM absensi
-    WHERE tanggal LIKE '$bulan_safe%'
-      AND status_kerja IN ('WFH', 'WFA')
-      AND (keterangan IS NULL OR keterangan NOT LIKE 'Digital Office:%')");
+$q_stat = mysqli_query($koneksi, "SELECT a.status_kerja, a.status_verif, a.link_laporan_wfa FROM absensi a
+    INNER JOIN pegawai p ON a.id_pegawai = p.id_pegawai
+    WHERE a.tanggal LIKE '$bulan_safe%'
+      AND a.status_kerja IN ('WFH', 'WFA')
+      AND (a.keterangan IS NULL OR a.keterangan NOT LIKE 'Digital Office:%') $sql_scope_wfa");
 if ($q_stat) {
     while ($rs = mysqli_fetch_assoc($q_stat)) {
         $sv = !empty($rs['status_verif']) ? $rs['status_verif'] : 'Menunggu';
@@ -96,7 +99,7 @@ if ($q_stat) {
     }
 }
 
-$where_verif = "WHERE a.tanggal LIKE '$bulan_safe%' AND a.status_kerja IN ('WFH', 'WFA') AND (a.keterangan IS NULL OR a.keterangan NOT LIKE 'Digital Office:%')";
+$where_verif = "WHERE a.tanggal LIKE '$bulan_safe%' AND a.status_kerja IN ('WFH', 'WFA') AND (a.keterangan IS NULL OR a.keterangan NOT LIKE 'Digital Office:%') $sql_scope_wfa";
 if ($filter_jenis !== 'Semua') {
     $jns_safe = mysqli_real_escape_string($koneksi, $filter_jenis);
     $where_verif .= " AND a.status_kerja = '$jns_safe'";

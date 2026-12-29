@@ -60,12 +60,15 @@ $status_wajib_list = "'Cuti', 'Dinas Luar', 'Dinas Dalam', 'Izin', 'Sakit'";
 // Pastikan data hasil Import Digital Office tidak terbawa ke antrean verifikasi berkas
 mysqli_query($koneksi, "UPDATE absensi SET status_verif='Disetujui' WHERE keterangan LIKE 'Digital Office:%' AND (status_verif IS NULL OR status_verif = '' OR status_verif = 'Menunggu')");
 
+$sql_scope_vf = sqlFilterUnitPegawai($koneksi, 'p');
+
 // Hitung ringkasan antrean bulan terpilih
 $cnt_menunggu = 0; $cnt_disetujui = 0; $cnt_tanpa_berkas = 0;
-$q_stat = mysqli_query($koneksi, "SELECT status_verif, file_dukung FROM absensi 
-    WHERE tanggal LIKE '$bulan_safe%' 
-    AND (status_kerja IN ($status_wajib_list) OR status IN ($status_wajib_list))
-    AND (keterangan IS NULL OR keterangan NOT LIKE 'Digital Office:%')");
+$q_stat = mysqli_query($koneksi, "SELECT a.status_verif, a.file_dukung FROM absensi a
+    INNER JOIN pegawai p ON a.id_pegawai = p.id_pegawai
+    WHERE a.tanggal LIKE '$bulan_safe%' 
+    AND (a.status_kerja IN ($status_wajib_list) OR a.status IN ($status_wajib_list))
+    AND (a.keterangan IS NULL OR a.keterangan NOT LIKE 'Digital Office:%') $sql_scope_vf");
 if ($q_stat) {
     while ($rs = mysqli_fetch_assoc($q_stat)) {
         $sv = !empty($rs['status_verif']) ? $rs['status_verif'] : 'Menunggu';
@@ -79,7 +82,7 @@ if ($q_stat) {
 }
 
 // Query daftar pengajuan sesuai filter
-$where_verif = "WHERE a.tanggal LIKE '$bulan_safe%' AND (a.status_kerja IN ($status_wajib_list) OR a.status IN ($status_wajib_list)) AND (a.keterangan IS NULL OR a.keterangan NOT LIKE 'Digital Office:%')";
+$where_verif = "WHERE a.tanggal LIKE '$bulan_safe%' AND (a.status_kerja IN ($status_wajib_list) OR a.status IN ($status_wajib_list)) AND (a.keterangan IS NULL OR a.keterangan NOT LIKE 'Digital Office:%') $sql_scope_vf";
 if ($filter_st === 'Menunggu') {
     $where_verif .= " AND (a.status_verif IS NULL OR a.status_verif = '' OR a.status_verif = 'Menunggu')";
 } elseif ($filter_st === 'Disetujui') {

@@ -1062,7 +1062,8 @@ if ($cek_col_p2v and mysqli_num_rows($cek_col_p2v) > 0) {
 
 <?php
 include_once __DIR__ . '/../config/pengumuman_helper.php';
-$peng_beranda = ambilPengumumanUntukPegawai($koneksi, $pegawai ?: ['id_pegawai' => $id_pegawai], true, 3);
+$peng_beranda_all = ambilPengumumanUntukPegawai($koneksi, $pegawai ?: ['id_pegawai' => $id_pegawai], true, 10);
+$peng_beranda = array_slice(array_values(array_filter($peng_beranda_all, fn($pb) => (int)($pb['sudah_dibaca'] ?? 0) === 0)), 0, 3);
 ?>
 
 <div class="container pb-5">

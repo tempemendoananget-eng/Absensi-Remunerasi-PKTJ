@@ -150,7 +150,23 @@ $nama_role_tampil = isset($koneksi) ? getNamaRoleAktif($koneksi) : 'Super Admin'
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+<link rel="icon" type="image/jpeg" href="../assets/img/ikon_siap_pktj.jpg">
+<link rel="apple-touch-icon" href="../assets/img/ikon_siap_pktj.jpg">
 <style>
+    @keyframes siapFloat {
+        0%, 100% { transform: translateY(0px); }
+        50% { transform: translateY(-2px); }
+    }
+    .siap-brand-img {
+        width: 38px;
+        height: 38px;
+        object-fit: cover;
+        border-radius: 10px;
+        border: 1.5px solid rgba(255,255,255,0.65);
+        box-shadow: 0 3px 10px rgba(0,0,0,0.18);
+        animation: siapFloat 3.6s ease-in-out infinite;
+        flex-shrink: 0;
+    }
     @media screen {
         body {
             font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif !important;
@@ -426,6 +442,7 @@ $nama_role_tampil = isset($koneksi) ? getNamaRoleAktif($koneksi) : 'Super Admin'
         <button type="button" class="btn btn-sm border-0 p-1 px-2" onclick="toggleAdminSidebarMobile()" style="background: rgba(255,255,255,0.18); color: <?= htmlspecialchars($tema_teks); ?>;">
             <i class="bi bi-list fs-4"></i>
         </button>
+        <img src="../assets/img/ikon_siap_pktj.jpg" alt="SIAP PKTJ" class="siap-brand-img" style="width: 32px; height: 32px; border-radius: 8px;">
         <div class="lh-1">
             <div class="fw-bold" style="font-size: 0.95rem;">SIAP PKTJ</div>
             <small style="font-size: 0.7rem; opacity: 0.85;"><?= htmlspecialchars($nama_role_tampil); ?></small>
@@ -439,11 +456,13 @@ $nama_role_tampil = isset($koneksi) ? getNamaRoleAktif($koneksi) : 'Super Admin'
 
 <div id="adminSidebarDrawer" class="col-md-2 sidebar p-3 d-flex flex-column no-print" style="background-color: <?= htmlspecialchars($tema_menu); ?> !important; color: <?= htmlspecialchars($tema_teks); ?> !important;">
     <!-- 1. Header Atas (Tetap) -->
-    <div class="d-flex justify-content-between align-items-start pb-2 mb-2 border-bottom border-light border-opacity-25 flex-shrink-0">
-        <div>
-            <h5 class="fw-bold mb-0"><i class="bi bi-shield-check me-1"></i>SIAP PKTJ</h5>
-            <small class="d-block" style="opacity: 0.82;">Sistem Absensi Pegawai</small>
-            <small class="d-block" style="font-size: 11px; opacity: 0.75;">Panel Administrator</small>
+    <div class="d-flex justify-content-between align-items-center pb-2 mb-2 border-bottom border-light border-opacity-25 flex-shrink-0">
+        <div class="d-flex align-items-center gap-2">
+            <img src="../assets/img/ikon_siap_pktj.jpg" alt="SIAP PKTJ" class="siap-brand-img">
+            <div class="lh-sm">
+                <h5 class="fw-bold mb-0" style="font-size: 1rem;">SIAP PKTJ</h5>
+                <small class="d-block" style="font-size: 11px; opacity: 0.82;">Panel Administrator</small>
+            </div>
         </div>
         <button type="button" class="btn btn-sm d-md-none border-0 p-1" onclick="toggleAdminSidebarMobile()" style="color: <?= htmlspecialchars($tema_teks); ?>;">
             <i class="bi bi-x-lg"></i>

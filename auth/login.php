@@ -126,6 +126,8 @@ if (isset($_POST['login'])) {
     <meta name="description" content="Portal Login SIAP PKTJ — Sistem Informasi Absensi Pegawai dan Remunerasi Politeknik Keselamatan Transportasi Jalan (PKTJ) Tegal.">
     <meta name="robots" content="index, follow">
     <link rel="canonical" href="https://siap.pktj.ac.id/auth/login.php">
+    <link rel="icon" type="image/jpeg" href="../assets/img/ikon_siap_pktj.jpg">
+    <link rel="apple-touch-icon" href="../assets/img/ikon_siap_pktj.jpg">
     <meta property="og:type" content="website">
     <meta property="og:title" content="Login - SIAP (Sistem Absensi Pegawai PKTJ)">
     <meta property="og:description" content="Portal Login SIAP PKTJ — Sistem Informasi Absensi Pegawai dan Remunerasi Politeknik Keselamatan Transportasi Jalan Tegal.">
@@ -409,6 +411,19 @@ if (isset($_POST['login'])) {
             from { opacity: 0; transform: scale(0.93); }
             to { opacity: 1; transform: scale(1); }
         }
+        @keyframes siapFloat {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-4px); }
+        }
+        .siap-ikon-anim {
+            width: 78px;
+            height: 78px;
+            object-fit: cover;
+            border-radius: 18px;
+            box-shadow: 0 8px 22px rgba(15, 76, 129, 0.28);
+            border: 2px solid rgba(255, 255, 255, 0.9);
+            animation: siapFloat 3.4s ease-in-out infinite;
+        }
     </style>
 </head>
 <body>
@@ -417,8 +432,13 @@ if (isset($_POST['login'])) {
     <div class="kemenhub-bar"><span></span><span></span><span></span></div>
 
     <?php if ($logo_file != ""): ?>
-    <div class="text-center mb-2">
+    <div class="text-center mb-2 d-flex justify-content-center align-items-center gap-2">
         <img src="<?= $logo_file; ?>?v=<?= time(); ?>" alt="Logo PKTJ" class="login-logo">
+        <img src="../assets/img/ikon_siap_pktj.jpg" alt="Ikon SIAP PKTJ" class="siap-ikon-anim" style="width: 58px; height: 58px; border-radius: 14px;">
+    </div>
+    <?php else: ?>
+    <div class="text-center mb-2">
+        <img src="../assets/img/ikon_siap_pktj.jpg" alt="Ikon SIAP PKTJ" class="siap-ikon-anim">
     </div>
     <?php endif; ?>
     

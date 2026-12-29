@@ -69,6 +69,8 @@ if (isset($_POST['register_pegawai'])) {
     <meta name="description" content="Halaman Registrasi Akun Pegawai SIAP PKTJ — Sistem Informasi Absensi Pegawai dan Remunerasi Politeknik Keselamatan Transportasi Jalan.">
     <meta name="robots" content="index, follow">
     <link rel="canonical" href="https://siap.pktj.ac.id/auth/register.php">
+    <link rel="icon" type="image/jpeg" href="../assets/img/ikon_siap_pktj.jpg">
+    <link rel="apple-touch-icon" href="../assets/img/ikon_siap_pktj.jpg">
     <title>Registrasi Akun Pegawai - SIAP PKTJ</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
@@ -98,7 +100,8 @@ if (isset($_POST['register_pegawai'])) {
 <body>
 <div class="reg-card">
     <div class="text-center mb-3">
-        <span class="badge bg-primary-subtle text-primary px-3 py-2 rounded-pill fw-bold mb-2">SIAP PKTJ</span>
+        <img src="../assets/img/ikon_siap_pktj.jpg" alt="Ikon SIAP PKTJ" style="width: 68px; height: 68px; object-fit: cover; border-radius: 16px; box-shadow: 0 6px 16px rgba(15,76,129,0.22);" class="mb-2 d-block mx-auto">
+        <span class="badge bg-primary-subtle text-primary px-3 py-1 rounded-pill fw-bold mb-2">SIAP PKTJ</span>
         <h4 class="fw-bold mb-1">Registrasi Akun Pegawai</h4>
         <p class="text-muted small mb-0">Pendaftaran akun baru memerlukan verifikasi &amp; persetujuan Admin sebelum dapat digunakan.</p>
     </div>

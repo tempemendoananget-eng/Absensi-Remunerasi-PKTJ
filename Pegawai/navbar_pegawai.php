@@ -374,7 +374,7 @@ foreach ($pgw_notif_items as $ni) {
             <i class="bi bi-flag"></i><span>Apel &amp; Upacara</span>
         </a>
         <a href="sanggah_absensi.php" class="pgw-nav-item <?= ($pgw_page === 'sanggah_absensi.php') ? 'active' : ''; ?>">
-            <i class="bi bi-chat-square-text"></i><span>Sanggah</span>
+            <i class="bi bi-chat-square-text"></i><span>Sanggah Absensi Harian</span>
         </a>
         <a href="pengumuman.php" class="pgw-nav-item justify-content-between <?= ($pgw_page === 'pengumuman.php') ? 'active' : ''; ?>">
             <span class="d-flex align-items-center gap-2"><i class="bi bi-megaphone"></i><span>Pengumuman</span></span>
@@ -538,7 +538,7 @@ foreach ($pgw_notif_items as $ni) {
                 </div>
                 <div class="mb-3">
                     <div class="fw-bold text-primary"><i class="bi bi-3-circle-fill me-1"></i>Kendala / Lupa Absen (Sanggah)</div>
-                    <div class="text-muted">Untuk kendala absensi harian ajukan lewat menu <strong>Sanggah</strong>. Untuk kendala/lupa absen Apel atau Upacara ajukan lewat <strong>Apel &amp; Upacara &rarr; Form Sanggah</strong> disertai bukti.</div>
+                    <div class="text-muted">Untuk kendala absensi harian ajukan lewat menu <strong>Sanggah Absensi Harian</strong>. Untuk kendala/lupa absen Apel atau Upacara ajukan lewat <strong>Apel &amp; Upacara &rarr; Form Sanggah</strong> disertai bukti.</div>
                 </div>
                 <div class="mb-3">
                     <div class="fw-bold text-primary"><i class="bi bi-4-circle-fill me-1"></i>Cek Jam Kerja &amp; Rincian Remunerasi</div>

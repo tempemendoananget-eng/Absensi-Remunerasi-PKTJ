@@ -568,6 +568,7 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
         <?php include 'sidebar.php'; ?>
 
         <div class="col-md-10 p-4" style="min-width: 0;">
+            <?php if ($is_super_admin) { ?>
             <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
                 <div>
                     <div class="d-flex align-items-center gap-2 mb-1">
@@ -645,9 +646,12 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
             </div>
 
             <!-- Tabel Input Nilai Kinerja Pegawai -->
+            <?php } ?>
             <div class="card border-0 shadow-sm">
+                <?php if ($is_super_admin) { ?>
                 <form method="POST">
                     <input type="hidden" name="periode" value="<?= htmlspecialchars($periode); ?>">
+                <?php } ?>
                     <div class="card-header bg-white py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
                         <div class="d-flex flex-wrap align-items-center gap-2">
                             <span class="fw-bold">Daftar Penilaian Kinerja — <?= htmlspecialchars($teks_bulan); ?></span>
@@ -658,7 +662,12 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                                 <option value="Dosen">Dosen (Maks 200%)</option>
                             </select>
                         </div>
-                        <?php if (!$is_archived) { ?>
+                        <?php if (!$is_super_admin) { ?>
+                            <form method="GET" class="d-flex align-items-center gap-1 m-0">
+                                <input type="month" name="periode" class="form-control form-control-sm" style="width: 150px;" value="<?= htmlspecialchars($periode); ?>">
+                                <button type="submit" class="btn btn-primary btn-sm fw-bold">Tampilkan</button>
+                            </form>
+                        <?php } elseif (!$is_archived) { ?>
                             <div class="d-flex align-items-center gap-2 flex-wrap">
                                 <span id="statusAutoSaveKinerja" class="badge bg-success-subtle text-success border border-success-subtle py-2 px-2">
                                     <i class="bi bi-cloud-check me-1"></i>Auto-Save Aktif
@@ -769,7 +778,7 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                             </table>
                         </div>
                     </div>
-                </form>
+                <?php if ($is_super_admin) { ?></form><?php } ?>
             </div>
         </div>
     </div>

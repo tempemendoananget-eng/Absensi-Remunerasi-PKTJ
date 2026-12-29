@@ -830,7 +830,7 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
         <?php if (!$is_excel) { include 'sidebar.php'; } ?>
 
         <div class="<?= $is_excel ? 'col-12' : 'col-md-10 p-4'; ?>" style="min-width: 0;">
-            <?php if (!$is_excel) { ?>
+            <?php if (!$is_excel && $is_super_admin) { ?>
             <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2 no-print">
                 <div>
                     <h4 class="fw-bold mb-1">Rekap Finger Apel &amp; Upacara (Terhubung SKPK)</h4>
@@ -1077,15 +1077,26 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
             <?php } ?>
 
             <!-- Tabel Rekap Matriks Apel & Upacara dengan Matrix Scroll & Freeze Column -->
+            <?php if ($is_super_admin) { ?>
             <form method="POST">
                 <input type="hidden" name="periode" value="<?= htmlspecialchars($periode); ?>">
+            <?php } ?>
                 <div class="card border-0 shadow-sm bg-white">
                     <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
                         <div>
                             <h6 class="fw-bold mb-0">REKAP FINGER APEL DAN UPACARA &mdash; BULAN <?= $teks_bulan; ?> <?= $tahun_sel; ?></h6>
                             <small class="text-muted">Geser tabel ke samping untuk melihat seluruh tanggal pelaksanaan (kolom No &amp; Nama terkunci otomatis).</small>
                         </div>
-                        <?php if (!$is_excel && !empty($jadwal_list)) { ?>
+                        <?php if (!$is_excel && !$is_super_admin) { ?>
+                        <div class="d-flex align-items-center gap-2 flex-wrap no-print">
+                            <form method="GET" class="d-flex align-items-center gap-1 m-0">
+                                <input type="month" name="periode" class="form-control form-control-sm" style="width: 150px;" value="<?= htmlspecialchars($periode); ?>">
+                                <button type="submit" class="btn btn-primary btn-sm fw-bold">Pilih</button>
+                            </form>
+                            <a href="rekap_apel_upacara.php?periode=<?= urlencode($periode); ?>&export=excel" class="btn btn-success btn-sm fw-bold text-nowrap">Export Excel</a>
+                            <button type="button" onclick="window.print()" class="btn btn-dark btn-sm fw-bold text-nowrap">Cetak</button>
+                        </div>
+                        <?php } elseif (!$is_excel && $is_super_admin && !empty($jadwal_list)) { ?>
                         <div class="d-flex align-items-center gap-2 flex-wrap no-print">
                             <span id="statusAutoSaveApel" class="badge bg-success-subtle text-success border border-success-subtle py-2 px-2">
                                 <i class="bi bi-cloud-check me-1"></i>Auto-Save Aktif
@@ -1158,7 +1169,7 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
 
                                                 echo "<td class='text-center {$cls_sel}'>";
                                                 echo "<div>" . htmlspecialchars($sel['teks']) . "</div>";
-                                                if (!$is_excel) {
+                                                if (!$is_excel && $is_super_admin) {
                                                     echo "<select name='status_sel[{$id_j}][{$id_p}]' onchange=\"ubahStatusApelSel(this, {$id_j}, {$id_p})\" class='form-select form-select-sm mt-1 py-0 px-1 no-print' style='font-size:10px;'>";
                                                     echo "<option value='Otomatis'" . ($ov_cur === 'Otomatis' ? ' selected' : '') . ">Auto</option>";
                                                     echo "<option value='Hadir'" . ($ov_cur === 'Hadir' ? ' selected' : '') . ">Hadir (0%)</option>";
@@ -1189,7 +1200,7 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                         </div>
                     </div>
                 </div>
-            </form>
+            <?php if ($is_super_admin) { ?></form><?php } ?>
         </div>
     </div>
 </div>

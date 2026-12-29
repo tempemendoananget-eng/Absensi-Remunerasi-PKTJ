@@ -3,7 +3,7 @@ session_start();
 include '../config/koneksi.php';
 header('Content-Type: application/json');
 
-if (!isset($_SESSION['role']) or $_SESSION['role'] != 'pegawai') {
+if (empty($_SESSION['status']) or $_SESSION['status'] !== 'login' or empty($_SESSION['id_pegawai'])) {
     echo json_encode(['error' => 'Unauthorized']);
     exit;
 }

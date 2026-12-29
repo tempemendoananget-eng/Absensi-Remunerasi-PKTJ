@@ -4,7 +4,7 @@ include '../config/koneksi.php';
 include '../config/apel_upacara_helper.php';
 include '../config/keamanan_absensi.php';
 
-if (!isset($_SESSION['role']) or $_SESSION['role'] != 'pegawai') {
+if (empty($_SESSION['status']) or $_SESSION['status'] !== 'login' or empty($_SESSION['id_pegawai'])) {
     header("Location: ../auth/login.php");
     exit;
 }

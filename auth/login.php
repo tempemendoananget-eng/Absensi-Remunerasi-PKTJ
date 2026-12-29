@@ -90,20 +90,13 @@ if (isset($_POST['login'])) {
                     $_SESSION['nip']        = $data['nip'];
                     $_SESSION['nama']       = $data['nama'];
                     $_SESSION['kode_role']  = $kode_role_peg;
+                    $_SESSION['role']       = 'pegawai';
                     $_SESSION['status']     = 'login';
                     unset($_SESSION['id_admin']);
 
-                    if (in_array($kode_role_peg, ['super_admin', 'admin_unit', 'pimpinan'], true)) {
-                        $_SESSION['role'] = 'admin';
-                        session_write_close();
-                        header("Location: ../admin/dashboard.php");
-                        exit;
-                    } else {
-                        $_SESSION['role'] = 'pegawai';
-                        session_write_close();
-                        header("Location: ../Pegawai/dashboard.php");
-                        exit;
-                    }
+                    session_write_close();
+                    header("Location: ../Pegawai/dashboard.php");
+                    exit;
                 }
             } else {
                 $error = "Password salah!";

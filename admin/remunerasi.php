@@ -897,32 +897,41 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                     </small>
                 </div>
                 <div class="d-flex flex-wrap align-items-center gap-2">
+                    <?php if (!$is_super_admin) { ?>
+                        <span class="badge bg-info text-dark align-self-center px-3 py-2">Mode Pantau (Pimpinan &mdash; Hanya Baca)</span>
+                    <?php } ?>
                     <a href="remunerasi.php?periode=<?= urlencode($periode); ?>&export=excel" class="btn btn-success btn-sm fw-bold px-3 text-nowrap">
                         <i class="bi bi-file-earmark-excel me-1"></i> Download Excel
                     </a>
                     <div class="btn-group btn-group-sm">
+                        <?php if (bolehAksesMenu($koneksi, 'input_nilai_kinerja')) { ?>
                         <a href="input_nilai_kinerja.php?periode=<?= urlencode($periode); ?>" class="btn btn-primary fw-bold px-3 text-nowrap">
                             Input Nilai Kinerja
                         </a>
+                        <?php } ?>
                         <button type="button" class="btn btn-outline-dark dropdown-toggle fw-bold px-3 text-nowrap" data-bs-toggle="dropdown" aria-expanded="false">
                             Aksi &amp; Export
                         </button>
                         <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                            <?php if (bolehAksesMenu($koneksi, 'rekap_apel')) { ?>
                             <li><a class="dropdown-item" href="rekap_apel_upacara.php?periode=<?= urlencode($periode); ?>"><i class="bi bi-flag me-2 text-info"></i>Kelola Jadwal Apel &amp; Upacara</a></li>
+                            <?php } ?>
                             <li><a class="dropdown-item" href="remunerasi.php?periode=<?= urlencode($periode); ?>&export=excel"><i class="bi bi-file-earmark-excel me-2 text-success"></i>Export Excel SKPK</a></li>
                             <li><button type="button" class="dropdown-item" onclick="window.print()"><i class="bi bi-printer me-2"></i>Cetak Lampiran SKPK</button></li>
                         </ul>
                     </div>
-                    <?php if (!$is_archived) { ?>
-                        <form method="POST" class="m-0" onsubmit="return confirm('Arsipkan dan kunci Lampiran SKPK periode <?= htmlspecialchars($label_bulan_upper); ?>?');">
-                            <input type="hidden" name="periode" value="<?= htmlspecialchars($periode); ?>">
-                            <button type="submit" name="arsipkan_periode" class="btn btn-dark btn-sm fw-bold px-3 text-nowrap">Arsipkan SKPK</button>
-                        </form>
-                    <?php } else { ?>
-                        <form method="POST" class="m-0" onsubmit="return confirm('Buka kunci arsip periode ini?');">
-                            <input type="hidden" name="periode" value="<?= htmlspecialchars($periode); ?>">
-                            <button type="submit" name="buka_arsip" class="btn btn-outline-danger btn-sm fw-bold px-3 text-nowrap">Buka Kunci Arsip</button>
-                        </form>
+                    <?php if ($is_super_admin) { ?>
+                        <?php if (!$is_archived) { ?>
+                            <form method="POST" class="m-0" onsubmit="return confirm('Arsipkan dan kunci Lampiran SKPK periode <?= htmlspecialchars($label_bulan_upper); ?>?');">
+                                <input type="hidden" name="periode" value="<?= htmlspecialchars($periode); ?>">
+                                <button type="submit" name="arsipkan_periode" class="btn btn-dark btn-sm fw-bold px-3 text-nowrap">Arsipkan SKPK</button>
+                            </form>
+                        <?php } else { ?>
+                            <form method="POST" class="m-0" onsubmit="return confirm('Buka kunci arsip periode ini?');">
+                                <input type="hidden" name="periode" value="<?= htmlspecialchars($periode); ?>">
+                                <button type="submit" name="buka_arsip" class="btn btn-outline-danger btn-sm fw-bold px-3 text-nowrap">Buka Kunci Arsip</button>
+                            </form>
+                        <?php } ?>
                     <?php } ?>
                 </div>
             </div>

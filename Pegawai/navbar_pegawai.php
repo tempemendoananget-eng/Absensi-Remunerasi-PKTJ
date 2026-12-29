@@ -1,6 +1,9 @@
 <?php
 include_once __DIR__ . '/../config/notifikasi_pegawai.php';
 include_once __DIR__ . '/../config/pengumuman_helper.php';
+if (isset($koneksi)) {
+    include_once __DIR__ . '/../config/akses_role.php';
+}
 $pgw_page = basename($_SERVER['PHP_SELF']);
 $pgw_nama = $pegawai['nama'] ?? ($_SESSION['nama'] ?? 'Pegawai');
 $pgw_nip  = $pegawai['nip'] ?? ($_SESSION['nip'] ?? '');
@@ -382,10 +385,45 @@ foreach ($pgw_notif_items as $ni) {
         <button type="button" class="pgw-nav-item" data-bs-toggle="modal" data-bs-target="#modalPanduanPortal" onclick="if (window.innerWidth < 768) togglePgwSidebarMobile();">
             <i class="bi bi-question-circle"></i><span>Panduan</span>
         </button>
-        <?php if (in_array($_SESSION['kode_role'] ?? 'pegawai', ['super_admin', 'admin_unit', 'pimpinan'], true)): ?>
-            <a href="../auth/switch_portal.php?to=admin" class="pgw-nav-item" style="background: rgba(255, 193, 7, 0.22); color: #fff3cd;">
-                <i class="bi bi-shield-lock"></i><span>Panel Admin</span>
-            </a>
+        <?php
+        $pgw_kode_role = isset($koneksi) ? getKodeRoleAktif($koneksi) : ($_SESSION['kode_role'] ?? 'pegawai');
+        if (in_array($pgw_kode_role, ['super_admin', 'admin_unit', 'pimpinan'], true)):
+            $pgw_nama_role = isset($koneksi) ? getNamaRoleAktif($koneksi) : ucwords(str_replace('_', ' ', $pgw_kode_role));
+            $pgw_menu_izin = isset($koneksi) ? getMenuDiizinkan($koneksi) : ['dashboard'];
+            $peta_menu_kewenangan = [
+                'dashboard'           => ['dashboard.php', 'Dashboard ' . ($pgw_kode_role === 'pimpinan' ? 'Pimpinan' : 'Admin'), 'bi-speedometer2'],
+                'data_jabatan'        => ['data_jabatan.php', 'Data Jabatan', 'bi-briefcase'],
+                'data_pegawai'        => ['data_pegawai.php', 'Data Pegawai', 'bi-people'],
+                'master_absensi'      => ['master_absensi.php', 'Master Absensi', 'bi-clock'],
+                'jadwal_shift'        => ['master_jadwal.php', 'Master Jadwal', 'bi-calendar-week'],
+                'lokasi_absen'        => ['master_lokasi.php', 'Master Lokasi', 'bi-geo-alt'],
+                'mesin_fingerspot'    => ['fingerspot.php', 'Mesin Fingerspot', 'bi-fingerprint'],
+                'tukar_shift'         => ['tukar_shift.php', 'Persetujuan Tukar Shift', 'bi-arrow-left-right'],
+                'sanggah_absensi'     => ['sanggah_absensi.php', 'Sanggah Absensi', 'bi-chat-square-text'],
+                'sanggah_apel'        => ['sanggah_apel_upacara.php', 'Sanggah Apel & Upacara', 'bi-exclamation-triangle'],
+                'verifikasi_berkas'   => ['verifikasi_absensi.php', 'Verifikasi Berkas', 'bi-file-earmark-check'],
+                'verifikasi_wfh_wfa'  => ['verifikasi_wfh_wfa.php', 'Verifikasi WFH / WFA', 'bi-laptop'],
+                'pengumuman'          => ['pengumuman.php', 'Kelola Pengumuman', 'bi-megaphone'],
+                'rekap_absensi'       => ['rekap_absensi.php', 'Rekap Absensi', 'bi-clipboard-data'],
+                'rekap_blu'           => ['rekap_bulanan.php', 'Rekap Kehadiran BLU', 'bi-file-earmark-spreadsheet'],
+                'rekap_apel'          => ['rekap_apel_upacara.php', 'Rekap Apel & Upacara', 'bi-flag'],
+                'input_nilai_kinerja' => ['input_nilai_kinerja.php', 'Input Nilai Kinerja', 'bi-graph-up-arrow'],
+                'remunerasi'          => ['remunerasi.php', 'Remunerasi', 'bi-cash-coin'],
+                'statistik_absensi'   => ['statistik_absensi.php', 'Statistik & Audit', 'bi-bar-chart-line'],
+                'radar_anomali'       => ['radar_anomali.php', 'Radar Anomali GPS', 'bi-shield-exclamation'],
+                'backup_data'         => ['backup_data.php', 'Backup Data', 'bi-database-down'],
+                'ganti_background'    => ['pengaturan_login.php', 'Tampilan & Warna', 'bi-palette'],
+                'manajemen_role'      => ['manajemen_role.php', 'Role & Wewenang', 'bi-shield-lock'],
+            ];
+        ?>
+            <div class="pgw-group-label text-warning">Kewenangan: <?= htmlspecialchars($pgw_nama_role); ?></div>
+            <?php foreach ($peta_menu_kewenangan as $km_kode => $km_info):
+                if (!in_array($km_kode, $pgw_menu_izin, true)) continue;
+            ?>
+                <a href="../auth/switch_portal.php?to=admin&next=<?= urlencode($km_info[0]); ?>" class="pgw-nav-item" style="background: rgba(255, 193, 7, 0.14); color: #fff8dc;">
+                    <i class="bi <?= htmlspecialchars($km_info[2]); ?>"></i><span><?= htmlspecialchars($km_info[1]); ?></span>
+                </a>
+            <?php endforeach; ?>
         <?php endif; ?>
     </div>
 

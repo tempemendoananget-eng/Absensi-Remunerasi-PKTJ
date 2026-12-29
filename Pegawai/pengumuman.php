@@ -3,7 +3,7 @@ session_start();
 include '../config/koneksi.php';
 include '../config/pengumuman_helper.php';
 
-if (!isset($_SESSION['role']) || $_SESSION['role'] != 'pegawai') {
+if (empty($_SESSION['status']) || $_SESSION['status'] !== 'login' || empty($_SESSION['id_pegawai'])) {
     header("Location: ../auth/login.php");
     exit;
 }

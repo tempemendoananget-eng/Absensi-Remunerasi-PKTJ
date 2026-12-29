@@ -7,18 +7,22 @@ if (empty($_SESSION['status']) || $_SESSION['status'] !== 'login') {
 }
 
 $target = $_GET['to'] ?? 'pegawai';
+$next_raw = basename(trim($_GET['next'] ?? ''));
+$next_ok  = (preg_match('/^[a-z0-9_]+\.php$/i', $next_raw) === 1);
 $id_peg = (int)($_SESSION['id_pegawai'] ?? 0);
 $kode_r = $_SESSION['kode_role'] ?? 'pegawai';
 
 if ($target === 'pegawai' && $id_peg > 0) {
     $_SESSION['role'] = 'pegawai';
-    header("Location: ../Pegawai/dashboard.php");
+    $dest_pgw = ($next_ok && file_exists(__DIR__ . '/../Pegawai/' . $next_raw)) ? $next_raw : 'dashboard.php';
+    header("Location: ../Pegawai/" . $dest_pgw);
     exit;
 }
 
 if ($target === 'admin' && in_array($kode_r, ['super_admin', 'admin_unit', 'pimpinan'], true)) {
     $_SESSION['role'] = 'admin';
-    header("Location: ../admin/dashboard.php");
+    $dest_adm = ($next_ok && file_exists(__DIR__ . '/../admin/' . $next_raw)) ? $next_raw : 'dashboard.php';
+    header("Location: ../admin/" . $dest_adm);
     exit;
 }
 

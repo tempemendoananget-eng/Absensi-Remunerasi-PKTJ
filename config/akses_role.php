@@ -85,20 +85,22 @@ function getKatalogMenuAdmin() {
 }
 
 function getKodeRoleAktif($koneksi) {
+    $id_peg = (int)($_SESSION['id_pegawai'] ?? 0);
+    if ($id_peg > 0 and isset($koneksi)) {
+        $q = @mysqli_query($koneksi, "SELECT kode_role FROM user_roles WHERE id_pegawai='$id_peg' LIMIT 1");
+        if ($q and $r = mysqli_fetch_assoc($q)) {
+            $_SESSION['kode_role'] = $r['kode_role'];
+            return $r['kode_role'];
+        }
+        $_SESSION['kode_role'] = 'pegawai';
+        return 'pegawai';
+    }
     if (!empty($_SESSION['kode_role'])) {
         return $_SESSION['kode_role'];
     }
     if (($_SESSION['role'] ?? '') === 'admin') {
         $_SESSION['kode_role'] = 'super_admin';
         return 'super_admin';
-    }
-    $id_peg = (int)($_SESSION['id_pegawai'] ?? 0);
-    if ($id_peg > 0 and isset($koneksi)) {
-        $q = mysqli_query($koneksi, "SELECT kode_role FROM user_roles WHERE id_pegawai='$id_peg' LIMIT 1");
-        if ($q and $r = mysqli_fetch_assoc($q)) {
-            $_SESSION['kode_role'] = $r['kode_role'];
-            return $r['kode_role'];
-        }
     }
     return 'pegawai';
 }

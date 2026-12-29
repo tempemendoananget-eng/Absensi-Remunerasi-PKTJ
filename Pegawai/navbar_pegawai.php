@@ -524,7 +524,7 @@ foreach ($pgw_notif_items as $ni) {
 
 <!-- Modal Panduan Singkat Portal Pegawai -->
 <div class="modal fade" id="modalPanduanPortal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content border-0 shadow-lg">
             <div class="modal-header bg-primary text-white">
                 <h6 class="modal-title fw-bold"><i class="bi bi-question-circle-fill me-2"></i>Panduan Singkat Portal Pegawai</h6>
@@ -532,24 +532,28 @@ foreach ($pgw_notif_items as $ni) {
             </div>
             <div class="modal-body small">
                 <div class="mb-3">
-                    <div class="fw-bold text-primary"><i class="bi bi-1-circle-fill me-1"></i>Absen Harian (Beranda)</div>
-                    <div class="text-muted">Gunakan formulir utama di <strong>Beranda</strong> untuk absen Masuk &amp; Pulang (kamera wajah + GPS/WiFi kampus) atau mengajukan <em>WFH, WFA, Dinas, Izin, Sakit, atau Cuti</em>. Khusus <strong>WFH / WFA</strong>, setelah disetujui Admin Anda tetap melakukan Absen Masuk &amp; Pulang dengan perekaman titik GPS, lalu menginput <strong>Laporan Harian (Google Drive)</strong> di menu <em>Daftar Absensi</em> dengan opsi <strong>Simpan Draft</strong> dan <strong>Kirim Laporan (Final)</strong> (terkunci setelah dikirim kecuali diberi izin edit oleh Admin).</div>
+                    <div class="fw-bold text-primary"><i class="bi bi-1-circle-fill me-1"></i>Absen Harian WFO (Beranda)</div>
+                    <div class="text-muted">Gunakan formulir utama di <strong>Beranda</strong> untuk absen Masuk &amp; Pulang <strong>WFO — Hadir di Kampus</strong> (kamera wajah + GPS/WiFi kampus). Untuk pegawai <strong>Shift</strong>, jadwal shift dan absen pulang lintas hari terbaca otomatis.</div>
                 </div>
                 <div class="mb-3">
-                    <div class="fw-bold text-primary"><i class="bi bi-2-circle-fill me-1"></i>Absen Apel Pagi &amp; Upacara</div>
-                    <div class="text-muted">Jika menggunakan mesin Fingerspot, cukup tap sebelum batas jam jadwal. Jika menggunakan Web, buka menu <strong>Apel &amp; Upacara</strong> lalu klik <strong>Scan QR Hadir</strong> pada lokasi pelaksanaan (dilengkapi kamera langsung &amp; GPS/WiFi kampus), atau gunakan tombol <strong>Izin / Tugas</strong> jika berhalangan.</div>
+                    <div class="fw-bold text-primary"><i class="bi bi-2-circle-fill me-1"></i>Pengajuan WFH/WFA, Cuti &amp; Dinas (Jauh-Jauh Hari)</div>
+                    <div class="text-muted">Buka menu <strong>Pengajuan WFH/Cuti</strong> di sidebar untuk mengajukan <em>WFH, WFA, Dinas Luar, Dinas Dalam, Izin, Sakit, atau Cuti</em> kapan saja beserta lampiran data dukung. Khusus <strong>WFH / WFA</strong>, setelah disetujui Admin Anda tetap melakukan Absen Masuk &amp; Pulang di Beranda, lalu mengisi <strong>Laporan Harian (Google Drive)</strong> di menu <em>Daftar Absensi</em> (tersedia opsi <strong>Simpan Draft</strong> &amp; <strong>Kirim &amp; Kunci Final</strong>).</div>
                 </div>
                 <div class="mb-3">
-                    <div class="fw-bold text-primary"><i class="bi bi-3-circle-fill me-1"></i>Kendala / Lupa Absen (Sanggah)</div>
-                    <div class="text-muted">Untuk kendala absensi harian ajukan lewat menu <strong>Sanggah Absensi Harian</strong>. Untuk kendala/lupa absen Apel atau Upacara ajukan lewat <strong>Apel &amp; Upacara &rarr; Form Sanggah</strong> disertai bukti.</div>
+                    <div class="fw-bold text-primary"><i class="bi bi-3-circle-fill me-1"></i>Absen Apel Pagi &amp; Upacara</div>
+                    <div class="text-muted">Buka menu <strong>Apel &amp; Upacara</strong> lalu klik <strong>Scan QR Apel</strong> pada lokasi pelaksanaan (dilengkapi foto langsung di lapangan &amp; GPS kampus; tersedia opsi <em>Scan QR via Kamera Bawaan HP</em>), atau gunakan tombol <strong>Izin / Tugas</strong> jika berhalangan.</div>
                 </div>
                 <div class="mb-3">
-                    <div class="fw-bold text-primary"><i class="bi bi-4-circle-fill me-1"></i>Cek Jam Kerja &amp; Rincian Remunerasi</div>
-                    <div class="text-muted">Buka menu <strong>Daftar Absensi</strong> untuk melihat total jam kerja harian, menit terlambat/pulang cepat, serta detail jabatan &amp; capaian P2 Anda.</div>
+                    <div class="fw-bold text-primary"><i class="bi bi-4-circle-fill me-1"></i>Kendala / Lupa Absen (Sanggah)</div>
+                    <div class="text-muted">Untuk kendala absensi harian ajukan lewat menu <strong>Sanggah Absensi Harian</strong>. Untuk kendala/lupa absen Apel atau Upacara ajukan lewat <strong>Apel &amp; Upacara &rarr; Form Pengajuan Sanggah Apel / Upacara</strong> disertai bukti pendukung.</div>
+                </div>
+                <div class="mb-3">
+                    <div class="fw-bold text-primary"><i class="bi bi-5-circle-fill me-1"></i>Cek Jam Kerja &amp; Rincian Remunerasi (P2)</div>
+                    <div class="text-muted">Buka menu <strong>Daftar Absensi</strong> untuk melihat rekap log kehadiran harian &amp; total jam kerja, serta menu <strong>Rincian Remunerasi (P2)</strong> untuk memantau nilai kinerja, unsur pengurang, dan capaian akhir P2 Anda.</div>
                 </div>
                 <div class="mb-0">
-                    <div class="fw-bold text-primary"><i class="bi bi-5-circle-fill me-1"></i>Pengumuman &amp; Informasi Resmi</div>
-                    <div class="text-muted">Pengumuman resmi terbaru dari Admin akan tampil otomatis di bagian atas <strong>Beranda</strong> dan dapat dibaca selengkapnya melalui menu <strong>Pengumuman</strong>.</div>
+                    <div class="fw-bold text-primary"><i class="bi bi-6-circle-fill me-1"></i>Pengumuman &amp; Informasi Resmi</div>
+                    <div class="text-muted">Pengumuman baru dari Admin tampil di bagian atas <strong>Beranda</strong> dan akan otomatis menghilang dari Beranda setelah Anda membacanya. Arsip lengkap seluruh pengumuman tetap tersimpan di menu <strong>Pengumuman</strong>.</div>
                 </div>
             </div>
             <div class="modal-footer py-2">

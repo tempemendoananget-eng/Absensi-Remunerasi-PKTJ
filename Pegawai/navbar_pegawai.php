@@ -364,6 +364,9 @@ foreach ($pgw_notif_items as $ni) {
         <a href="dashboard.php" class="pgw-nav-item <?= ($pgw_page === 'dashboard.php') ? 'active' : ''; ?>">
             <i class="bi bi-house-door-fill"></i><span>Beranda</span>
         </a>
+        <a href="pengajuan.php" class="pgw-nav-item <?= ($pgw_page === 'pengajuan.php') ? 'active' : ''; ?>">
+            <i class="bi bi-calendar2-plus"></i><span>Pengajuan WFH/Cuti</span>
+        </a>
         <a href="riwayat_absensi.php" class="pgw-nav-item <?= ($pgw_page === 'riwayat_absensi.php') ? 'active' : ''; ?>">
             <i class="bi bi-calendar-check"></i><span>Daftar Absensi</span>
         </a>
@@ -465,6 +468,10 @@ foreach ($pgw_notif_items as $ni) {
     <a href="dashboard.php" class="<?= ($pgw_page === 'dashboard.php') ? 'active' : ''; ?>">
         <i class="bi <?= ($pgw_page === 'dashboard.php') ? 'bi-house-door-fill' : 'bi-house-door'; ?>"></i>
         <span>Beranda</span>
+    </a>
+    <a href="pengajuan.php" class="<?= ($pgw_page === 'pengajuan.php') ? 'active' : ''; ?>">
+        <i class="bi <?= ($pgw_page === 'pengajuan.php') ? 'bi-calendar2-plus-fill' : 'bi-calendar2-plus'; ?>"></i>
+        <span>Ajukan</span>
     </a>
     <a href="riwayat_absensi.php" class="<?= ($pgw_page === 'riwayat_absensi.php') ? 'active' : ''; ?>">
         <i class="bi <?= ($pgw_page === 'riwayat_absensi.php') ? 'bi-calendar-check-fill' : 'bi-calendar-check'; ?>"></i>

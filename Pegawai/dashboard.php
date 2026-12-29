@@ -3,6 +3,7 @@ session_start();
 include '../config/koneksi.php';
 include '../config/apel_upacara_helper.php';
 include '../config/keamanan_absensi.php';
+include '../config/pengajuan_helper.php';
 
 if (empty($_SESSION['status']) or $_SESSION['status'] !== 'login' or empty($_SESSION['id_pegawai'])) {
     header("Location: ../auth/login.php");
@@ -1255,6 +1256,10 @@ $peng_beranda = ambilPengumumanUntukPegawai($koneksi, $pegawai ?: ['id_pegawai' 
                             }
                             ?>
                             <form method="POST" enctype="multipart/form-data">
+                                <div class="alert alert-light border d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 px-3 mb-3 small">
+                                    <span><i class="bi bi-calendar2-plus text-primary me-1"></i>Ingin mengajukan <strong>WFH/WFA, Cuti, atau Dinas</strong> untuk hari lain jauh-jauh hari?</span>
+                                    <a href="pengajuan.php" class="btn btn-outline-primary btn-sm rounded-pill px-3 fw-semibold">Buka Menu Pengajuan &rarr;</a>
+                                </div>
                                 <div class="mb-3">
                                     <label class="form-label fw-semibold">Status Kehadiran</label>
                                     <select name="status_kerja" id="status_kerja" class="form-select" onchange="aturTampilanStatus()" required>

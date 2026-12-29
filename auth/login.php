@@ -126,8 +126,9 @@ if (isset($_POST['login'])) {
     <meta name="description" content="Portal Login SIAP PKTJ — Sistem Informasi Absensi Pegawai dan Remunerasi Politeknik Keselamatan Transportasi Jalan (PKTJ) Tegal.">
     <meta name="robots" content="index, follow">
     <link rel="canonical" href="https://siap.pktj.ac.id/auth/login.php">
-    <link rel="icon" type="image/jpeg" href="../assets/img/ikon_siap_pktj.jpg">
-    <link rel="apple-touch-icon" href="../assets/img/ikon_siap_pktj.jpg">
+    <link rel="icon" type="image/png" href="https://siap.pktj.ac.id/favicon.png">
+    <link rel="shortcut icon" type="image/png" href="https://siap.pktj.ac.id/favicon.png">
+    <link rel="apple-touch-icon" href="https://siap.pktj.ac.id/favicon.png">
     <meta property="og:type" content="website">
     <meta property="og:title" content="Login - SIAP (Sistem Absensi Pegawai PKTJ)">
     <meta property="og:description" content="Portal Login SIAP PKTJ — Sistem Informasi Absensi Pegawai dan Remunerasi Politeknik Keselamatan Transportasi Jalan Tegal.">

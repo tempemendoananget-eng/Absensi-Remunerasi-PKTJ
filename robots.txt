@@ -1,5 +1,7 @@
 User-agent: *
 Allow: /auth/login.php
+Allow: /favicon.png
+Allow: /assets/img/
 Disallow: /auth/register.php
 Disallow: /admin/
 Disallow: /Pegawai/

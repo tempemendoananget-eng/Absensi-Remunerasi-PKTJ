@@ -143,7 +143,8 @@ $cfg = ($q_cek_arsip and mysqli_num_rows($q_cek_arsip) > 0) ? mysqli_fetch_assoc
     'diarsipkan_pada' => null,
     'diarsipkan_oleh' => null
 ];
-$is_archived = (($cfg['status_arsip'] ?? 'Draft') === 'Diarsipkan') || !$is_super_admin;
+$is_period_archived = (($cfg['status_arsip'] ?? 'Draft') === 'Diarsipkan');
+$is_archived = $is_period_archived || !$is_super_admin;
 
 // Simpan Settingan Bobot Pedoman per Status Pegawai (PNS = 100%, PPPK = 20%, dll.)
 if (isset($_POST['simpan_setting_bobot']) && !$is_archived) {
@@ -585,7 +586,7 @@ $detik_per_hari_std = ($kat_blu_std === 'Ramadhan') ? 23400 : 27000;
 
 $hasil_skpk = [];
 
-if ($is_archived) {
+if ($is_period_archived) {
     $q_ars = mysqli_query($koneksi, "SELECT * FROM arsip_remunerasi WHERE periode='$periode_esc' ORDER BY nama_pegawai ASC");
     if ($q_ars) {
         while ($ra = mysqli_fetch_assoc($q_ars)) {
@@ -879,12 +880,12 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
         <?php if (!isset($_GET['export'])) { include 'sidebar.php'; } ?>
 
         <div class="<?= isset($_GET['export']) ? 'col-12' : 'col-md-10 p-4'; ?>" style="min-width: 0;">
-            <?php if (!isset($_GET['export'])) { ?>
+            <?php if (!isset($_GET['export']) && $is_super_admin) { ?>
             <div class="d-flex flex-column flex-xl-row justify-content-between align-items-xl-center mb-3 gap-2 no-print">
                 <div>
                     <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
                         <h4 class="fw-bold mb-0">Penilaian Kinerja (SKPK) &amp; Capaian P2</h4>
-                        <?php if ($is_archived) { ?>
+                        <?php if ($is_period_archived) { ?>
                             <span class="badge bg-dark">DIARSIPKAN (<?= htmlspecialchars($cfg['diarsipkan_pada'] ?? ''); ?>)</span>
                         <?php } else { ?>
                             <span class="badge bg-warning text-dark">DRAFT AKTIF</span>
@@ -1090,8 +1091,10 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
 
             <!-- Tabel Utama Input & Live Kalkulasi -->
             <div class="card border-0 shadow-sm">
+                <?php if ($is_super_admin) { ?>
                 <form method="POST">
                     <input type="hidden" name="periode" value="<?= htmlspecialchars($periode); ?>">
+                <?php } ?>
                     <?php if (!isset($_GET['export'])) { ?>
                     <div class="card-header bg-white py-2 no-print">
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -1107,7 +1110,20 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                                 </select>
                                 <input type="text" id="cariPegawaiSkpk" class="form-control form-control-sm" style="width: 210px;" placeholder="Cari Nama / NIP pegawai..." oninput="filterSkpkTabel()">
                             </div>
-                            <?php if (!$is_archived) { ?>
+                            <?php if (!$is_super_admin) { ?>
+                                <div class="d-flex flex-wrap align-items-center gap-2">
+                                    <form method="GET" class="d-flex align-items-center gap-1 m-0">
+                                        <input type="month" name="periode" class="form-control form-control-sm" style="width: 150px;" value="<?= htmlspecialchars($periode); ?>">
+                                        <button type="submit" class="btn btn-primary btn-sm fw-bold">Pilih</button>
+                                    </form>
+                                    <a href="remunerasi.php?periode=<?= urlencode($periode); ?>&export=excel" class="btn btn-success btn-sm fw-bold text-nowrap">
+                                        <i class="bi bi-file-earmark-excel me-1"></i> Excel
+                                    </a>
+                                    <button type="button" class="btn btn-outline-dark btn-sm fw-bold text-nowrap" onclick="window.print()">
+                                        <i class="bi bi-printer me-1"></i> Cetak
+                                    </button>
+                                </div>
+                            <?php } elseif (!$is_archived) { ?>
                                 <div class="d-flex flex-wrap align-items-center gap-2">
                                     <span id="statusAutoSaveSkpk" class="badge bg-success-subtle text-success border border-success-subtle py-2 px-2">
                                         <i class="bi bi-cloud-check me-1"></i>Auto-Save Aktif
@@ -1268,7 +1284,7 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                             </table>
                         </div>
                     </div>
-                </form>
+                <?php if ($is_super_admin) { ?></form><?php } ?>
             </div>
         </div>
     </div>

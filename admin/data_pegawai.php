@@ -794,6 +794,10 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
             .tabel-pegawai tbody tr:hover td:last-child {
                 background-color: #f8fafc;
             }
+            .tabel-pegawai td:last-child:has(.dropdown-menu.show),
+            .tabel-pegawai td:last-child.dropdown-open {
+                z-index: 30 !important;
+            }
         }
         .aksi-pegawai-wrap {
             display: inline-flex;
@@ -1378,6 +1382,15 @@ function konfirmasiResetWajah(idPeg, namaPeg) {
     document.getElementById('id_pegawai_reset_wajah').value = idPeg;
     document.getElementById('formResetWajah').submit();
 }
+
+document.addEventListener('show.bs.dropdown', function(e) {
+    var td = e.target && e.target.closest ? e.target.closest('td') : null;
+    if (td) td.classList.add('dropdown-open');
+});
+document.addEventListener('hidden.bs.dropdown', function(e) {
+    var td = e.target && e.target.closest ? e.target.closest('td') : null;
+    if (td) td.classList.remove('dropdown-open');
+});
 </script>
 <form id="formResetWajah" method="POST" class="d-none">
     <input type="hidden" name="id_pegawai_reset_wajah" id="id_pegawai_reset_wajah">

@@ -1132,11 +1132,11 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                                                 $tgl_d = date('d/m', strtotime($j['tanggal']));
                                                 $is_upc = ($j['jenis'] === 'Upacara');
                                                 $bg_hdr = $is_upc ? 'background:#fee2e2;color:#991b1b;' : 'background:#fef3c7;color:#92400e;';
-                                                $tok_qr_j = !$is_excel ? pastikanTokenQrJadwal($koneksi, $id_j, false) : '';
-                                                $qr_btn = (!$is_excel)
+                                                $tok_qr_j = (!$is_excel && $is_super_admin) ? pastikanTokenQrJadwal($koneksi, $id_j, false) : '';
+                                                $qr_btn = (!$is_excel && $is_super_admin)
                                                     ? " <button type='button' class='btn btn-dark btn-sm py-0 px-1 no-print' style='font-size:10px;' onclick=\"bukaModalQrApel({$id_j}, '" . htmlspecialchars(addslashes($j['jenis'] . ' ' . $tgl_d)) . "', '" . htmlspecialchars($tok_qr_j) . "')\" title='Tampilkan QR Code Dinamis'><i class='bi bi-qr-code'></i></button>"
                                                     : '';
-                                                $hapus_lnk = (!$is_excel)
+                                                $hapus_lnk = (!$is_excel && $is_super_admin)
                                                     ? " <a href='rekap_apel_upacara.php?periode=" . urlencode($periode) . "&hapus_jadwal={$id_j}' onclick=\"return confirm('Hapus jadwal tanggal {$tgl_d}?')\" class='text-danger text-decoration-none fw-bold no-print' title='Hapus Tanggal'>&times;</a>"
                                                     : '';
                                                 echo "<th style='min-width:125px;{$bg_hdr}'>{$tgl_d}<br><small>{$j['jenis']}</small>{$qr_btn}{$hapus_lnk}</th>";

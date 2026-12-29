@@ -150,8 +150,8 @@ $nama_role_tampil = isset($koneksi) ? getNamaRoleAktif($koneksi) : 'Super Admin'
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-<link rel="icon" type="image/jpeg" href="../assets/img/ikon_siap_pktj.jpg">
-<link rel="apple-touch-icon" href="../assets/img/ikon_siap_pktj.jpg">
+<link rel="icon" type="image/png" href="../assets/img/ikon_siap_pktj.png">
+<link rel="apple-touch-icon" href="../assets/img/ikon_siap_pktj.png">
 <style>
     @keyframes siapFloat {
         0%, 100% { transform: translateY(0px); }
@@ -442,7 +442,7 @@ $nama_role_tampil = isset($koneksi) ? getNamaRoleAktif($koneksi) : 'Super Admin'
         <button type="button" class="btn btn-sm border-0 p-1 px-2" onclick="toggleAdminSidebarMobile()" style="background: rgba(255,255,255,0.18); color: <?= htmlspecialchars($tema_teks); ?>;">
             <i class="bi bi-list fs-4"></i>
         </button>
-        <img src="../assets/img/ikon_siap_pktj.jpg" alt="SIAP PKTJ" class="siap-brand-img" style="width: 32px; height: 32px; border-radius: 8px;">
+        <img src="../assets/img/ikon_siap_pktj.png" alt="SIAP PKTJ" class="siap-brand-img" style="width: 32px; height: 32px; border-radius: 8px;">
         <div class="lh-1">
             <div class="fw-bold" style="font-size: 0.95rem;">SIAP PKTJ</div>
             <small style="font-size: 0.7rem; opacity: 0.85;"><?= htmlspecialchars($nama_role_tampil); ?></small>
@@ -458,7 +458,7 @@ $nama_role_tampil = isset($koneksi) ? getNamaRoleAktif($koneksi) : 'Super Admin'
     <!-- 1. Header Atas (Tetap) -->
     <div class="d-flex justify-content-between align-items-center pb-2 mb-2 border-bottom border-light border-opacity-25 flex-shrink-0">
         <div class="d-flex align-items-center gap-2">
-            <img src="../assets/img/ikon_siap_pktj.jpg" alt="SIAP PKTJ" class="siap-brand-img">
+            <img src="../assets/img/ikon_siap_pktj.png" alt="SIAP PKTJ" class="siap-brand-img">
             <div class="lh-sm">
                 <h5 class="fw-bold mb-0" style="font-size: 1rem;">SIAP PKTJ</h5>
                 <small class="d-block" style="font-size: 11px; opacity: 0.82;">Panel Administrator</small>

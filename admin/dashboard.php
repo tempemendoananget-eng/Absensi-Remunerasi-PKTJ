@@ -23,19 +23,22 @@ if ($q_cols) {
 $ada_status_waktu = in_array('status_waktu', $kolom_absensi);
 $ada_status_kerja = in_array('status_kerja', $kolom_absensi);
 
+// Filter lingkup unit/bawahan untuk role Pimpinan (Direktur/Wadir = semua, Kabag/Katim = unit & sub-unitnya)
+$sql_scope_p = sqlFilterUnitPegawai($koneksi, 'p');
+
 // Statistik Ringkas
-$q_peg = mysqli_query($koneksi, "SELECT COUNT(*) AS total FROM pegawai WHERE role='pegawai'");
+$q_peg = mysqli_query($koneksi, "SELECT COUNT(*) AS total FROM pegawai p WHERE p.role='pegawai' $sql_scope_p");
 $total_pegawai = ($q_peg) ? (int)mysqli_fetch_assoc($q_peg)['total'] : 0;
 
-$q_hadir = mysqli_query($koneksi, "SELECT COUNT(DISTINCT id_pegawai) AS total FROM absensi WHERE tanggal='$tanggal_hari_ini' AND status='Hadir'");
+$q_hadir = mysqli_query($koneksi, "SELECT COUNT(DISTINCT a.id_pegawai) AS total FROM absensi a JOIN pegawai p ON a.id_pegawai=p.id_pegawai WHERE a.tanggal='$tanggal_hari_ini' AND a.status='Hadir' $sql_scope_p");
 $total_hadir = ($q_hadir) ? (int)mysqli_fetch_assoc($q_hadir)['total'] : 0;
 
 $total_telat = 0;
 if ($ada_status_waktu) {
-    $q_telat = mysqli_query($koneksi, "SELECT COUNT(DISTINCT id_pegawai) AS total FROM absensi WHERE tanggal='$tanggal_hari_ini' AND status_waktu='Terlambat'");
+    $q_telat = mysqli_query($koneksi, "SELECT COUNT(DISTINCT a.id_pegawai) AS total FROM absensi a JOIN pegawai p ON a.id_pegawai=p.id_pegawai WHERE a.tanggal='$tanggal_hari_ini' AND a.status_waktu='Terlambat' $sql_scope_p");
     if ($q_telat) $total_telat = (int)mysqli_fetch_assoc($q_telat)['total'];
 } else {
-    $q_telat = mysqli_query($koneksi, "SELECT COUNT(DISTINCT id_pegawai) AS total FROM absensi WHERE tanggal='$tanggal_hari_ini' AND status='Terlambat'");
+    $q_telat = mysqli_query($koneksi, "SELECT COUNT(DISTINCT a.id_pegawai) AS total FROM absensi a JOIN pegawai p ON a.id_pegawai=p.id_pegawai WHERE a.tanggal='$tanggal_hari_ini' AND a.status='Terlambat' $sql_scope_p");
     if ($q_telat) $total_telat = (int)mysqli_fetch_assoc($q_telat)['total'];
 }
 
@@ -83,7 +86,7 @@ $log_hari_ini = mysqli_query($koneksi, "SELECT a.*, p.nip, p.nama, p.tipe_kerja,
                                         FROM absensi a 
                                         JOIN pegawai p ON a.id_pegawai = p.id_pegawai 
                                         LEFT JOIN jabatan j ON p.id_jabatan = j.id_jabatan 
-                                        WHERE a.tanggal = '$tanggal_hari_ini' 
+                                        WHERE a.tanggal = '$tanggal_hari_ini' $sql_scope_p 
                                         ORDER BY a.id_absensi DESC LIMIT 20");
 ?>
 <!DOCTYPE html>
@@ -106,9 +109,16 @@ $log_hari_ini = mysqli_query($koneksi, "SELECT a.*, p.nip, p.nama, p.tipe_kerja,
                 <h4 class="fw-bold mb-0 text-dark">Dashboard Administrator</h4>
                 <small class="text-muted">SIAP (Sistem Absensi Pegawai PKTJ) &mdash; <?= date('l, d F Y'); ?></small>
             </div>
-            <span class="badge bg-primary px-3 py-2 rounded-pill">
-                <i class="bi bi-person-badge me-1"></i> <?= htmlspecialchars($_SESSION['nama'] ?? 'Super Admin'); ?>
-            </span>
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+                <?php if (getKodeRoleAktif($koneksi) === 'pimpinan'): ?>
+                    <span class="badge bg-info text-dark px-3 py-2 rounded-pill">
+                        <i class="bi bi-diagram-3 me-1"></i> Lingkup: <?= htmlspecialchars(getNamaUnitDikelola($koneksi)); ?>
+                    </span>
+                <?php endif; ?>
+                <span class="badge bg-primary px-3 py-2 rounded-pill">
+                    <i class="bi bi-person-badge me-1"></i> <?= htmlspecialchars($_SESSION['nama'] ?? 'Super Admin'); ?>
+                </span>
+            </div>
         </div>
 
         <!-- Kartu Statistik -->

@@ -467,12 +467,14 @@ if (isset($_POST['simpan_nilai_kinerja']) && !$is_archived) {
 
 // Ambil seluruh data pegawai + nilai kinerja tersimpan untuk periode terpilih
 $data_kinerja = [];
+$sql_scope_kin = sqlFilterUnitPegawai($koneksi, 'p');
 $q_list = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nip, p.nama, p.kategori_pegawai, p.bobot_pedoman, p.is_tugas_belajar, p.is_ketua_tim,
                                          j.nama_jabatan, j.kelas_jabatan,
                                          n.nilai_kinerja, n.pot_disiplin_cuti, n.pot_apel_upacara, n.bobot_pedoman_periode, n.catatan
                                   FROM pegawai p
                                   LEFT JOIN jabatan j ON p.id_jabatan = j.id_jabatan
                                   LEFT JOIN penilaian_remunerasi_pegawai n ON p.id_pegawai = n.id_pegawai AND n.periode = '$periode_esc'
+                                  WHERE 1=1 $sql_scope_kin
                                   ORDER BY p.nama ASC");
 if ($q_list) {
     while ($row = mysqli_fetch_assoc($q_list)) {

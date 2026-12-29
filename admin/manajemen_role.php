@@ -106,6 +106,7 @@ if (isset($_GET['hapus_admin'])) {
 if (isset($_POST['ubah_role_pegawai'])) {
     $id_peg_role = (int)($_POST['id_pegawai_role'] ?? 0);
     $role_baru   = trim($_POST['kode_role_pegawai'] ?? 'pegawai');
+    $id_unit_kl  = (int)($_POST['id_unit_kelola'] ?? 0);
     if (!in_array($role_baru, ['pegawai', 'super_admin', 'admin_unit', 'pimpinan'], true)) {
         $role_baru = 'pegawai';
     }
@@ -114,11 +115,12 @@ if (isset($_POST['ubah_role_pegawai'])) {
         $pesan_error = "Pilih pegawai terlebih dahulu.";
     } else {
         $role_esc = mysqli_real_escape_string($koneksi, $role_baru);
+        $unit_sql = ($role_baru === 'pimpinan' && $id_unit_kl > 0) ? "'$id_unit_kl'" : "NULL";
         if ($role_baru === 'pegawai') {
             mysqli_query($koneksi, "DELETE FROM user_roles WHERE id_pegawai='$id_peg_role'");
         } else {
-            mysqli_query($koneksi, "INSERT INTO user_roles (id_pegawai, kode_role) VALUES ('$id_peg_role', '$role_esc')
-                ON DUPLICATE KEY UPDATE kode_role='$role_esc'");
+            mysqli_query($koneksi, "INSERT INTO user_roles (id_pegawai, kode_role, id_unit_kelola) VALUES ('$id_peg_role', '$role_esc', $unit_sql)
+                ON DUPLICATE KEY UPDATE kode_role='$role_esc', id_unit_kelola=$unit_sql");
         }
         if ((int)($_SESSION['id_pegawai'] ?? 0) === $id_peg_role) {
             $_SESSION['kode_role'] = $role_baru;
@@ -133,7 +135,9 @@ if (isset($_POST['ubah_role_pegawai'])) {
     }
 }
 
-$q_peg_roles_all = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nip, p.nama, j.nama_jabatan, COALESCE(ur.kode_role, 'pegawai') AS kode_role_aktif
+$unit_tree_role = getDaftarUnitTree($koneksi);
+
+$q_peg_roles_all = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nip, p.nama, j.nama_jabatan, COALESCE(ur.kode_role, 'pegawai') AS kode_role_aktif, ur.id_unit_kelola
     FROM pegawai p
     LEFT JOIN jabatan j ON p.id_jabatan = j.id_jabatan
     LEFT JOIN user_roles ur ON p.id_pegawai = ur.id_pegawai
@@ -213,7 +217,7 @@ $q_admins = mysqli_query($koneksi, "
                 </div>
                 <div class="card-body">
                     <form method="POST" class="row g-2 align-items-end bg-light p-3 rounded mb-3 border">
-                        <div class="col-md-5">
+                        <div class="col-md-4">
                             <label class="form-label small fw-semibold mb-1">Pilih Pegawai</label>
                             <select name="id_pegawai_role" class="form-select form-select-sm" required>
                                 <option value="">-- Pilih Pegawai --</option>
@@ -224,18 +228,29 @@ $q_admins = mysqli_query($koneksi, "
                                 <?php endforeach; ?>
                             </select>
                         </div>
-                        <div class="col-md-4">
+                        <div class="col-md-3">
                             <label class="form-label small fw-semibold mb-1">Ubah Menjadi Role</label>
-                            <select name="kode_role_pegawai" class="form-select form-select-sm" required>
+                            <select name="kode_role_pegawai" id="rolePegSelectAdd" class="form-select form-select-sm" onchange="document.getElementById('wrapUnitPimpinanAdd').style.display=(this.value==='pimpinan'?'':'none')" required>
                                 <option value="super_admin">Super Admin (Akses Penuh)</option>
                                 <option value="admin_unit">Admin Poliklinik &amp; Pusbangkar</option>
                                 <option value="pimpinan">Pimpinan</option>
                                 <option value="pegawai">Pegawai Biasa (Hapus Akses Admin)</option>
                             </select>
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-md-3" id="wrapUnitPimpinanAdd" style="display:none;">
+                            <label class="form-label small fw-semibold mb-1">Lingkup Bawahan (Pimpinan)</label>
+                            <select name="id_unit_kelola" class="form-select form-select-sm">
+                                <option value="0">Seluruh Unit (Direktur / Wadir)</option>
+                                <?php foreach ($unit_tree_role as $utr): ?>
+                                    <option value="<?= (int)$utr['id_unit']; ?>">
+                                        <?= str_repeat('— ', (int)$utr['depth']); ?><?= htmlspecialchars($utr['nama_unit']); ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
                             <button type="submit" name="ubah_role_pegawai" class="btn btn-primary btn-sm w-100 fw-bold">
-                                <i class="bi bi-check-circle me-1"></i>Simpan Status Role
+                                <i class="bi bi-check-circle me-1"></i>Simpan Role
                             </button>
                         </div>
                     </form>
@@ -244,20 +259,22 @@ $q_admins = mysqli_query($koneksi, "
                         <table class="table table-bordered table-hover align-middle mb-0" style="font-size: 0.88rem;">
                             <thead class="table-light">
                                 <tr>
-                                    <th width="5%" class="text-center">No</th>
-                                    <th width="16%">NIP</th>
-                                    <th width="26%">Nama Pegawai</th>
-                                    <th width="22%">Jabatan</th>
-                                    <th width="21%">Status Role Saat Ini</th>
-                                    <th width="10%" class="text-center">Aksi</th>
+                                    <th width="4%" class="text-center">No</th>
+                                    <th width="14%">NIP</th>
+                                    <th width="22%">Nama Pegawai</th>
+                                    <th width="16%">Jabatan</th>
+                                    <th width="18%">Status Role</th>
+                                    <th width="18%">Lingkup Unit (Pimpinan)</th>
+                                    <th width="8%" class="text-center">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 <?php if (empty($peg_admin_khusus)): ?>
-                                    <tr><td colspan="6" class="text-center text-muted py-3">Belum ada pegawai yang diangkat menjadi Super Admin / Admin Poliklinik / Pimpinan.</td></tr>
+                                    <tr><td colspan="7" class="text-center text-muted py-3">Belum ada pegawai yang diangkat menjadi Super Admin / Admin Poliklinik / Pimpinan.</td></tr>
                                 <?php else:
                                     $no_pr = 1;
                                     foreach ($peg_admin_khusus as $pak):
+                                        $uk_cur = (int)($pak['id_unit_kelola'] ?? 0);
                                 ?>
                                     <tr>
                                         <form method="POST">
@@ -273,6 +290,20 @@ $q_admins = mysqli_query($koneksi, "
                                                     <option value="pimpinan" <?= $pak['kode_role_aktif'] === 'pimpinan' ? 'selected' : ''; ?>>Pimpinan</option>
                                                     <option value="pegawai">Kembalikan ke Pegawai Biasa</option>
                                                 </select>
+                                            </td>
+                                            <td>
+                                                <?php if ($pak['kode_role_aktif'] === 'pimpinan'): ?>
+                                                    <select name="id_unit_kelola" class="form-select form-select-sm">
+                                                        <option value="0" <?= $uk_cur === 0 ? 'selected' : ''; ?>>Seluruh Unit (Direktur/Wadir)</option>
+                                                        <?php foreach ($unit_tree_role as $utr): ?>
+                                                            <option value="<?= (int)$utr['id_unit']; ?>" <?= $uk_cur === (int)$utr['id_unit'] ? 'selected' : ''; ?>>
+                                                                <?= str_repeat('— ', (int)$utr['depth']); ?><?= htmlspecialchars($utr['nama_unit']); ?>
+                                                            </option>
+                                                        <?php endforeach; ?>
+                                                    </select>
+                                                <?php else: ?>
+                                                    <span class="small text-muted">-</span>
+                                                <?php endif; ?>
                                             </td>
                                             <td class="text-center">
                                                 <button type="submit" name="ubah_role_pegawai" class="btn btn-success btn-sm fw-semibold w-100">Simpan</button>

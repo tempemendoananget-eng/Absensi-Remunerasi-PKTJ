@@ -25,7 +25,7 @@ if (isset($koneksi)) {
             'super_admin',
             'Super Admin',
             'Akses penuh ke seluruh menu konfigurasi, mesin, jadwal, sanggah, rekap absensi, remunerasi, dan manajemen role.',
-            'dashboard,data_jabatan,data_pegawai,master_absensi,jadwal_shift,lokasi_absen,mesin_fingerspot,tukar_shift,sanggah_absensi,sanggah_apel,verifikasi_berkas,verifikasi_wfh_wfa,pengumuman,rekap_absensi,rekap_blu,rekap_apel,input_nilai_kinerja,remunerasi,statistik_absensi,radar_anomali,backup_data,ganti_background,manajemen_role'
+            'dashboard,data_jabatan,data_pegawai,unit_kerja,master_absensi,jadwal_shift,lokasi_absen,mesin_fingerspot,tukar_shift,sanggah_absensi,sanggah_apel,verifikasi_berkas,verifikasi_wfh_wfa,pengumuman,rekap_absensi,rekap_blu,rekap_apel,input_nilai_kinerja,remunerasi,statistik_absensi,radar_anomali,backup_data,ganti_background,manajemen_role'
         ],
         [
             'admin_unit',
@@ -54,6 +54,39 @@ if (isset($koneksi)) {
         $dm = mysqli_real_escape_string($koneksi, $sr[3]);
         mysqli_query($koneksi, "INSERT IGNORE INTO master_roles (kode_role, nama_role, deskripsi, daftar_menu) VALUES ('$kr', '$nr', '$ds', '$dm')");
     }
+
+    // 2. Struktur Hierarki Unit Kerja (Direktur/Wadir -> Kabag Umum/Akademik -> Ketua Tim)
+    mysqli_query($koneksi, "CREATE TABLE IF NOT EXISTS `unit_kerja` (
+        `id_unit` INT AUTO_INCREMENT PRIMARY KEY,
+        `nama_unit` VARCHAR(100) NOT NULL,
+        `parent_id` INT DEFAULT NULL,
+        `tingkat` INT NOT NULL DEFAULT 1,
+        `urutan` INT NOT NULL DEFAULT 0
+    )");
+
+    $cek_uk = @mysqli_query($koneksi, "SELECT COUNT(*) AS jml FROM `unit_kerja`");
+    if ($cek_uk && ($duk = mysqli_fetch_assoc($cek_uk)) && (int)$duk['jml'] === 0) {
+        mysqli_query($koneksi, "INSERT INTO `unit_kerja` (`id_unit`, `nama_unit`, `parent_id`, `tingkat`, `urutan`) VALUES
+            (1, 'PKTJ Tegal (Seluruh Unit / Direktur & Wadir)', NULL, 1, 1),
+            (2, 'Bagian Umum', 1, 2, 2),
+            (3, 'Bagian Akademik & Ketarunaan', 1, 2, 3)");
+    }
+
+    $cek_col_peg_unit = @mysqli_query($koneksi, "SHOW COLUMNS FROM `pegawai` LIKE 'id_unit'");
+    if ($cek_col_peg_unit && mysqli_num_rows($cek_col_peg_unit) === 0) {
+        @mysqli_query($koneksi, "ALTER TABLE `pegawai` ADD COLUMN `id_unit` INT DEFAULT NULL");
+    }
+    $cek_col_ur_unit = @mysqli_query($koneksi, "SHOW COLUMNS FROM `user_roles` LIKE 'id_unit_kelola'");
+    if ($cek_col_ur_unit && mysqli_num_rows($cek_col_ur_unit) === 0) {
+        @mysqli_query($koneksi, "ALTER TABLE `user_roles` ADD COLUMN `id_unit_kelola` INT DEFAULT NULL");
+    }
+    $cek_tbl_adm = @mysqli_query($koneksi, "SHOW TABLES LIKE 'admin'");
+    if ($cek_tbl_adm && mysqli_num_rows($cek_tbl_adm) > 0) {
+        $cek_col_adm_unit = @mysqli_query($koneksi, "SHOW COLUMNS FROM `admin` LIKE 'id_unit_kelola'");
+        if ($cek_col_adm_unit && mysqli_num_rows($cek_col_adm_unit) === 0) {
+            @mysqli_query($koneksi, "ALTER TABLE `admin` ADD COLUMN `id_unit_kelola` INT DEFAULT NULL");
+        }
+    }
 }
 
 function getKatalogMenuAdmin() {
@@ -61,6 +94,7 @@ function getKatalogMenuAdmin() {
         'dashboard'          => 'Dashboard',
         'data_jabatan'       => 'Data Jabatan',
         'data_pegawai'       => 'Data Pegawai',
+        'unit_kerja'         => 'Struktur Unit Kerja',
         'master_absensi'     => 'Master Absensi',
         'jadwal_shift'       => 'Master Jadwal',
         'lokasi_absen'       => 'Master Lokasi',
@@ -160,4 +194,101 @@ function wajibAksesMenu($koneksi, $kode_menu) {
         header("Location: ../auth/login.php?akses_ditolak=1");
         exit;
     }
+}
+
+function getDaftarUnitTree($koneksi) {
+    $all = [];
+    $q = @mysqli_query($koneksi, "SELECT * FROM `unit_kerja` ORDER BY `tingkat` ASC, `urutan` ASC, `nama_unit` ASC");
+    if ($q) {
+        while ($r = mysqli_fetch_assoc($q)) {
+            $all[(int)$r['id_unit']] = $r;
+        }
+    }
+    $hasil = [];
+    $walk = function ($parentId, $depth) use (&$walk, &$hasil, $all) {
+        foreach ($all as $id => $u) {
+            $pid = $u['parent_id'] !== null ? (int)$u['parent_id'] : null;
+            if ($pid === $parentId) {
+                $u['depth'] = $depth;
+                $hasil[] = $u;
+                $walk($id, $depth + 1);
+            }
+        }
+    };
+    $walk(null, 0);
+    return $hasil;
+}
+
+function getIdUnitKelolaAktif($koneksi) {
+    if (isSuperAdmin($koneksi)) return null;
+    $id_peg = (int)($_SESSION['id_pegawai'] ?? 0);
+    if ($id_peg > 0) {
+        $q = @mysqli_query($koneksi, "SELECT id_unit_kelola FROM `user_roles` WHERE id_pegawai='$id_peg' LIMIT 1");
+        if ($q && $r = mysqli_fetch_assoc($q)) {
+            return $r['id_unit_kelola'] !== null ? (int)$r['id_unit_kelola'] : null;
+        }
+    }
+    $id_adm = (int)($_SESSION['id_admin'] ?? 0);
+    if ($id_adm > 0) {
+        $q = @mysqli_query($koneksi, "SELECT id_unit_kelola FROM `admin` WHERE id_admin='$id_adm' LIMIT 1");
+        if ($q && $r = mysqli_fetch_assoc($q)) {
+            return $r['id_unit_kelola'] !== null ? (int)$r['id_unit_kelola'] : null;
+        }
+    }
+    return null;
+}
+
+function getUnitDikelolaIds($koneksi) {
+    if (isSuperAdmin($koneksi)) return null;
+    $id_root = getIdUnitKelolaAktif($koneksi);
+    if ($id_root === null || $id_root <= 0) {
+        return null;
+    }
+    $q = @mysqli_query($koneksi, "SELECT id_unit, parent_id FROM `unit_kerja`");
+    if (!$q) return null;
+    $children = [];
+    $parent_map = [];
+    while ($r = mysqli_fetch_assoc($q)) {
+        $id  = (int)$r['id_unit'];
+        $pid = $r['parent_id'] !== null ? (int)$r['parent_id'] : 0;
+        $parent_map[$id] = $pid;
+        $children[$pid][] = $id;
+    }
+    if (!isset($parent_map[$id_root])) {
+        return null;
+    }
+    if ($parent_map[$id_root] === 0) {
+        return null;
+    }
+    $hasil = [];
+    $queue = [$id_root];
+    while (!empty($queue)) {
+        $cur = array_shift($queue);
+        if (in_array($cur, $hasil, true)) continue;
+        $hasil[] = $cur;
+        foreach ($children[$cur] ?? [] as $ch) {
+            $queue[] = $ch;
+        }
+    }
+    return $hasil;
+}
+
+function sqlFilterUnitPegawai($koneksi, $alias = 'p') {
+    $ids = getUnitDikelolaIds($koneksi);
+    if ($ids === null) return '';
+    if (empty($ids)) return " AND 1=0 ";
+    $col = ($alias !== '') ? "{$alias}.`id_unit`" : "`id_unit`";
+    return " AND {$col} IN (" . implode(',', array_map('intval', $ids)) . ") ";
+}
+
+function getNamaUnitDikelola($koneksi) {
+    $id_root = getIdUnitKelolaAktif($koneksi);
+    if ($id_root === null || $id_root <= 0) {
+        return 'Seluruh Unit (Direktur / Wadir)';
+    }
+    $q = @mysqli_query($koneksi, "SELECT nama_unit FROM `unit_kerja` WHERE id_unit='$id_root' LIMIT 1");
+    if ($q && $r = mysqli_fetch_assoc($q)) {
+        return $r['nama_unit'];
+    }
+    return 'Seluruh Unit';
 }

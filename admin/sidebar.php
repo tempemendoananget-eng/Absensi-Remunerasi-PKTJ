@@ -17,6 +17,7 @@ if (!function_exists('cariFileAdmin')) {
 
 $link_jabatan       = cariFileAdmin(['data_jabatan.php', 'jabatan.php', 'master_jabatan.php'], 'data_jabatan.php');
 $link_pegawai       = cariFileAdmin(['data_pegawai.php', 'pegawai.php', 'master_pegawai.php'], 'data_pegawai.php');
+$link_unit_kerja    = 'unit_kerja.php';
 $link_jam_kerja     = cariFileAdmin(['master_absensi.php', 'jam_kerja.php', 'pengaturan_absensi.php'], 'master_absensi.php');
 $link_jadwal        = cariFileAdmin(['master_jadwal.php', 'jadwal_shift.php', 'plotting_shift.php'], 'master_jadwal.php');
 $link_tukar_shift   = cariFileAdmin(['tukar_shift.php', 'persetujuan_tukar_shift.php'], 'tukar_shift.php');
@@ -427,7 +428,7 @@ $nama_role_tampil = isset($koneksi) ? getNamaRoleAktif($koneksi) : 'Super Admin'
         <?php endif; ?>
 
         <?php
-        $ada_grup_master = (!isset($koneksi) || bolehAksesMenu($koneksi, 'data_jabatan') || bolehAksesMenu($koneksi, 'data_pegawai') || bolehAksesMenu($koneksi, 'master_absensi') || bolehAksesMenu($koneksi, 'jadwal_shift') || bolehAksesMenu($koneksi, 'lokasi_absen') || bolehAksesMenu($koneksi, 'mesin_fingerspot'));
+        $ada_grup_master = (!isset($koneksi) || bolehAksesMenu($koneksi, 'data_jabatan') || bolehAksesMenu($koneksi, 'data_pegawai') || bolehAksesMenu($koneksi, 'unit_kerja') || bolehAksesMenu($koneksi, 'master_absensi') || bolehAksesMenu($koneksi, 'jadwal_shift') || bolehAksesMenu($koneksi, 'lokasi_absen') || bolehAksesMenu($koneksi, 'mesin_fingerspot'));
         if ($ada_grup_master):
         ?>
             <div class="sidebar-group-label">Master Data</div>
@@ -444,6 +445,10 @@ $nama_role_tampil = isset($koneksi) ? getNamaRoleAktif($koneksi) : 'Super Admin'
                     <span class="badge bg-warning text-dark rounded-pill"><?= $jml_pending_akun_wajah; ?></span>
                 <?php endif; ?>
             </a>
+        <?php endif; ?>
+
+        <?php if (!isset($koneksi) or bolehAksesMenu($koneksi, 'unit_kerja')): ?>
+            <a href="<?= $base_admin . $link_unit_kerja; ?>" class="<?= ($halaman_aktif == $link_unit_kerja) ? 'active' : ''; ?>"><i class="bi bi-diagram-3"></i><span>Struktur Unit Kerja</span></a>
         <?php endif; ?>
 
         <?php if (!isset($koneksi) or bolehAksesMenu($koneksi, 'master_absensi')): ?>

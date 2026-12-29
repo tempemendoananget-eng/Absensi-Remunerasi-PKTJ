@@ -696,7 +696,8 @@ if ($is_excel) {
     echo "\xEF\xBB\xBF";
 }
 
-$daftar_pegawai = mysqli_query($koneksi, "SELECT id_pegawai, nama, nip, tipe_kerja FROM pegawai ORDER BY nama ASC");
+$sql_scope_rekap = sqlFilterUnitPegawai($koneksi, 'p');
+$daftar_pegawai = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nama, p.nip, p.tipe_kerja FROM pegawai p WHERE 1=1 $sql_scope_rekap ORDER BY p.nama ASC");
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -1231,7 +1232,7 @@ $daftar_pegawai = mysqli_query($koneksi, "SELECT id_pegawai, nama, nip, tipe_ker
                         $semua_absen[$ra['id_pegawai']][$ra['tanggal']] = $ra;
                     }
                 }
-                $q_all_peg = mysqli_query($koneksi, "SELECT p.*, j.nama_jabatan FROM pegawai p LEFT JOIN jabatan j ON p.id_jabatan=j.id_jabatan ORDER BY p.nama ASC");
+                $q_all_peg = mysqli_query($koneksi, "SELECT p.*, j.nama_jabatan FROM pegawai p LEFT JOIN jabatan j ON p.id_jabatan=j.id_jabatan WHERE 1=1 $sql_scope_rekap ORDER BY p.nama ASC");
             ?>
             <div class="card border-0 shadow-sm mb-4">
                 <div class="card-header bg-white fw-bold py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">

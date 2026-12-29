@@ -648,7 +648,8 @@ if (!empty($jadwal_list)) {
 }
 
 $pegawai_list = [];
-$q_peg = mysqli_query($koneksi, "SELECT p.*, j.nama_jabatan FROM pegawai p LEFT JOIN jabatan j ON p.id_jabatan = j.id_jabatan ORDER BY p.nama ASC");
+$sql_scope_au = sqlFilterUnitPegawai($koneksi, 'p');
+$q_peg = mysqli_query($koneksi, "SELECT p.*, j.nama_jabatan FROM pegawai p LEFT JOIN jabatan j ON p.id_jabatan = j.id_jabatan WHERE 1=1 $sql_scope_au ORDER BY p.nama ASC");
 if ($q_peg) {
     while ($rp = mysqli_fetch_assoc($q_peg)) {
         $pegawai_list[] = $rp;

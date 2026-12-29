@@ -551,6 +551,8 @@ if (isset($_POST['simpan_pegawai'])) {
     $bobot_p      = min(100, max(0, (float)($_POST['bobot_pedoman'] ?? 100)));
     $tubel_p      = isset($_POST['is_tugas_belajar']) ? 1 : 0;
     $katim_p      = isset($_POST['is_ketua_tim']) ? 1 : 0;
+    $id_unit_p    = (int)($_POST['id_unit'] ?? 0);
+    $unit_sql_p   = ($id_unit_p > 0) ? "'$id_unit_p'" : "NULL";
 
     if ($nip_raw !== '' && $nama_raw !== '') {
         if ($id_edit > 0) {
@@ -558,6 +560,7 @@ if (isset($_POST['simpan_pegawai'])) {
                                     nip='$nip_p',
                                     nama='$nama_p',
                                     id_jabatan='$id_jab',
+                                    id_unit=$unit_sql_p,
                                     status_kepegawaian='$st_peg',
                                     kategori_pegawai='$kat_peg',
                                     tipe_kerja='$tipe_kerja_p',
@@ -572,8 +575,8 @@ if (isset($_POST['simpan_pegawai'])) {
             $q_cols = mysqli_query($koneksi, "SHOW COLUMNS FROM pegawai");
             while ($rc = mysqli_fetch_assoc($q_cols)) $kolom_peg_ada[] = $rc['Field'];
 
-            $fields = ['nip', 'nama', 'id_jabatan', 'status_kepegawaian', 'kategori_pegawai', 'tipe_kerja', 'bobot_pedoman', 'is_tugas_belajar', 'is_ketua_tim'];
-            $values = ["'$nip_p'", "'$nama_p'", "'$id_jab'", "'$st_peg'", "'$kat_peg'", "'$tipe_kerja_p'", "'$bobot_p'", "'$tubel_p'", "'$katim_p'"];
+            $fields = ['nip', 'nama', 'id_jabatan', 'id_unit', 'status_kepegawaian', 'kategori_pegawai', 'tipe_kerja', 'bobot_pedoman', 'is_tugas_belajar', 'is_ketua_tim'];
+            $values = ["'$nip_p'", "'$nama_p'", "'$id_jab'", $unit_sql_p, "'$st_peg'", "'$kat_peg'", "'$tipe_kerja_p'", "'$bobot_p'", "'$tubel_p'", "'$katim_p'"];
             if (in_array('username', $kolom_peg_ada)) { $fields[] = 'username'; $values[] = "'$nip_p'"; }
             if (in_array('password', $kolom_peg_ada)) { $fields[] = 'password'; $values[] = "'$pass_default'"; }
             if (in_array('role', $kolom_peg_ada))     { $fields[] = 'role';     $values[] = "'pegawai'"; }
@@ -1029,6 +1032,7 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                                                             "nip" => $p["nip"],
                                                             "nama" => $p["nama"],
                                                             "id_jabatan" => (int)($p["id_jabatan"] ?? 0),
+                                                            "id_unit" => (int)($p["id_unit"] ?? 0),
                                                             "status_kepegawaian" => $st_peg,
                                                             "kategori_pegawai" => $kat_peg,
                                                             "tipe_kerja" => $tipe_krj,
@@ -1176,6 +1180,17 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                             <?php } ?>
                         </select>
                     </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-bold">Unit / Tim Kerja</label>
+                        <select name="id_unit" id="inp_id_unit" class="form-select form-select-sm">
+                            <option value="0">-- Belum Diatur --</option>
+                            <?php foreach (getDaftarUnitTree($koneksi) as $ut_opt) { ?>
+                                <option value="<?= (int)$ut_opt['id_unit']; ?>">
+                                    <?= str_repeat('— ', (int)$ut_opt['depth']); ?><?= htmlspecialchars($ut_opt['nama_unit']); ?>
+                                </option>
+                            <?php } ?>
+                        </select>
+                    </div>
                     <div class="row g-2 mb-2">
                         <div class="col-md-6">
                             <label class="form-label small fw-bold">Status Kepegawaian</label>
@@ -1299,6 +1314,7 @@ function bukaModalTambahPegawai() {
     document.getElementById('inp_id_pegawai').value = '0';
     document.getElementById('inp_nip').value = '';
     document.getElementById('inp_nama').value = '';
+    document.getElementById('inp_id_unit').value = '0';
     document.getElementById('inp_status').value = 'PNS';
     document.getElementById('inp_kategori').value = 'Tendik';
     document.getElementById('inp_tipe_kerja').value = 'Reguler';
@@ -1314,6 +1330,7 @@ function bukaModalEditPegawai(data) {
     document.getElementById('inp_nip').value = data.nip;
     document.getElementById('inp_nama').value = data.nama;
     document.getElementById('inp_id_jabatan').value = data.id_jabatan;
+    document.getElementById('inp_id_unit').value = data.id_unit || 0;
     document.getElementById('inp_status').value = data.status_kepegawaian;
     document.getElementById('inp_kategori').value = data.kategori_pegawai;
     document.getElementById('inp_tipe_kerja').value = data.tipe_kerja || 'Reguler';

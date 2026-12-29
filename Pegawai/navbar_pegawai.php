@@ -394,6 +394,7 @@ foreach ($pgw_notif_items as $ni) {
                 'dashboard'           => ['dashboard.php', 'Dashboard ' . ($pgw_kode_role === 'pimpinan' ? 'Pimpinan' : 'Admin'), 'bi-speedometer2'],
                 'data_jabatan'        => ['data_jabatan.php', 'Data Jabatan', 'bi-briefcase'],
                 'data_pegawai'        => ['data_pegawai.php', 'Data Pegawai', 'bi-people'],
+                'unit_kerja'          => ['unit_kerja.php', 'Struktur Unit Kerja', 'bi-diagram-3'],
                 'master_absensi'      => ['master_absensi.php', 'Master Absensi', 'bi-clock'],
                 'jadwal_shift'        => ['master_jadwal.php', 'Master Jadwal', 'bi-calendar-week'],
                 'lokasi_absen'        => ['master_lokasi.php', 'Master Lokasi', 'bi-geo-alt'],

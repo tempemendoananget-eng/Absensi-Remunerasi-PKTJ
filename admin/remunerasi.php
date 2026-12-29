@@ -585,9 +585,10 @@ for ($d = 1; $d <= $jumlah_hari_bulan; $d++) {
 $detik_per_hari_std = ($kat_blu_std === 'Ramadhan') ? 23400 : 27000;
 
 $hasil_skpk = [];
+$sql_scope_remun = sqlFilterUnitPegawai($koneksi, 'p');
 
 if ($is_period_archived) {
-    $q_ars = mysqli_query($koneksi, "SELECT * FROM arsip_remunerasi WHERE periode='$periode_esc' ORDER BY nama_pegawai ASC");
+    $q_ars = mysqli_query($koneksi, "SELECT a.* FROM arsip_remunerasi a LEFT JOIN pegawai p ON a.id_pegawai = p.id_pegawai WHERE a.periode='$periode_esc' $sql_scope_remun ORDER BY a.nama_pegawai ASC");
     if ($q_ars) {
         while ($ra = mysqli_fetch_assoc($q_ars)) {
             $hasil_skpk[] = [
@@ -615,6 +616,7 @@ if ($is_period_archived) {
     $q_peg = mysqli_query($koneksi, "SELECT p.*, j.nama_jabatan, j.kelas_jabatan 
                                      FROM pegawai p 
                                      LEFT JOIN jabatan j ON p.id_jabatan = j.id_jabatan 
+                                     WHERE 1=1 $sql_scope_remun 
                                      ORDER BY p.nama ASC");
     if ($q_peg) {
         while ($p = mysqli_fetch_assoc($q_peg)) {

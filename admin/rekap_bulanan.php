@@ -232,9 +232,11 @@ if ($is_excel) {
     echo "\xEF\xBB\xBF";
 }
 
+$sql_scope_blu = sqlFilterUnitPegawai($koneksi, 'p');
 $q_pegawai = mysqli_query($koneksi, "SELECT p.*, j.nama_jabatan, j.kelas_jabatan 
                                      FROM pegawai p 
                                      LEFT JOIN jabatan j ON p.id_jabatan = j.id_jabatan 
+                                     WHERE 1=1 $sql_scope_blu 
                                      ORDER BY p.nama ASC");
 ?>
 <!DOCTYPE html>

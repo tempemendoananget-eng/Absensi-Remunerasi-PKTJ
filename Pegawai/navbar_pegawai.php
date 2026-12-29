@@ -556,7 +556,10 @@ foreach ($pgw_notif_items as $ni) {
                     <div class="text-muted">Pengumuman baru dari Admin tampil di bagian atas <strong>Beranda</strong> dan akan otomatis menghilang dari Beranda setelah Anda membacanya. Arsip lengkap seluruh pengumuman tetap tersimpan di menu <strong>Pengumuman</strong>.</div>
                 </div>
             </div>
-            <div class="modal-footer py-2">
+            <div class="modal-footer py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <a href="../assets/docs/Modul_Panduan_Portal_Pegawai_SIAP_PKTJ.pdf" download="Modul_Panduan_Portal_Pegawai_SIAP_PKTJ.pdf" target="_blank" class="btn btn-outline-primary btn-sm fw-semibold">
+                    <i class="bi bi-file-earmark-pdf-fill text-danger me-1"></i>Download Panduan Lengkap (PDF)
+                </a>
                 <button type="button" class="btn btn-primary btn-sm px-4 fw-semibold" data-bs-dismiss="modal">Mengerti</button>
             </div>
         </div>

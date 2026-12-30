@@ -103,7 +103,7 @@ $q_pengajuan = mysqli_query($koneksi, "SELECT a.*, p.nama, p.nip, j.nama_jabatan
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Verifikasi Data Dukung Absensi - SIAP PKTJ</title>
+    <title>Verifikasi Cuti, Dinas, Izin &amp; Sakit - SIAP PKTJ</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
         body { background-color: #f4f6f9; font-family: Arial, sans-serif; }
@@ -118,7 +118,7 @@ $q_pengajuan = mysqli_query($koneksi, "SELECT a.*, p.nama, p.nip, j.nama_jabatan
         <div class="col-md-10 p-4">
             <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
                 <div>
-                    <h4 class="fw-bold mb-0">Verifikasi Berkas Data Dukung Pegawai</h4>
+                    <h4 class="fw-bold mb-0">Verifikasi Cuti, Dinas, Izin &amp; Sakit</h4>
                     <small class="text-muted">Pemeriksaan dokumen lampiran Cuti, Dinas Luar, Dinas Dalam, Izin, dan Sakit (<a href="verifikasi_wfh_wfa.php?bulan=<?= urlencode($bulan); ?>">Verifikasi WFH/WFA di menu terpisah &rarr;</a>)</small>
                 </div>
                 <div class="d-flex gap-2">

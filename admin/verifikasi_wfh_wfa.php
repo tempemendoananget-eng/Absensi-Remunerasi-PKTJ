@@ -81,23 +81,77 @@ if (!in_array($filter_jenis, ['Semua', 'WFH', 'WFA'], true)) $filter_jenis = 'Se
 
 $sql_scope_wfa = sqlFilterUnitPegawai($koneksi, 'p');
 
-// Ringkasan WFH / WFA bulan terpilih
-$cnt_menunggu = 0; $cnt_disetujui = 0; $cnt_laporan_wfa = 0;
-$q_stat = mysqli_query($koneksi, "SELECT a.status_kerja, a.status_verif, a.link_laporan_wfa FROM absensi a
+// Ringkasan WFH / WFA bulan terpilih & Rekap Per Pegawai
+$cnt_menunggu = 0; $cnt_disetujui = 0; $cnt_laporan_wfa = 0; $cnt_laporan_final = 0; $cnt_laporan_draft = 0; $cnt_belum_laporan = 0;
+$rekap_pegawai_wfa = [];
+$q_stat = mysqli_query($koneksi, "SELECT a.id_pegawai, a.tanggal, a.status_kerja, a.status_verif, a.link_laporan_wfa, a.status_laporan_wfa,
+                                         p.nama, p.nip, j.nama_jabatan
+    FROM absensi a
     INNER JOIN pegawai p ON a.id_pegawai = p.id_pegawai
+    LEFT JOIN jabatan j ON p.id_jabatan = j.id_jabatan
     WHERE a.tanggal LIKE '$bulan_safe%'
       AND a.status_kerja IN ('WFH', 'WFA')
-      AND (a.keterangan IS NULL OR a.keterangan NOT LIKE 'Digital Office:%') $sql_scope_wfa");
+      AND (a.keterangan IS NULL OR a.keterangan NOT LIKE 'Digital Office:%') $sql_scope_wfa
+    ORDER BY p.nama ASC, a.tanggal ASC");
 if ($q_stat) {
     while ($rs = mysqli_fetch_assoc($q_stat)) {
-        $sv = !empty($rs['status_verif']) ? $rs['status_verif'] : 'Menunggu';
+        $sv  = !empty($rs['status_verif']) ? $rs['status_verif'] : 'Menunggu';
+        $sk  = strtoupper(trim($rs['status_kerja'] ?? ''));
+        $lnk = trim($rs['link_laporan_wfa'] ?? '');
+        $slp = trim($rs['status_laporan_wfa'] ?? 'Draft');
+        $idp = (int)$rs['id_pegawai'];
+
         if ($sv === 'Disetujui') $cnt_disetujui++;
         else $cnt_menunggu++;
-        if (in_array(strtoupper(trim($rs['status_kerja'] ?? '')), ['WFH', 'WFA'], true) && trim($rs['link_laporan_wfa'] ?? '') !== '') {
+
+        if ($lnk !== '') {
             $cnt_laporan_wfa++;
+            if ($slp === 'Terkirim') $cnt_laporan_final++;
+            else $cnt_laporan_draft++;
+        } elseif ($sv === 'Disetujui') {
+            $cnt_belum_laporan++;
+        }
+
+        if (!isset($rekap_pegawai_wfa[$idp])) {
+            $rekap_pegawai_wfa[$idp] = [
+                'nama'        => $rs['nama'],
+                'nip'         => $rs['nip'],
+                'jabatan'     => $rs['nama_jabatan'] ?? '-',
+                'tgl_wfh'     => [],
+                'tgl_wfa'     => [],
+                'total_hari'  => 0,
+                'disetujui'   => 0,
+                'menunggu'    => 0,
+                'lapor_final' => 0,
+                'lapor_draft' => 0,
+                'belum_lapor' => 0,
+                'links'       => [],
+            ];
+        }
+        $tgl_short = date('d/m', strtotime($rs['tanggal']));
+        if ($sk === 'WFH') $rekap_pegawai_wfa[$idp]['tgl_wfh'][] = $tgl_short;
+        else $rekap_pegawai_wfa[$idp]['tgl_wfa'][] = $tgl_short;
+        $rekap_pegawai_wfa[$idp]['total_hari']++;
+        if ($sv === 'Disetujui') $rekap_pegawai_wfa[$idp]['disetujui']++;
+        else $rekap_pegawai_wfa[$idp]['menunggu']++;
+
+        if ($lnk !== '') {
+            if ($slp === 'Terkirim') $rekap_pegawai_wfa[$idp]['lapor_final']++;
+            else $rekap_pegawai_wfa[$idp]['lapor_draft']++;
+            $rekap_pegawai_wfa[$idp]['links'][] = [
+                'tgl'    => $tgl_short,
+                'jenis'  => $sk,
+                'url'    => $lnk,
+                'status' => $slp,
+            ];
+        } elseif ($sv === 'Disetujui') {
+            $rekap_pegawai_wfa[$idp]['belum_lapor']++;
         }
     }
 }
+$jml_pegawai_wfh = count(array_filter($rekap_pegawai_wfa, fn($x) => !empty($x['tgl_wfh'])));
+$jml_pegawai_wfa = count(array_filter($rekap_pegawai_wfa, fn($x) => !empty($x['tgl_wfa'])));
+$view_tab = ($_GET['tab'] ?? 'harian') === 'rekap' ? 'rekap' : 'harian';
 
 $where_verif = "WHERE a.tanggal LIKE '$bulan_safe%' AND a.status_kerja IN ('WFH', 'WFA') AND (a.keterangan IS NULL OR a.keterangan NOT LIKE 'Digital Office:%') $sql_scope_wfa";
 if ($filter_jenis !== 'Semua') {
@@ -126,10 +180,12 @@ if ($q_pengajuan) {
     while ($r = mysqli_fetch_assoc($q_pengajuan)) $list_rows[] = $r;
 }
 
-$is_excel = (isset($_GET['export']) && $_GET['export'] === 'excel');
+$export_mode = $_GET['export'] ?? '';
+$is_excel = in_array($export_mode, ['excel', 'excel_rekap'], true);
 if ($is_excel) {
+    $fname_exp = ($export_mode === 'excel_rekap') ? "Rekap_Pegawai_WFH_WFA_{$bulan}.xls" : "Verifikasi_WFH_WFA_{$bulan}.xls";
     header("Content-Type: application/vnd.ms-excel; charset=UTF-8");
-    header("Content-Disposition: attachment; filename=Verifikasi_WFH_WFA_{$bulan}.xls");
+    header("Content-Disposition: attachment; filename={$fname_exp}");
     header("Pragma: no-cache");
     header("Expires: 0");
     echo "\xEF\xBB\xBF";
@@ -162,7 +218,48 @@ unset($_SESSION['flash_error']);
     <?php } ?>
 </head>
 <body class="<?= $is_excel ? '' : 'bg-light'; ?>"<?= $is_excel ? '' : ' style="background-color: ' . htmlspecialchars($warna_bg) . ' !important;"'; ?>>
-<?php if ($is_excel) { ?>
+<?php if ($is_excel && $export_mode === 'excel_rekap') { ?>
+    <h3>REKAP PEGAWAI WFH / WFA &amp; STATUS LAPORAN HARIAN - SIAP PKTJ</h3>
+    <p>Periode: <strong><?= htmlspecialchars($bulan); ?></strong> | Total Pegawai: <strong><?= count($rekap_pegawai_wfa); ?></strong> (WFH: <?= $jml_pegawai_wfh; ?> org, WFA: <?= $jml_pegawai_wfa; ?> org) | Diekspor: <?= date('d/m/Y H:i'); ?> WIB</p>
+    <table>
+        <thead>
+            <tr>
+                <th>No</th>
+                <th>Nama Pegawai</th>
+                <th>NIP</th>
+                <th>Jabatan</th>
+                <th>Hari WFH (Tanggal)</th>
+                <th>Hari WFA (Tanggal)</th>
+                <th>Total Hari</th>
+                <th>Sudah Lapor (Final)</th>
+                <th>Draft</th>
+                <th>Belum Lapor</th>
+                <th>Tautan Laporan Google Drive</th>
+            </tr>
+        </thead>
+        <tbody>
+            <?php if (!empty($rekap_pegawai_wfa)) { $no = 1; foreach ($rekap_pegawai_wfa as $rp) {
+                $url_list = array_map(fn($lk) => $lk['tgl'] . ' (' . $lk['jenis'] . '/' . $lk['status'] . '): ' . $lk['url'], $rp['links']);
+            ?>
+                <tr>
+                    <td><?= $no++; ?></td>
+                    <td><?= htmlspecialchars($rp['nama']); ?></td>
+                    <td class="text-nip"><?= htmlspecialchars($rp['nip']); ?></td>
+                    <td><?= htmlspecialchars($rp['jabatan']); ?></td>
+                    <td><?= count($rp['tgl_wfh']); ?> hr <?= !empty($rp['tgl_wfh']) ? '(' . implode(', ', $rp['tgl_wfh']) . ')' : ''; ?></td>
+                    <td><?= count($rp['tgl_wfa']); ?> hr <?= !empty($rp['tgl_wfa']) ? '(' . implode(', ', $rp['tgl_wfa']) . ')' : ''; ?></td>
+                    <td><?= $rp['total_hari']; ?></td>
+                    <td><?= $rp['lapor_final']; ?></td>
+                    <td><?= $rp['lapor_draft']; ?></td>
+                    <td><?= $rp['belum_lapor']; ?></td>
+                    <td><?= !empty($url_list) ? htmlspecialchars(implode(' | ', $url_list)) : '-'; ?></td>
+                </tr>
+            <?php } } else { ?>
+                <tr><td colspan="11" align="center">Belum ada pegawai WFH/WFA pada periode ini.</td></tr>
+            <?php } ?>
+        </tbody>
+    </table>
+<?php } elseif ($is_excel) { ?>
     <h3>REKAP VERIFIKASI &amp; LAPORAN HARIAN WFH / WFA - SIAP PKTJ</h3>
     <p>Periode: <strong><?= htmlspecialchars($bulan); ?></strong> | Jenis: <strong><?= htmlspecialchars($filter_jenis); ?></strong> | Diekspor: <?= date('d/m/Y H:i'); ?> WIB</p>
     <table>
@@ -221,9 +318,12 @@ unset($_SESSION['flash_error']);
                         <span class="badge bg-info text-dark align-self-center px-3 py-2">Mode Pantau (Pimpinan — Hanya Baca)</span>
                     <?php } ?>
                     <a href="verifikasi_wfh_wfa.php?bulan=<?= urlencode($bulan); ?>&jenis=<?= urlencode($filter_jenis); ?>&status_verif=<?= urlencode($filter_st); ?>&export=excel" class="btn btn-success btn-sm fw-bold">
-                        <i class="bi bi-file-earmark-excel me-1"></i>Download Excel
+                        <i class="bi bi-file-earmark-excel me-1"></i>Excel Harian
                     </a>
-                    <a href="verifikasi_absensi.php?bulan=<?= urlencode($bulan); ?>" class="btn btn-outline-secondary btn-sm fw-semibold">Verifikasi Data Dukung Lainnya</a>
+                    <a href="verifikasi_wfh_wfa.php?bulan=<?= urlencode($bulan); ?>&export=excel_rekap" class="btn btn-outline-success btn-sm fw-bold">
+                        <i class="bi bi-people me-1"></i>Excel Rekap Pegawai
+                    </a>
+                    <a href="verifikasi_absensi.php?bulan=<?= urlencode($bulan); ?>" class="btn btn-outline-secondary btn-sm fw-semibold">Verifikasi Cuti &amp; Dinas</a>
                 </div>
             </div>
 
@@ -239,32 +339,161 @@ unset($_SESSION['flash_error']);
             <?php } ?>
 
             <!-- KPI Ringkas -->
-            <div class="row g-3 mb-4">
-                <div class="col-md-4">
-                    <div class="card border-0 shadow-sm border-start border-4 border-warning">
+            <div class="row g-3 mb-3">
+                <div class="col-6 col-lg-3">
+                    <div class="card border-0 shadow-sm border-start border-4 border-info h-100">
                         <div class="card-body py-3">
-                            <div class="small text-muted fw-bold">MENUNGGU VERIFIKASI (WFH/WFA)</div>
-                            <h3 class="fw-bold text-warning mb-0 mt-1"><?= $cnt_menunggu; ?> <span class="fs-6 fw-normal text-muted">pengajuan</span></h3>
+                            <div class="small text-muted fw-bold">PEGAWAI WFH / WFA</div>
+                            <h3 class="fw-bold text-info mb-0 mt-1"><?= count($rekap_pegawai_wfa); ?> <span class="fs-6 fw-normal text-muted">orang</span></h3>
+                            <div class="text-muted" style="font-size:11.5px;">WFH: <b><?= $jml_pegawai_wfh; ?></b> &bull; WFA: <b><?= $jml_pegawai_wfa; ?></b></div>
                         </div>
                     </div>
                 </div>
-                <div class="col-md-4">
-                    <div class="card border-0 shadow-sm border-start border-4 border-success">
+                <div class="col-6 col-lg-3">
+                    <div class="card border-0 shadow-sm border-start border-4 border-warning h-100">
                         <div class="card-body py-3">
-                            <div class="small text-muted fw-bold">DISETUJUI (WFH/WFA)</div>
-                            <h3 class="fw-bold text-success mb-0 mt-1"><?= $cnt_disetujui; ?> <span class="fs-6 fw-normal text-muted">pengajuan</span></h3>
+                            <div class="small text-muted fw-bold">MENUNGGU VERIFIKASI</div>
+                            <h3 class="fw-bold text-warning mb-0 mt-1"><?= $cnt_menunggu; ?> <span class="fs-6 fw-normal text-muted">baris</span></h3>
+                            <div class="text-muted" style="font-size:11.5px;">Disetujui: <b><?= $cnt_disetujui; ?></b> baris</div>
                         </div>
                     </div>
                 </div>
-                <div class="col-md-4">
-                    <div class="card border-0 shadow-sm border-start border-4 border-primary">
+                <div class="col-6 col-lg-3">
+                    <div class="card border-0 shadow-sm border-start border-4 border-success h-100">
                         <div class="card-body py-3">
-                            <div class="small text-muted fw-bold">LAPORAN HARIAN WFA (GOOGLE DRIVE)</div>
-                            <h3 class="fw-bold text-primary mb-0 mt-1"><?= $cnt_laporan_wfa; ?> <span class="fs-6 fw-normal text-muted">tautan masuk</span></h3>
+                            <div class="small text-muted fw-bold">SUDAH LAPORAN DRIVE</div>
+                            <h3 class="fw-bold text-success mb-0 mt-1"><?= $cnt_laporan_wfa; ?> <span class="fs-6 fw-normal text-muted">tautan</span></h3>
+                            <div class="text-muted" style="font-size:11.5px;">Final: <b><?= $cnt_laporan_final; ?></b> &bull; Draft: <b><?= $cnt_laporan_draft; ?></b></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-6 col-lg-3">
+                    <div class="card border-0 shadow-sm border-start border-4 border-danger h-100">
+                        <div class="card-body py-3">
+                            <div class="small text-muted fw-bold">BELUM LAPORAN DRIVE</div>
+                            <h3 class="fw-bold text-danger mb-0 mt-1"><?= $cnt_belum_laporan; ?> <span class="fs-6 fw-normal text-muted">hari</span></h3>
+                            <div class="text-muted" style="font-size:11.5px;">Dari jadwal yang disetujui</div>
                         </div>
                     </div>
                 </div>
             </div>
+
+            <!-- Tab Navigasi: Daftar Harian vs Rekap Per Pegawai -->
+            <ul class="nav nav-pills mb-3 gap-2">
+                <li class="nav-item">
+                    <a class="nav-link fw-semibold <?= ($view_tab === 'rekap') ? 'active' : 'bg-white border text-dark'; ?>" href="verifikasi_wfh_wfa.php?bulan=<?= urlencode($bulan); ?>&tab=rekap">
+                        <i class="bi bi-people-fill me-1"></i>Rekap Pegawai WFH/WFA &amp; Status Laporan (<?= count($rekap_pegawai_wfa); ?>)
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link fw-semibold <?= ($view_tab === 'harian') ? 'active' : 'bg-white border text-dark'; ?>" href="verifikasi_wfh_wfa.php?bulan=<?= urlencode($bulan); ?>&jenis=<?= urlencode($filter_jenis); ?>&status_verif=<?= urlencode($filter_st); ?>&tab=harian">
+                        <i class="bi bi-list-check me-1"></i>Daftar Verifikasi Harian (<?= count($list_rows); ?>)
+                    </a>
+                </li>
+            </ul>
+
+            <?php if ($view_tab === 'rekap') { ?>
+            <!-- TAB REKAP PER PEGAWAI -->
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div>
+                        <span class="fw-bold"><i class="bi bi-person-lines-fill text-primary me-2"></i>Rekap Pegawai WFH / WFA &amp; Status Laporan (<?= htmlspecialchars($bulan); ?>)</span>
+                        <small class="text-muted d-block">Menampilkan daftar seluruh pegawai yang dijadwalkan WFH/WFA beserta jumlah laporan Drive yang sudah masuk &amp; belum masuk.</small>
+                    </div>
+                    <form method="GET" class="d-flex flex-wrap gap-2 align-items-center">
+                        <input type="hidden" name="tab" value="rekap">
+                        <input type="month" name="bulan" class="form-control form-control-sm" style="width:auto;" value="<?= htmlspecialchars($bulan); ?>" onchange="this.form.submit()">
+                        <input type="text" id="cariRekapWfa" class="form-control form-control-sm" style="width:200px;" placeholder="Cari Nama / NIP..." oninput="filterTabelRekapWfa()">
+                    </form>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive table-scroll-sticky">
+                        <table class="table table-hover align-middle mb-0 small" id="tabelRekapPegawaiWfa">
+                            <thead class="table-light">
+                                <tr>
+                                    <th class="ps-3" style="width:45px;">No</th>
+                                    <th>Nama Pegawai &amp; NIP</th>
+                                    <th>Jabatan</th>
+                                    <th class="text-center">WFH</th>
+                                    <th class="text-center">WFA</th>
+                                    <th class="text-center">Sudah Lapor</th>
+                                    <th class="text-center">Belum Lapor</th>
+                                    <th class="pe-3">Tautan Laporan Drive</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php if (!empty($rekap_pegawai_wfa)) { $no_r = 1; foreach ($rekap_pegawai_wfa as $rp) { ?>
+                                    <tr>
+                                        <td class="ps-3 text-muted"><?= $no_r++; ?></td>
+                                        <td>
+                                            <div class="fw-bold"><?= htmlspecialchars($rp['nama']); ?></div>
+                                            <div class="text-muted" style="font-size:11px;"><?= htmlspecialchars($rp['nip']); ?></div>
+                                        </td>
+                                        <td><?= htmlspecialchars($rp['jabatan']); ?></td>
+                                        <td class="text-center">
+                                            <?php if (!empty($rp['tgl_wfh'])) { ?>
+                                                <span class="badge bg-info text-dark"><?= count($rp['tgl_wfh']); ?> hr</span>
+                                                <div class="text-muted" style="font-size:10.5px;"><?= htmlspecialchars(implode(', ', $rp['tgl_wfh'])); ?></div>
+                                            <?php } else { ?>
+                                                <span class="text-muted">-</span>
+                                            <?php } ?>
+                                        </td>
+                                        <td class="text-center">
+                                            <?php if (!empty($rp['tgl_wfa'])) { ?>
+                                                <span class="badge bg-primary"><?= count($rp['tgl_wfa']); ?> hr</span>
+                                                <div class="text-muted" style="font-size:10.5px;"><?= htmlspecialchars(implode(', ', $rp['tgl_wfa'])); ?></div>
+                                            <?php } else { ?>
+                                                <span class="text-muted">-</span>
+                                            <?php } ?>
+                                        </td>
+                                        <td class="text-center">
+                                            <?php if ($rp['lapor_final'] > 0 || $rp['lapor_draft'] > 0) { ?>
+                                                <?php if ($rp['lapor_final'] > 0) { ?><span class="badge bg-success"><?= $rp['lapor_final']; ?> Final</span><?php } ?>
+                                                <?php if ($rp['lapor_draft'] > 0) { ?><span class="badge bg-warning text-dark"><?= $rp['lapor_draft']; ?> Draft</span><?php } ?>
+                                            <?php } else { ?>
+                                                <span class="text-muted">0</span>
+                                            <?php } ?>
+                                        </td>
+                                        <td class="text-center">
+                                            <?php if ($rp['belum_lapor'] > 0) { ?>
+                                                <span class="badge bg-danger"><?= $rp['belum_lapor']; ?> hr</span>
+                                            <?php } elseif ($rp['disetujui'] > 0) { ?>
+                                                <span class="badge bg-success-subtle text-success border border-success-subtle">Lengkap</span>
+                                            <?php } else { ?>
+                                                <span class="badge bg-warning-subtle text-dark border">Menunggu ACC</span>
+                                            <?php } ?>
+                                        </td>
+                                        <td class="pe-3">
+                                            <?php if (!empty($rp['links'])) { ?>
+                                                <div class="d-flex flex-wrap gap-1">
+                                                    <?php foreach ($rp['links'] as $lk) { ?>
+                                                        <a href="<?= htmlspecialchars($lk['url']); ?>" target="_blank" rel="noopener noreferrer" class="btn btn-outline-primary btn-sm py-0 px-2" style="font-size:11px;">
+                                                            <i class="bi bi-google me-1"></i><?= htmlspecialchars($lk['tgl']); ?> (<?= htmlspecialchars($lk['jenis']); ?>)
+                                                        </a>
+                                                    <?php } ?>
+                                                </div>
+                                            <?php } else { ?>
+                                                <span class="text-muted small">Belum ada tautan</span>
+                                            <?php } ?>
+                                        </td>
+                                    </tr>
+                                <?php } } else { ?>
+                                    <tr><td colspan="8" class="text-center text-muted py-4">Belum ada pegawai WFH/WFA pada bulan <?= htmlspecialchars($bulan); ?>.</td></tr>
+                                <?php } ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <script>
+            function filterTabelRekapWfa() {
+                var q = (document.getElementById('cariRekapWfa')?.value || '').toLowerCase();
+                document.querySelectorAll('#tabelRekapPegawaiWfa tbody tr').forEach(function(tr) {
+                    tr.style.display = tr.textContent.toLowerCase().indexOf(q) !== -1 ? '' : 'none';
+                });
+            }
+            </script>
+            <?php } else { ?>
 
             <!-- Filter -->
             <div class="card border-0 shadow-sm mb-4">
@@ -437,6 +666,7 @@ unset($_SESSION['flash_error']);
                     </div>
                 </div>
             </div>
+            <?php } ?>
         </div>
     </div>
 </div>

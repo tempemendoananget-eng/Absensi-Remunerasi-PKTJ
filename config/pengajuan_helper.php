@@ -304,8 +304,9 @@ if (!function_exists('prosesPengajuanKetidakhadiran')) {
 
         foreach ($daftar_tgl_proses as $tgl_iter) {
             $aturan_iter = getAturanJamKerjaHariIni($koneksi, $id_pegawai, $tgl_iter);
-            $jm_simpan = $is_wfh_wfa_sub ? "NULL" : (!empty($aturan_iter['jam_masuk']) ? "'" . $aturan_iter['jam_masuk'] . "'" : "'07:30:00'");
-            $jp_simpan = $is_wfh_wfa_sub ? "NULL" : (!empty($aturan_iter['jam_pulang']) ? "'" . $aturan_iter['jam_pulang'] . "'" : "'16:00:00'");
+            $is_non_kerja = in_array($status, ['Cuti', 'Izin', 'Sakit'], true);
+            $jm_simpan = ($is_wfh_wfa_sub || $is_non_kerja) ? "NULL" : (!empty($aturan_iter['jam_masuk']) ? "'" . $aturan_iter['jam_masuk'] . "'" : "'07:30:00'");
+            $jp_simpan = ($is_wfh_wfa_sub || $is_non_kerja) ? "NULL" : (!empty($aturan_iter['jam_pulang']) ? "'" . $aturan_iter['jam_pulang'] . "'" : "'16:00:00'");
 
             $cek = mysqli_query($koneksi, "SELECT id_absensi, status_kerja, jam_masuk FROM absensi WHERE id_pegawai='$id_pegawai' AND tanggal='$tgl_iter' LIMIT 1");
             if ($cek && mysqli_num_rows($cek) > 0) {

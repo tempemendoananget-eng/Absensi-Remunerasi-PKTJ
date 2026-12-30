@@ -217,7 +217,15 @@ if ($q_abs) {
                 if ($t_out > $t_in) $stat['detik_kerja_aktual'] += ($t_out - $t_in);
             }
         } elseif (in_array($st, ['dinas luar', 'dinas dalam'])) {
-            $stat['detik_kerja_aktual'] += (8 * 3600);
+            $jp_dl_val = !empty($r[$col_pulang]) ? $r[$col_pulang] : ($r['jam_keluar'] ?? '');
+            if (!empty($r['jam_masuk']) && !empty($jp_dl_val)) {
+                $t_in_dl  = strtotime('2000-01-01 ' . $r['jam_masuk']);
+                $t_out_dl = strtotime('2000-01-01 ' . $jp_dl_val);
+                if ($t_out_dl < $t_in_dl) $t_out_dl += 86400;
+                $stat['detik_kerja_aktual'] += ($t_out_dl > $t_in_dl) ? ($t_out_dl - $t_in_dl) : (8 * 3600);
+            } else {
+                $stat['detik_kerja_aktual'] += (8 * 3600);
+            }
         }
     }
 }
@@ -271,7 +279,11 @@ for ($d = 1; $d <= $jumlah_hari; $d++) {
         $pc_mnt_h      = 0;
         $st_raw_h      = strtolower(!empty($row['status_kerja']) ? $row['status_kerja'] : ($row['status'] ?? ''));
 
-        if (!empty($row['jam_masuk']) and !empty($row[$col_pulang])) {
+        if (in_array($st_raw_h, ['cuti', 'izin', 'sakit'], true)) {
+            $jm = '-';
+            $jp = '-';
+            $detik_kerja_h = 0;
+        } elseif (!empty($row['jam_masuk']) and !empty($row[$col_pulang])) {
             $t_in_h  = strtotime('2000-01-01 ' . $row['jam_masuk']);
             $t_out_h = strtotime('2000-01-01 ' . $row[$col_pulang]);
             if ($t_out_h < $t_in_h) $t_out_h += 86400;

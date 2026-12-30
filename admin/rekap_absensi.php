@@ -487,6 +487,10 @@ function formatDurasiDetik($detik) {
 
 function hitungDetikKerjaHarian($row) {
     $st = getStatusKehadiranTerpadu($row);
+    // Cuti, Izin, & Sakit tidak dihitung sebagai jam kerja hadir (0 jam, tetap bebas potongan TK)
+    if (in_array($st, ['Cuti', 'Izin', 'Sakit'], true)) {
+        return 0;
+    }
     $jk_val = !empty($row['jam_keluar']) ? $row['jam_keluar'] : ($row['jam_pulang'] ?? '');
     if (!empty($row['jam_masuk']) and !empty($jk_val)) {
         $t_in  = strtotime('2000-01-01 ' . $row['jam_masuk']);

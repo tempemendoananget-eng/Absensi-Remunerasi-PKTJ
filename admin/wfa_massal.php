@@ -302,10 +302,12 @@ if ($q_pgw) {
         body { background-color: <?= htmlspecialchars($warna_bg); ?>; }
     </style>
 </head>
-<body>
-<?php include 'sidebar.php'; ?>
+<body class="bg-light" style="background-color: <?= htmlspecialchars($warna_bg); ?> !important;">
+<div class="container-fluid">
+    <div class="row">
+        <?php include 'sidebar.php'; ?>
 
-<div class="main-content">
+        <div class="col-md-10 p-4" style="min-width: 0;">
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
         <div>
             <h4 class="fw-bold mb-0"><i class="bi bi-globe-asia-australia text-primary me-2"></i>Pengaturan WFA / WFH Massal (Pegawai Reguler)</h4>
@@ -537,6 +539,8 @@ if ($q_pgw) {
                 </table>
             </div>
         </div>
+    </div>
+</div>
     </div>
 </div>
 

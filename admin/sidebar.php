@@ -299,10 +299,11 @@ $nama_role_tampil = isset($koneksi) ? getNamaRoleAktif($koneksi) : 'Super Admin'
     }
     .sidebar,
     div.sidebar {
-        background: linear-gradient(180deg, <?= htmlspecialchars($tema_menu); ?> 0%, <?= htmlspecialchars($tema_menu); ?>ee 100%) !important;
+        background: linear-gradient(180deg, rgba(9, 25, 52, 0.28) 0%, rgba(9, 25, 52, 0.62) 100%), <?= htmlspecialchars($tema_menu); ?> !important;
         background-color: <?= htmlspecialchars($tema_menu); ?> !important;
         color: <?= htmlspecialchars($tema_teks); ?> !important;
-        box-shadow: 4px 0 20px rgba(15, 23, 42, 0.08);
+        box-shadow: 4px 0 24px rgba(15, 23, 42, 0.14);
+        border-right: 1px solid rgba(255, 255, 255, 0.10);
     }
     /* Desktop: Sidebar mengunci tinggi layar (100vh), menu tengah scroll mandiri, Logout terkunci di bawah */
     @media (min-width: 768px) {
@@ -319,15 +320,19 @@ $nama_role_tampil = isset($koneksi) ? getNamaRoleAktif($koneksi) : 'Super Admin'
         flex: 1 1 auto;
         overflow-y: auto;
         overflow-x: hidden;
+        padding-top: 4px;
         padding-right: 4px;
         scrollbar-width: thin;
-        scrollbar-color: rgba(255, 255, 255, 0.35) transparent;
+        scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
     }
     .sidebar-menu-scroll::-webkit-scrollbar {
-        width: 5px;
+        width: 4px;
+    }
+    .sidebar-menu-scroll::-webkit-scrollbar-button {
+        display: none;
     }
     .sidebar-menu-scroll::-webkit-scrollbar-thumb {
-        background-color: rgba(255, 255, 255, 0.35);
+        background-color: rgba(255, 255, 255, 0.28);
         border-radius: 999px;
     }
     .sidebar a,
@@ -336,28 +341,44 @@ $nama_role_tampil = isset($koneksi) ? getNamaRoleAktif($koneksi) : 'Super Admin'
     .sidebar div {
         color: <?= htmlspecialchars($tema_teks); ?> !important;
     }
-    .sidebar a {
+    .sidebar a.sb-menu-link {
         text-decoration: none;
         display: flex;
         align-items: center;
         gap: 9px;
-        padding: 9px 13px;
-        border-radius: 10px;
-        margin-bottom: 3px;
+        padding: 7.5px 11px;
+        border-radius: 9px;
+        margin-bottom: 2px;
         font-weight: 500;
-        font-size: 0.875rem;
-        transition: all 0.16s ease;
+        font-size: 0.82rem;
+        line-height: 1.25;
+        transition: background-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
     }
-    .sidebar a:hover,
-    .sidebar a.active {
+    .sidebar a.sb-menu-link i {
+        font-size: 0.92rem;
+        opacity: 0.9;
+        flex-shrink: 0;
+    }
+    .sidebar a.sb-menu-link:hover {
+        background-color: rgba(255, 255, 255, 0.14) !important;
+        color: <?= htmlspecialchars($tema_teks); ?> !important;
+        transform: translateX(2px);
+    }
+    .sidebar a.sb-menu-link.active {
         background-color: <?= htmlspecialchars($tema_teks); ?> !important;
         color: <?= htmlspecialchars($tema_menu); ?> !important;
         font-weight: 700;
-        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.12);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
     }
-    .sidebar a:hover i,
-    .sidebar a.active i {
+    .sidebar a.sb-menu-link.active i {
         color: <?= htmlspecialchars($tema_menu); ?> !important;
+        opacity: 1;
+    }
+    .sb-footer-card {
+        background: rgba(255, 255, 255, 0.10);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 10px;
+        padding: 8px 10px;
     }
     .sidebar .menu-parent-active {
         background-color: rgba(255, 255, 255, 0.18) !important;
@@ -686,25 +707,29 @@ $nama_role_tampil = isset($koneksi) ? getNamaRoleAktif($koneksi) : 'Super Admin'
     </div>
 
     <!-- 3. Footer Login & Logout (Selalu Terlihat di Bawah Layar Tanpa Scroll) -->
-    <div class="border-top border-light border-opacity-25 pt-2 mt-2 flex-shrink-0">
-        <div class="d-flex align-items-center justify-content-between mb-2">
-            <div class="lh-sm">
-                <small class="d-block" style="font-size: 11px; opacity: 0.8;">Login sebagai:</small>
-                <div class="fw-bold" style="font-size: 0.85rem;"><?= htmlspecialchars($_SESSION['nama'] ?? 'Super Admin'); ?></div>
+    <div class="pt-2 mt-2 flex-shrink-0">
+        <div class="sb-footer-card mb-2">
+            <div class="d-flex align-items-center justify-content-between gap-2">
+                <div class="lh-sm text-truncate">
+                    <small class="d-block" style="font-size: 10.5px; opacity: 0.78;">Login sebagai:</small>
+                    <div class="fw-bold text-truncate" style="font-size: 0.82rem;"><?= htmlspecialchars($_SESSION['nama'] ?? 'Super Admin'); ?></div>
+                </div>
+                <span class="badge bg-light text-dark flex-shrink-0" style="font-size: 10.5px;"><?= htmlspecialchars($nama_role_tampil); ?></span>
             </div>
-            <span class="badge bg-light text-dark"><?= htmlspecialchars($nama_role_tampil); ?></span>
         </div>
         <?php if (!empty($_SESSION['id_pegawai'])): ?>
-            <a href="../auth/switch_portal.php?to=pegawai" class="btn btn-outline-light btn-sm w-100 fw-semibold justify-content-center mb-2">
+            <a href="../auth/switch_portal.php?to=pegawai" class="btn btn-outline-light btn-sm w-100 fw-semibold d-flex align-items-center justify-content-center gap-1 mb-2 py-1" style="font-size: 0.78rem;">
                 <i class="bi bi-person-badge"></i><span>Ke Portal Pegawai</span>
             </a>
         <?php endif; ?>
-        <button type="button" class="btn btn-outline-light btn-sm w-100 fw-semibold justify-content-center mb-2" data-bs-toggle="modal" data-bs-target="#modalPanduanAdmin">
-            <i class="bi bi-question-circle"></i><span>Panduan Admin</span>
-        </button>
-        <a href="../auth/logout.php" class="btn btn-light btn-sm w-100 fw-bold justify-content-center mb-0" style="color: <?= htmlspecialchars($tema_menu); ?> !important;">
-            <i class="bi bi-box-arrow-right"></i><span>Logout</span>
-        </a>
+        <div class="d-flex gap-2">
+            <button type="button" class="btn btn-outline-light btn-sm flex-fill fw-semibold d-flex align-items-center justify-content-center gap-1 py-1" style="font-size: 0.78rem;" data-bs-toggle="modal" data-bs-target="#modalPanduanAdmin">
+                <i class="bi bi-question-circle"></i><span>Panduan</span>
+            </button>
+            <a href="../auth/logout.php" class="btn btn-light btn-sm flex-fill fw-bold d-flex align-items-center justify-content-center gap-1 py-1" style="font-size: 0.78rem; color: <?= htmlspecialchars($tema_menu); ?> !important;">
+                <i class="bi bi-box-arrow-right"></i><span>Logout</span>
+            </a>
+        </div>
     </div>
 </div>
 <!-- Modal Panduan Singkat Operator / Admin -->
@@ -717,7 +742,7 @@ $nama_role_tampil = isset($koneksi) ? getNamaRoleAktif($koneksi) : 'Super Admin'
             </div>
             <div class="modal-body small">
                 <div class="mb-2"><strong>1. Pengaturan Awal:</strong> Atur jam kerja Normal/Ramadhan/Shift di <em>Master Absensi</em>, plotting shift &amp; tanggal merah di <em>Master Jadwal</em>, serta titik GPS &amp; IP WiFi di <em>Master Lokasi</em>.</div>
-                <div class="mb-2"><strong>2. Operasional Harian:</strong> Proses antrean <em>Tukar Shift</em>, <em>Sanggah Absensi</em>, <em>Verifikasi Berkas</em> izin/cuti/dinas, <em>Verifikasi WFH / WFA</em> (termasuk cek laporan Google Drive &amp; izin edit), serta kelola <em>Pengumuman &amp; Info</em> pegawai secara berkala.</div>
+                <div class="mb-2"><strong>2. Operasional Harian:</strong> Proses antrean <em>Tukar Shift</em>, <em>Pengaturan Sanggah</em>, <em>Sanggah Apel &amp; Upacara</em>, <em>Verifikasi Cuti &amp; Dinas</em>, <em>Verifikasi WFH / WFA</em>, <em>WFA / WFH Massal</em> (khusus Reguler), serta <em>Pengumuman &amp; Info</em> pegawai secara berkala.</div>
                 <div class="mb-2"><strong>3. Apel Pagi &amp; Upacara:</strong> Atur mode (<em>Web &amp; Finger</em> / <em>Web</em> / <em>Finger</em>), lokasi kampus wajib, tampilkan <em>QR Dinamis</em>, dan verifikasi sanggah di <em>Sanggah Apel &amp; Upacara</em>.</div>
                 <div class="mb-2"><strong>4. Tutup Buku Bulanan:</strong> Periksa <em>Rekap Absensi</em> &amp; <em>Rekap BLU</em>, input nilai di <em>Input Nilai Kinerja</em>, lalu hitung &amp; arsipkan <em>Remunerasi (SKPK)</em>.</div>
                 <div class="mb-0"><strong>5. Kesiapan Pemeriksaan:</strong> Gunakan <em>Statistik &amp; Audit Absensi</em> serta <em>Radar Anomali &amp; Fake GPS</em> untuk memantau berkas belum verifikasi, anomali GPS, perangkat ganda, dan jejak edit manual.</div>

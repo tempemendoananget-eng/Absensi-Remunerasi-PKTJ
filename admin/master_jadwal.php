@@ -606,51 +606,65 @@ $nama_hari_id = ['Sun' => 'Min', 'Mon' => 'Sen', 'Tue' => 'Sel', 'Wed' => 'Rab',
 
             <!-- Filter Bulan, Tambah Pegawai ke Shift Unit, & Referensi Jam Shift -->
             <div class="card border-0 shadow-sm mb-3">
-                <div class="card-body py-2">
-                    <div class="row align-items-center g-2">
-                        <div class="col-md-3">
-                            <form method="GET" class="d-flex gap-2 align-items-center">
+                <div class="card-body py-3">
+                    <div class="row align-items-end g-3">
+                        <div class="col-md-4">
+                            <form method="GET">
                                 <input type="hidden" name="unit" value="<?= htmlspecialchars($unit_pilih); ?>">
-                                <label class="fw-semibold small text-nowrap mb-0">Pilih Bulan:</label>
+                                <label class="form-label fw-semibold small text-muted mb-1">
+                                    <i class="bi bi-calendar3 me-1 text-primary"></i>Periode Bulan
+                                </label>
                                 <input type="month" name="bulan" class="form-control form-control-sm" value="<?= htmlspecialchars($bulan_pilih); ?>" onchange="this.form.submit()">
                             </form>
                         </div>
-                        <div class="col-md-5">
-                            <form method="POST" class="d-flex gap-1 align-items-center">
+                        <div class="col-md-8">
+                            <form method="POST">
                                 <input type="hidden" name="bulan_aktif" value="<?= htmlspecialchars($bulan_pilih); ?>">
                                 <input type="hidden" name="unit_aktif" value="<?= htmlspecialchars($unit_pilih); ?>">
-                                <select name="id_pegawai_baru" class="form-select form-select-sm" required>
-                                    <option value="">+ Tambah Pegawai ke Shift...</option>
-                                    <?php foreach ($pegawai_reguler as $pr): ?>
-                                        <option value="<?= $pr['id_pegawai']; ?>"><?= htmlspecialchars($pr['nama']); ?> (<?= htmlspecialchars($pr['nip']); ?>)</option>
-                                    <?php endforeach; ?>
-                                </select>
-                                <?php if ($unit_pilih === 'ALL'): ?>
-                                    <select name="unit_target" class="form-select form-select-sm" style="max-width: 130px;">
-                                        <option value="Pusbangkar">Pusbangkar</option>
-                                        <option value="Poliklinik">Poliklinik</option>
+                                <label class="form-label fw-semibold small text-muted mb-1">
+                                    <i class="bi bi-person-plus me-1 text-primary"></i>Tambah Pegawai Reguler ke Jadwal Shift
+                                </label>
+                                <div class="d-flex flex-wrap flex-sm-nowrap gap-2">
+                                    <select name="id_pegawai_baru" class="form-select form-select-sm" required>
+                                        <option value="">-- Pilih Pegawai untuk Dimasukkan ke Shift --</option>
+                                        <?php foreach ($pegawai_reguler as $pr): ?>
+                                            <option value="<?= $pr['id_pegawai']; ?>"><?= htmlspecialchars($pr['nama']); ?> (<?= htmlspecialchars($pr['nip']); ?>)</option>
+                                        <?php endforeach; ?>
                                     </select>
-                                <?php else: ?>
-                                    <input type="hidden" name="unit_target" value="<?= htmlspecialchars($unit_pilih); ?>">
-                                <?php endif; ?>
-                                <button type="submit" name="tambah_pegawai_shift" class="btn btn-primary btn-sm text-nowrap">
-                                    + <?= ($unit_pilih === 'ALL') ? 'Tambah' : htmlspecialchars($unit_pilih); ?>
-                                </button>
+                                    <?php if ($unit_pilih === 'ALL'): ?>
+                                        <select name="unit_target" class="form-select form-select-sm" style="max-width: 145px;">
+                                            <option value="Pusbangkar">Pusbangkar</option>
+                                            <option value="Poliklinik">Poliklinik</option>
+                                        </select>
+                                    <?php else: ?>
+                                        <input type="hidden" name="unit_target" value="<?= htmlspecialchars($unit_pilih); ?>">
+                                    <?php endif; ?>
+                                    <button type="submit" name="tambah_pegawai_shift" class="btn btn-primary btn-sm text-nowrap px-3 fw-semibold">
+                                        <i class="bi bi-plus-lg me-1"></i><?= ($unit_pilih === 'ALL') ? 'Tambah' : htmlspecialchars($unit_pilih); ?>
+                                    </button>
+                                </div>
                             </form>
                         </div>
-                        <div class="col-md-4 text-md-end">
-                            <small class="text-muted me-1 fw-semibold">Pilihan Jadwal:</small>
+                    </div>
+
+                    <div class="border-top mt-3 pt-2">
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <span class="small fw-semibold text-muted me-1">
+                                <i class="bi bi-clock-history me-1 text-primary"></i>Referensi Jadwal Shift:
+                            </span>
                             <?php foreach ($daftar_shift_tab as $sh): ?>
                                 <?php
                                     $jm = $sh['jam_masuk_sen_kam'] ?? ($sh['jam_masuk_senin_kamis'] ?? ($sh['jam_masuk'] ?? '08:00'));
                                     $jp = $sh['jam_pulang_sen_kam'] ?? ($sh['jam_pulang_senin_kamis'] ?? ($sh['jam_pulang'] ?? '16:00'));
                                     $overnight = ($jp < $jm) ? ' (+1h)' : '';
                                 ?>
-                                <span class="badge bg-info text-dark me-1">
-                                    <?= htmlspecialchars($sh['nama_jadwal']); ?> (<?= substr($jm, 0, 5); ?>-<?= substr($jp, 0, 5) . $overnight; ?>)
+                                <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle fw-medium px-2 py-1" style="font-size: 11.5px;">
+                                    <?= htmlspecialchars($sh['nama_jadwal']); ?> <span class="opacity-75">(<?= substr($jm, 0, 5); ?>–<?= substr($jp, 0, 5) . $overnight; ?>)</span>
                                 </span>
                             <?php endforeach; ?>
-                            <span class="badge bg-danger">LIBUR</span>
+                            <span class="badge rounded-pill bg-danger-subtle text-danger border border-danger-subtle fw-semibold px-2 py-1" style="font-size: 11.5px;">
+                                LIBUR
+                            </span>
                         </div>
                     </div>
                 </div>

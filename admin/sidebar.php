@@ -26,6 +26,7 @@ $link_lokasi        = cariFileAdmin(['master_lokasi.php', 'lokasi.php', 'lokasi_
 $link_fingerspot    = cariFileAdmin(['fingerspot.php', 'mesin_fingerspot.php'], 'fingerspot.php');
 $link_verif_absen   = cariFileAdmin(['verifikasi_absensi.php', 'verifikasi_data_dukung.php'], 'verifikasi_absensi.php');
 $link_verif_wfh_wfa = 'verifikasi_wfh_wfa.php';
+$link_wfa_massal    = 'wfa_massal.php';
 $link_pengumuman    = 'pengumuman.php';
 $link_rekap         = cariFileAdmin(['rekap_absensi.php', 'rekap.php', 'data_absensi.php'], 'rekap_absensi.php');
 $link_rekap_blu     = cariFileAdmin(['rekap_bulanan.php', 'rekap_kehadiran_blu.php'], 'rekap_bulanan.php');
@@ -477,7 +478,7 @@ $nama_role_tampil = isset($koneksi) ? getNamaRoleAktif($koneksi) : 'Super Admin'
     $jml_menu_role_sb = isset($koneksi) ? count(getMenuDiizinkan($koneksi)) : 24;
     $buka_semua_sb    = ($jml_menu_role_sb <= 6);
     $is_master_aktif  = in_array($halaman_aktif, [$link_jabatan, $link_pegawai, $link_unit_kerja, $link_jam_kerja, $link_jadwal, $link_lokasi, $link_fingerspot], true);
-    $is_ops_aktif     = in_array($halaman_aktif, [$link_tukar_shift, $link_sanggah, $link_sanggah_au, $link_verif_absen, $link_verif_wfh_wfa, $link_pengumuman], true);
+    $is_ops_aktif     = in_array($halaman_aktif, [$link_tukar_shift, $link_sanggah, $link_sanggah_au, $link_verif_absen, $link_verif_wfh_wfa, $link_wfa_massal, $link_pengumuman], true);
     $is_lap_aktif     = in_array($halaman_aktif, [$link_rekap, $link_rekap_blu, $link_apel_upacara, $link_nilai_kinerja, $link_remunerasi, $link_statistik, $link_radar_anomali], true);
     $badge_grup_master = (int)($jml_pending_akun_wajah ?? 0);
     $badge_grup_ops    = (int)$jml_pending_shift + (int)$jml_pending_sanggah + (int)$jml_pending_sanggah_au + (int)$jml_pending_verif + (int)($jml_pending_wfh_wfa ?? 0);
@@ -597,6 +598,9 @@ $nama_role_tampil = isset($koneksi) ? getNamaRoleAktif($koneksi) : 'Super Admin'
                         <?php if ($jml_pending_wfh_wfa > 0): ?>
                             <span class="badge bg-warning text-dark rounded-pill"><?= $jml_pending_wfh_wfa; ?></span>
                         <?php endif; ?>
+                    </a>
+                    <a href="<?= $base_admin . $link_wfa_massal; ?>" class="sb-menu-link <?= ($halaman_aktif == $link_wfa_massal) ? 'active' : ''; ?>">
+                        <span class="d-flex align-items-center gap-2"><i class="bi bi-globe-asia-australia"></i><span>WFA / WFH Massal</span></span>
                     </a>
                 <?php endif; ?>
 

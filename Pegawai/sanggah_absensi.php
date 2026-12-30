@@ -41,13 +41,15 @@ function simpanBuktiSanggah(array $fileArr, int $id_pegawai): array {
     if ($fileArr['error'] !== UPLOAD_ERR_OK) {
         return ['ok' => false, 'msg' => 'Gagal mengunggah file bukti pendukung.'];
     }
-    if ((int)$fileArr['size'] > 5 * 1024 * 1024) {
-        return ['ok' => false, 'msg' => 'Ukuran file bukti maksimal 5 MB.'];
-    }
-
     $ext = strtolower(pathinfo($fileArr['name'], PATHINFO_EXTENSION));
     if (!in_array($ext, ['jpg', 'jpeg', 'png', 'pdf'], true)) {
         return ['ok' => false, 'msg' => 'Format file bukti harus JPG, JPEG, PNG, atau PDF.'];
+    }
+    if ($ext === 'pdf' && (int)$fileArr['size'] > 2 * 1024 * 1024) {
+        return ['ok' => false, 'msg' => 'Ukuran file bukti PDF maksimal 2 MB.'];
+    }
+    if ((int)$fileArr['size'] > 5 * 1024 * 1024) {
+        return ['ok' => false, 'msg' => 'Ukuran file bukti maksimal 5 MB.'];
     }
 
     $dir_upload = __DIR__ . '/../uploads/sanggah/';

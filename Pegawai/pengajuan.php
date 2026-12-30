@@ -188,7 +188,7 @@ $q_riwayat = mysqli_query($koneksi, "
                                 </label>
                                 <input type="file" name="file_dukung" id="pg_file_dukung" class="form-control form-control-sm" accept=".pdf,.jpg,.jpeg,.png" required>
                                 <small id="pg_panduan_dukung" class="text-dark d-block mt-1">
-                                    Wajib melampirkan Surat Tugas / Persetujuan Atasan untuk WFH (PDF, JPG, JPEG, atau PNG &bull; Maks. 5 MB).
+                                    Wajib melampirkan Surat Tugas / Persetujuan Atasan untuk WFH (PDF maks. 2 MB &bull; Foto JPG/PNG maks. 5 MB, dikompresi otomatis).
                                 </small>
                             </div>
                         </div>
@@ -289,13 +289,13 @@ $q_riwayat = mysqli_query($koneksi, "
 
 <script>
 const pgPanduanMap = {
-    'WFH': 'Wajib melampirkan Surat Tugas / Persetujuan Atasan untuk WFH (PDF, JPG, JPEG, atau PNG • Maks. 5 MB).',
-    'WFA': 'Wajib melampirkan Surat Tugas / Persetujuan Atasan untuk WFA (PDF, JPG, JPEG, atau PNG • Maks. 5 MB).',
-    'Dinas Luar': 'Wajib melampirkan Surat Tugas / Undangan Dinas Luar (PDF, JPG, JPEG, atau PNG • Maks. 5 MB).',
-    'Dinas Dalam': 'Wajib melampirkan Surat Tugas / Memo Dinas Dalam (PDF, JPG, JPEG, atau PNG • Maks. 5 MB).',
-    'Izin': 'Wajib melampirkan Surat Izin Resmi / Persetujuan Atasan (PDF, JPG, JPEG, atau PNG • Maks. 5 MB).',
-    'Sakit': 'Wajib melampirkan Surat Keterangan Sakit dari Dokter / Faskes (PDF, JPG, JPEG, atau PNG • Maks. 5 MB).',
-    'Cuti': 'Wajib melampirkan Surat / Formulir Persetujuan Cuti (PDF, JPG, JPEG, atau PNG • Maks. 5 MB).'
+    'WFH': 'Wajib melampirkan Surat Tugas / Persetujuan Atasan untuk WFH (PDF maks. 2 MB • Foto JPG/PNG maks. 5 MB, dikompresi otomatis).',
+    'WFA': 'Wajib melampirkan Surat Tugas / Persetujuan Atasan untuk WFA (PDF maks. 2 MB • Foto JPG/PNG maks. 5 MB, dikompresi otomatis).',
+    'Dinas Luar': 'Wajib melampirkan Surat Tugas / Undangan Dinas Luar (PDF maks. 2 MB • Foto JPG/PNG maks. 5 MB, dikompresi otomatis).',
+    'Dinas Dalam': 'Wajib melampirkan Surat Tugas / Memo Dinas Dalam (PDF maks. 2 MB • Foto JPG/PNG maks. 5 MB, dikompresi otomatis).',
+    'Izin': 'Wajib melampirkan Surat Izin Resmi / Persetujuan Atasan (PDF maks. 2 MB • Foto JPG/PNG maks. 5 MB, dikompresi otomatis).',
+    'Sakit': 'Wajib melampirkan Surat Keterangan Sakit dari Dokter / Faskes (PDF maks. 2 MB • Foto JPG/PNG maks. 5 MB, dikompresi otomatis).',
+    'Cuti': 'Wajib melampirkan Surat / Formulir Persetujuan Cuti (PDF maks. 2 MB • Foto JPG/PNG maks. 5 MB, dikompresi otomatis).'
 };
 
 let pgTanggalAcakSet = new Set(['<?= $tanggal; ?>']);

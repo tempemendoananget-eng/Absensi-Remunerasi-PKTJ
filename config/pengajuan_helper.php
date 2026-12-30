@@ -24,8 +24,12 @@ if (!function_exists('simpanBerkasDataDukung')) {
         if (!in_array($ext, $allowed, true)) {
             return ['ok' => false, 'msg' => "Format berkas data dukung harus PDF, JPG, JPEG, atau PNG."];
         }
-        if ((int)$fileArr['size'] > 5 * 1024 * 1024) {
-            return ['ok' => false, 'msg' => "Ukuran berkas data dukung maksimal 5 MB."];
+        if ($ext === 'pdf') {
+            if ((int)$fileArr['size'] > 2 * 1024 * 1024) {
+                return ['ok' => false, 'msg' => "Ukuran berkas PDF maksimal 2 MB."];
+            }
+        } elseif ((int)$fileArr['size'] > 5 * 1024 * 1024) {
+            return ['ok' => false, 'msg' => "Ukuran foto data dukung maksimal 5 MB."];
         }
         if (function_exists('finfo_open')) {
             $finfo = @finfo_open(FILEINFO_MIME_TYPE);
@@ -42,7 +46,40 @@ if (!function_exists('simpanBerkasDataDukung')) {
             }
         }
         $slug = preg_replace('/[^a-z0-9_]/', '_', strtolower($status_kerja));
-        $nama = "dukung_" . (int)$id_pegawai . "_" . $slug . "_" . date('Ymd_His') . "_" . rand(100, 999) . "." . $ext;
+        $base = "dukung_" . (int)$id_pegawai . "_" . $slug . "_" . date('Ymd_His') . "_" . rand(100, 999);
+
+        // Kompresi otomatis gambar (JPG/JPEG/PNG) agar hemat kapasitas server (~150-250 KB)
+        if (in_array($ext, ['jpg', 'jpeg', 'png'], true) && function_exists('imagecreatetruecolor')) {
+            $src = ($ext === 'png' && function_exists('imagecreatefrompng'))
+                ? @imagecreatefrompng($fileArr['tmp_name'])
+                : (function_exists('imagecreatefromjpeg') ? @imagecreatefromjpeg($fileArr['tmp_name']) : false);
+            if ($src) {
+                $ow = imagesx($src);
+                $oh = imagesy($src);
+                $maxW = 1280;
+                if ($ow > $maxW && $oh > 0) {
+                    $nw = $maxW;
+                    $nh = (int)round($oh * ($maxW / $ow));
+                } else {
+                    $nw = $ow;
+                    $nh = $oh;
+                }
+                $dst = imagecreatetruecolor($nw, $nh);
+                $white = imagecolorallocate($dst, 255, 255, 255);
+                imagefill($dst, 0, 0, $white);
+                imagecopyresampled($dst, $src, 0, 0, 0, 0, $nw, $nh, $ow, $oh);
+                $nama_jpg = $base . ".jpg";
+                $saved = @imagejpeg($dst, $dir . $nama_jpg, 75);
+                imagedestroy($src);
+                imagedestroy($dst);
+                if ($saved && file_exists($dir . $nama_jpg)) {
+                    @chmod($dir . $nama_jpg, 0644);
+                    return ['ok' => true, 'file' => $nama_jpg];
+                }
+            }
+        }
+
+        $nama = $base . "." . $ext;
         if (!move_uploaded_file($fileArr['tmp_name'], $dir . $nama)) {
             return ['ok' => false, 'msg' => "Gagal menyimpan berkas data dukung ke server."];
         }

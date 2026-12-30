@@ -427,7 +427,7 @@ foreach ($pgw_notif_items as $ni) {
                 'sanggah_absensi'     => ['sanggah_absensi.php', 'Pengaturan Sanggah', 'bi-chat-square-text'],
                 'sanggah_apel'        => ['sanggah_apel_upacara.php', 'Sanggah Apel & Upacara', 'bi-exclamation-triangle'],
                 'verifikasi_berkas'   => ['verifikasi_absensi.php', 'Verifikasi Cuti & Dinas', 'bi-file-earmark-check'],
-                'verifikasi_wfh_wfa'  => ['verifikasi_wfh_wfa.php', 'Verifikasi WFH / WFA', 'bi-laptop'],
+                'verifikasi_wfh_wfa'  => ['verifikasi_wfh_wfa.php', 'Rekap & Verifikasi WFH/WFA', 'bi-laptop'],
                 'wfa_massal'          => ['wfa_massal.php', 'WFA / WFH Massal', 'bi-globe-asia-australia'],
                 'pengumuman'          => ['pengumuman.php', 'Kelola Pengumuman', 'bi-megaphone'],
                 'rekap_absensi'       => ['rekap_absensi.php', 'Rekap Absensi', 'bi-clipboard-data'],

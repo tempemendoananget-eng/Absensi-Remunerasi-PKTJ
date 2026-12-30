@@ -615,7 +615,7 @@ $nama_role_tampil = isset($koneksi) ? getNamaRoleAktif($koneksi) : 'Super Admin'
 
                 <?php if (!isset($koneksi) or bolehAksesMenu($koneksi, 'verifikasi_wfh_wfa')): ?>
                     <a href="<?= $base_admin . $link_verif_wfh_wfa; ?>" class="sb-menu-link justify-content-between <?= ($halaman_aktif == $link_verif_wfh_wfa) ? 'active' : ''; ?>">
-                        <span class="d-flex align-items-center gap-2"><i class="bi bi-laptop"></i><span>Verifikasi WFH / WFA</span></span>
+                        <span class="d-flex align-items-center gap-2"><i class="bi bi-laptop"></i><span>Rekap &amp; Verifikasi WFH/WFA</span></span>
                         <?php if ($jml_pending_wfh_wfa > 0): ?>
                             <span class="badge bg-warning text-dark rounded-pill"><?= $jml_pending_wfh_wfa; ?></span>
                         <?php endif; ?>

@@ -151,7 +151,11 @@ if ($q_stat) {
 }
 $jml_pegawai_wfh = count(array_filter($rekap_pegawai_wfa, fn($x) => !empty($x['tgl_wfh'])));
 $jml_pegawai_wfa = count(array_filter($rekap_pegawai_wfa, fn($x) => !empty($x['tgl_wfa'])));
-$view_tab = ($_GET['tab'] ?? 'harian') === 'rekap' ? 'rekap' : 'harian';
+if (isset($_GET['tab'])) {
+    $view_tab = ($_GET['tab'] === 'rekap') ? 'rekap' : 'harian';
+} else {
+    $view_tab = ($cnt_menunggu > 0) ? 'harian' : 'rekap';
+}
 
 $where_verif = "WHERE a.tanggal LIKE '$bulan_safe%' AND a.status_kerja IN ('WFH', 'WFA') AND (a.keterangan IS NULL OR a.keterangan NOT LIKE 'Digital Office:%') $sql_scope_wfa";
 if ($filter_jenis !== 'Semua') {
@@ -200,7 +204,7 @@ unset($_SESSION['flash_error']);
     <meta charset="UTF-8">
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Verifikasi WFH &amp; WFA Pegawai - SIAP PKTJ</title>
+    <title>Rekap &amp; Verifikasi WFH / WFA - SIAP PKTJ</title>
     <?php if (!$is_excel) { ?>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
@@ -310,7 +314,7 @@ unset($_SESSION['flash_error']);
         <div class="col-md-10 p-4" style="min-width: 0;">
             <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
                 <div>
-                    <h4 class="fw-bold mb-0"><i class="bi bi-laptop text-primary me-2"></i>Verifikasi WFH / WFA &amp; Laporan Harian</h4>
+                    <h4 class="fw-bold mb-0"><i class="bi bi-laptop text-primary me-2"></i>Rekap &amp; Verifikasi WFH / WFA</h4>
                     <small class="text-muted">Pemeriksaan pengajuan WFH/WFA, lokasi absen GPS, dan tautan laporan harian Google Drive pegawai WFA</small>
                 </div>
                 <div class="d-flex flex-wrap gap-2">

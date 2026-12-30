@@ -101,7 +101,7 @@ function getKatalogMenuAdmin() {
         'sanggah_absensi'    => 'Pengaturan Sanggah',
         'sanggah_apel'       => 'Sanggah Apel & Upacara',
         'verifikasi_berkas'  => 'Verifikasi Cuti & Dinas',
-        'verifikasi_wfh_wfa' => 'Verifikasi WFH / WFA',
+        'verifikasi_wfh_wfa' => 'Rekap & Verifikasi WFH/WFA',
         'pengumuman'         => 'Pengumuman & Info',
         'rekap_absensi'      => 'Rekap Absensi',
         'rekap_blu'          => 'Rekap Kehadiran BLU',

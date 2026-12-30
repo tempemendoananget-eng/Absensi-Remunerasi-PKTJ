@@ -424,10 +424,11 @@ foreach ($pgw_notif_items as $ni) {
                 'lokasi_absen'        => ['master_lokasi.php', 'Master Lokasi', 'bi-geo-alt'],
                 'mesin_fingerspot'    => ['fingerspot.php', 'Mesin Fingerspot', 'bi-fingerprint'],
                 'tukar_shift'         => ['tukar_shift.php', 'Persetujuan Tukar Shift', 'bi-arrow-left-right'],
-                'sanggah_absensi'     => ['sanggah_absensi.php', 'Sanggah Absensi', 'bi-chat-square-text'],
+                'sanggah_absensi'     => ['sanggah_absensi.php', 'Pengaturan Sanggah', 'bi-chat-square-text'],
                 'sanggah_apel'        => ['sanggah_apel_upacara.php', 'Sanggah Apel & Upacara', 'bi-exclamation-triangle'],
-                'verifikasi_berkas'   => ['verifikasi_absensi.php', 'Verifikasi Berkas', 'bi-file-earmark-check'],
+                'verifikasi_berkas'   => ['verifikasi_absensi.php', 'Verifikasi Cuti & Dinas', 'bi-file-earmark-check'],
                 'verifikasi_wfh_wfa'  => ['verifikasi_wfh_wfa.php', 'Verifikasi WFH / WFA', 'bi-laptop'],
+                'wfa_massal'          => ['wfa_massal.php', 'WFA / WFH Massal', 'bi-globe-asia-australia'],
                 'pengumuman'          => ['pengumuman.php', 'Kelola Pengumuman', 'bi-megaphone'],
                 'rekap_absensi'       => ['rekap_absensi.php', 'Rekap Absensi', 'bi-clipboard-data'],
                 'rekap_blu'           => ['rekap_bulanan.php', 'Rekap Kehadiran BLU', 'bi-file-earmark-spreadsheet'],
@@ -443,7 +444,8 @@ foreach ($pgw_notif_items as $ni) {
         ?>
             <div class="pgw-group-label text-warning">Kewenangan: <?= htmlspecialchars($pgw_nama_role); ?></div>
             <?php foreach ($peta_menu_kewenangan as $km_kode => $km_info):
-                if (!in_array($km_kode, $pgw_menu_izin, true)) continue;
+                $km_cek = ($km_kode === 'wfa_massal') ? 'verifikasi_wfh_wfa' : $km_kode;
+                if (!in_array($km_cek, $pgw_menu_izin, true)) continue;
             ?>
                 <a href="../auth/switch_portal.php?to=admin&next=<?= urlencode($km_info[0]); ?>" class="pgw-nav-item" style="background: rgba(255, 193, 7, 0.14); color: #fff8dc;">
                     <i class="bi <?= htmlspecialchars($km_info[2]); ?>"></i><span><?= htmlspecialchars($km_info[1]); ?></span>

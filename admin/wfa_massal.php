@@ -111,13 +111,21 @@ function setPegawaiWfaWfhMassal($koneksi, int $id_pegawai, string $tgl, string $
 // 1. AKSI: TERAPKAN WFA / WFH MASSAL UNTUK SELURUH PEGAWAI REGULER (KECUALI SHIFT)
 if (isset($_POST['terapkan_massal'])) {
     wajibSuperAdminAksi($koneksi, "wfa_massal.php");
-    $jenis       = (($_POST['jenis'] ?? 'WFA') === 'WFH') ? 'WFH' : 'WFA';
-    $tgl_mulai   = trim((string)($_POST['tgl_mulai'] ?? date('Y-m-d')));
-    $tgl_selesai = trim((string)($_POST['tgl_selesai'] ?? $tgl_mulai));
-    $ket_raw     = trim((string)($_POST['keterangan'] ?? ''));
+    $jenis     = (($_POST['jenis'] ?? 'WFA') === 'WFH') ? 'WFH' : 'WFA';
+    $ket_raw   = trim((string)($_POST['keterangan'] ?? ''));
+    $raw_list  = explode(',', (string)($_POST['tanggal_list'] ?? ''));
+    $tgl_list  = [];
+    foreach ($raw_list as $t_item) {
+        $t_item = trim($t_item);
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $t_item)) {
+            $tgl_list[$t_item] = $t_item;
+        }
+    }
+    ksort($tgl_list);
+    $tgl_list = array_values($tgl_list);
 
-    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl_mulai) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl_selesai) || strtotime($tgl_selesai) < strtotime($tgl_mulai)) {
-        $_SESSION['flash_wm_err'] = "Rentang tanggal tidak valid.";
+    if (empty($tgl_list)) {
+        $_SESSION['flash_wm_err'] = "Pilih minimal 1 tanggal pelaksanaan WFA/WFH.";
         header("Location: wfa_massal.php");
         exit;
     }
@@ -127,9 +135,10 @@ if (isset($_POST['terapkan_massal'])) {
     $ket_log   = mysqli_real_escape_string($koneksi, $ket_raw !== '' ? $ket_raw : "Ketentuan $jenis Pegawai Reguler");
     $adm_esc   = mysqli_real_escape_string($koneksi, $admin_nama);
 
-    // Libur nasional dalam rentang
+    // Libur nasional pada tanggal-tanggal terpilih
     $libur_map = [];
-    $q_hl = @mysqli_query($koneksi, "SELECT tanggal FROM hari_libur WHERE tanggal BETWEEN '$tgl_mulai' AND '$tgl_selesai'");
+    $in_tgl_sql = implode(',', array_map(fn($t) => "'" . mysqli_real_escape_string($koneksi, $t) . "'", $tgl_list));
+    $q_hl = @mysqli_query($koneksi, "SELECT tanggal FROM hari_libur WHERE tanggal IN ($in_tgl_sql)");
     if ($q_hl) {
         while ($hl = mysqli_fetch_assoc($q_hl)) {
             $libur_map[$hl['tanggal']] = true;
@@ -149,13 +158,10 @@ if (isset($_POST['terapkan_massal'])) {
     $jml_hari = 0;
     $jml_set  = 0;
     $jml_skip = 0;
-    $tgl_pertama_aktif = $tgl_mulai;
+    $tgl_pertama_aktif = $tgl_list[0];
 
-    $curr = strtotime($tgl_mulai);
-    $end  = strtotime($tgl_selesai);
-    while ($curr <= $end) {
-        $tgl_i = date('Y-m-d', $curr);
-        $dow   = (int)date('N', $curr); // 6=Sab, 7=Min
+    foreach ($tgl_list as $tgl_i) {
+        $dow = (int)date('N', strtotime($tgl_i)); // 6=Sab, 7=Min
         if ($dow <= 5 && !isset($libur_map[$tgl_i])) {
             if ($jml_hari === 0) $tgl_pertama_aktif = $tgl_i;
             $jml_hari++;
@@ -180,11 +186,10 @@ if (isset($_POST['terapkan_massal'])) {
                 }
             }
         }
-        $curr = strtotime('+1 day', $curr);
     }
 
     if ($jml_hari === 0) {
-        $_SESSION['flash_wm_err'] = "Semua tanggal dalam rentang yang dipilih jatuh pada akhir pekan / hari libur nasional.";
+        $_SESSION['flash_wm_err'] = "Semua tanggal yang dipilih jatuh pada akhir pekan / hari libur nasional.";
     } else {
         $_SESSION['flash_wm_ok'] = "Berhasil menerapkan <b>$jenis Massal</b> untuk <b>$jml_hari hari kerja</b> ($jml_set data pegawai Reguler diset; $jml_skip dilewati karena sudah DL/Cuti/Izin/Sakit/WFO). Pegawai Shift tidak diubah.";
     }
@@ -345,14 +350,34 @@ if ($q_pgw) {
                                     <option value="WFH">WFH — Work From Home (Dari Rumah + GPS)</option>
                                 </select>
                             </div>
-                            <div class="row g-2 mb-3">
-                                <div class="col-6">
-                                    <label class="form-label small fw-semibold">Dari Tanggal <span class="text-danger">*</span></label>
-                                    <input type="date" name="tgl_mulai" class="form-control form-control-sm" value="<?= date('Y-m-d'); ?>" required>
-                                </div>
-                                <div class="col-6">
-                                    <label class="form-label small fw-semibold">Sampai Tanggal <span class="text-danger">*</span></label>
-                                    <input type="date" name="tgl_selesai" class="form-control form-control-sm" value="<?= date('Y-m-d'); ?>" required>
+                            <div class="mb-3">
+                                <div class="p-3 bg-light border rounded-3">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <label class="form-label small fw-bold mb-0"><i class="bi bi-calendar2-check text-primary me-1"></i>Pilih Tanggal (Bebas / Acak) <span class="text-danger">*</span></label>
+                                        <span class="badge bg-primary-subtle text-primary rounded-pill"><span id="wm_jml_tgl">1</span> dipilih</span>
+                                    </div>
+                                    <div class="d-flex flex-wrap gap-1 mb-2">
+                                        <?php
+                                        $nama_hari_wm = [1 => 'Sen', 2 => 'Sel', 3 => 'Rab', 4 => 'Kam', 5 => 'Jum'];
+                                        $cnt_wm = 0;
+                                        for ($off = 0; $off < 21 && $cnt_wm < 6; $off++) {
+                                            $ts_w = strtotime("+$off day");
+                                            $nh_w = (int)date('N', $ts_w);
+                                            if ($nh_w > 5) continue;
+                                            $tg_w = date('Y-m-d', $ts_w);
+                                            $cnt_wm++;
+                                        ?>
+                                            <button type="button" class="btn btn-outline-primary btn-sm rounded-pill py-0 px-2 wm-btn-tgl" data-tgl="<?= $tg_w; ?>" onclick="wmToggleTanggal('<?= $tg_w; ?>')" style="font-size:11.5px;">
+                                                <?= $nama_hari_wm[$nh_w]; ?> <?= date('d/m', $ts_w); ?>
+                                            </button>
+                                        <?php } ?>
+                                    </div>
+                                    <div class="input-group input-group-sm mb-2">
+                                        <input type="date" id="wm_picker_tgl" class="form-control" value="<?= date('Y-m-d'); ?>" onchange="wmTambahDariPicker()">
+                                        <button type="button" class="btn btn-outline-primary" onclick="wmTambahDariPicker()"><i class="bi bi-plus-lg me-1"></i>Tambah</button>
+                                    </div>
+                                    <div id="wm_chip_tgl" class="d-flex flex-wrap gap-1"></div>
+                                    <input type="hidden" name="tanggal_list" id="wm_tanggal_list" value="<?= date('Y-m-d'); ?>">
                                 </div>
                             </div>
                             <div class="mb-3">
@@ -545,5 +570,65 @@ if ($q_pgw) {
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+let wmTanggalSet = new Set(['<?= date('Y-m-d'); ?>']);
+
+function wmRenderTanggal() {
+    const arr = Array.from(wmTanggalSet).sort();
+    const inp = document.getElementById('wm_tanggal_list');
+    const jml = document.getElementById('wm_jml_tgl');
+    const box = document.getElementById('wm_chip_tgl');
+    if (!inp || !box) return;
+    inp.value = arr.join(',');
+    if (jml) jml.textContent = arr.length;
+
+    document.querySelectorAll('.wm-btn-tgl').forEach(btn => {
+        const t = btn.getAttribute('data-tgl');
+        if (wmTanggalSet.has(t)) {
+            btn.classList.remove('btn-outline-primary');
+            btn.classList.add('btn-primary');
+        } else {
+            btn.classList.remove('btn-primary');
+            btn.classList.add('btn-outline-primary');
+        }
+    });
+
+    box.innerHTML = '';
+    arr.forEach(t => {
+        const p = t.split('-');
+        const lbl = p[2] + '/' + p[1] + '/' + p[0];
+        const sp = document.createElement('span');
+        sp.className = 'badge bg-primary text-white d-inline-flex align-items-center gap-1 py-1 px-2';
+        sp.style.fontSize = '11px';
+        sp.innerHTML = lbl + ' <button type="button" class="btn-close btn-close-white" style="font-size:8px;" aria-label="Hapus"></button>';
+        sp.querySelector('button').onclick = () => {
+            if (wmTanggalSet.size > 1) {
+                wmTanggalSet.delete(t);
+                wmRenderTanggal();
+            }
+        };
+        box.appendChild(sp);
+    });
+}
+
+function wmToggleTanggal(tgl) {
+    if (wmTanggalSet.has(tgl)) {
+        if (wmTanggalSet.size > 1) wmTanggalSet.delete(tgl);
+    } else {
+        wmTanggalSet.add(tgl);
+    }
+    wmRenderTanggal();
+}
+
+function wmTambahDariPicker() {
+    const el = document.getElementById('wm_picker_tgl');
+    if (el && el.value) {
+        wmTanggalSet.add(el.value);
+        wmRenderTanggal();
+    }
+}
+
+document.addEventListener('DOMContentLoaded', wmRenderTanggal);
+</script>
 </body>
 </html>

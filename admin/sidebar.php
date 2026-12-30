@@ -567,7 +567,7 @@ $nama_role_tampil = isset($koneksi) ? getNamaRoleAktif($koneksi) : 'Super Admin'
 
                 <?php if (!isset($koneksi) or bolehAksesMenu($koneksi, 'sanggah_absensi')): ?>
                     <a href="<?= $base_admin . $link_sanggah; ?>" class="sb-menu-link justify-content-between <?= ($halaman_aktif == $link_sanggah) ? 'active' : ''; ?>">
-                        <span class="d-flex align-items-center gap-2"><i class="bi bi-chat-square-text"></i><span>Sanggah Absensi</span></span>
+                        <span class="d-flex align-items-center gap-2"><i class="bi bi-chat-square-text"></i><span>Pengaturan Sanggah</span></span>
                         <?php if ($jml_pending_sanggah > 0): ?>
                             <span class="badge bg-warning text-dark rounded-pill"><?= $jml_pending_sanggah; ?></span>
                         <?php endif; ?>
@@ -585,7 +585,7 @@ $nama_role_tampil = isset($koneksi) ? getNamaRoleAktif($koneksi) : 'Super Admin'
 
                 <?php if (!isset($koneksi) or bolehAksesMenu($koneksi, 'verifikasi_berkas')): ?>
                     <a href="<?= $base_admin . $link_verif_absen; ?>" class="sb-menu-link justify-content-between <?= ($halaman_aktif == $link_verif_absen) ? 'active' : ''; ?>">
-                        <span class="d-flex align-items-center gap-2"><i class="bi bi-file-earmark-check"></i><span>Verifikasi Berkas</span></span>
+                        <span class="d-flex align-items-center gap-2"><i class="bi bi-file-earmark-check"></i><span>Verifikasi Cuti &amp; Dinas</span></span>
                         <?php if ($jml_pending_verif > 0): ?>
                             <span class="badge bg-warning text-dark rounded-pill"><?= $jml_pending_verif; ?></span>
                         <?php endif; ?>

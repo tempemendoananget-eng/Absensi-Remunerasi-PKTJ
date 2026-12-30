@@ -75,6 +75,12 @@ if (isset($_POST['proses_verifikasi_wfh_wfa'])) {
 $bulan        = $_GET['bulan'] ?? date('Y-m');
 if (!preg_match('/^\d{4}-\d{2}$/', $bulan)) $bulan = date('Y-m');
 $bulan_safe   = mysqli_real_escape_string($koneksi, $bulan);
+$mode_rekap   = (($_GET['mode_rekap'] ?? 'bulan') === 'hari') ? 'hari' : 'bulan';
+$tgl_rekap    = $_GET['tanggal'] ?? date('Y-m-d');
+if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl_rekap)) $tgl_rekap = date('Y-m-d');
+$tgl_rekap_safe = mysqli_real_escape_string($koneksi, $tgl_rekap);
+$where_periode_rekap = ($mode_rekap === 'hari') ? "a.tanggal = '$tgl_rekap_safe'" : "a.tanggal LIKE '$bulan_safe%'";
+$label_periode_rekap = ($mode_rekap === 'hari') ? ("Tanggal " . date('d/m/Y', strtotime($tgl_rekap))) : ("Bulan " . $bulan);
 $filter_st    = $_GET['status_verif'] ?? 'Menunggu';
 $filter_jenis = $_GET['jenis'] ?? 'Semua';
 if (!in_array($filter_jenis, ['Semua', 'WFH', 'WFA'], true)) $filter_jenis = 'Semua';
@@ -85,11 +91,12 @@ $sql_scope_wfa = sqlFilterUnitPegawai($koneksi, 'p');
 $cnt_menunggu = 0; $cnt_disetujui = 0; $cnt_laporan_wfa = 0; $cnt_laporan_final = 0; $cnt_laporan_draft = 0; $cnt_belum_laporan = 0;
 $rekap_pegawai_wfa = [];
 $q_stat = mysqli_query($koneksi, "SELECT a.id_pegawai, a.tanggal, a.status_kerja, a.status_verif, a.link_laporan_wfa, a.status_laporan_wfa,
+                                         a.lat_absen, a.lng_absen, a.jam_masuk,
                                          p.nama, p.nip, j.nama_jabatan
     FROM absensi a
     INNER JOIN pegawai p ON a.id_pegawai = p.id_pegawai
     LEFT JOIN jabatan j ON p.id_jabatan = j.id_jabatan
-    WHERE a.tanggal LIKE '$bulan_safe%'
+    WHERE $where_periode_rekap
       AND a.status_kerja IN ('WFH', 'WFA')
       AND (a.keterangan IS NULL OR a.keterangan NOT LIKE 'Digital Office:%') $sql_scope_wfa
     ORDER BY p.nama ASC, a.tanggal ASC");
@@ -126,9 +133,21 @@ if ($q_stat) {
                 'lapor_draft' => 0,
                 'belum_lapor' => 0,
                 'links'       => [],
+                'lokasi'      => [],
             ];
         }
         $tgl_short = date('d/m', strtotime($rs['tanggal']));
+        $lat_r = (float)($rs['lat_absen'] ?? 0);
+        $lng_r = (float)($rs['lng_absen'] ?? 0);
+        if ($lat_r != 0 && $lng_r != 0) {
+            $rekap_pegawai_wfa[$idp]['lokasi'][] = [
+                'tgl'   => $tgl_short,
+                'jenis' => $sk,
+                'lat'   => number_format($lat_r, 6, '.', ''),
+                'lng'   => number_format($lng_r, 6, '.', ''),
+                'jam'   => !empty($rs['jam_masuk']) ? substr($rs['jam_masuk'], 0, 5) : '-',
+            ];
+        }
         if ($sk === 'WFH') $rekap_pegawai_wfa[$idp]['tgl_wfh'][] = $tgl_short;
         else $rekap_pegawai_wfa[$idp]['tgl_wfa'][] = $tgl_short;
         $rekap_pegawai_wfa[$idp]['total_hari']++;
@@ -187,7 +206,9 @@ if ($q_pengajuan) {
 $export_mode = $_GET['export'] ?? '';
 $is_excel = in_array($export_mode, ['excel', 'excel_rekap'], true);
 if ($is_excel) {
-    $fname_exp = ($export_mode === 'excel_rekap') ? "Rekap_Pegawai_WFH_WFA_{$bulan}.xls" : "Verifikasi_WFH_WFA_{$bulan}.xls";
+    $fname_exp = ($export_mode === 'excel_rekap')
+        ? ("Rekap_Pegawai_WFH_WFA_" . ($mode_rekap === 'hari' ? $tgl_rekap : $bulan) . ".xls")
+        : "Verifikasi_WFH_WFA_{$bulan}.xls";
     header("Content-Type: application/vnd.ms-excel; charset=UTF-8");
     header("Content-Disposition: attachment; filename={$fname_exp}");
     header("Pragma: no-cache");
@@ -224,7 +245,7 @@ unset($_SESSION['flash_error']);
 <body class="<?= $is_excel ? '' : 'bg-light'; ?>"<?= $is_excel ? '' : ' style="background-color: ' . htmlspecialchars($warna_bg) . ' !important;"'; ?>>
 <?php if ($is_excel && $export_mode === 'excel_rekap') { ?>
     <h3>REKAP PEGAWAI WFH / WFA &amp; STATUS LAPORAN HARIAN - SIAP PKTJ</h3>
-    <p>Periode: <strong><?= htmlspecialchars($bulan); ?></strong> | Total Pegawai: <strong><?= count($rekap_pegawai_wfa); ?></strong> (WFH: <?= $jml_pegawai_wfh; ?> org, WFA: <?= $jml_pegawai_wfa; ?> org) | Diekspor: <?= date('d/m/Y H:i'); ?> WIB</p>
+    <p>Periode: <strong><?= htmlspecialchars($label_periode_rekap); ?></strong> | Total Pegawai: <strong><?= count($rekap_pegawai_wfa); ?></strong> (WFH: <?= $jml_pegawai_wfh; ?> org, WFA: <?= $jml_pegawai_wfa; ?> org) | Diekspor: <?= date('d/m/Y H:i'); ?> WIB</p>
     <table>
         <thead>
             <tr>
@@ -238,12 +259,14 @@ unset($_SESSION['flash_error']);
                 <th>Sudah Lapor (Final)</th>
                 <th>Draft</th>
                 <th>Belum Lapor</th>
+                <th>Lokasi GPS (Peta)</th>
                 <th>Tautan Laporan Google Drive</th>
             </tr>
         </thead>
         <tbody>
             <?php if (!empty($rekap_pegawai_wfa)) { $no = 1; foreach ($rekap_pegawai_wfa as $rp) {
                 $url_list = array_map(fn($lk) => $lk['tgl'] . ' (' . $lk['jenis'] . '/' . $lk['status'] . '): ' . $lk['url'], $rp['links']);
+                $lok_list = array_map(fn($lo) => $lo['tgl'] . ' (' . $lo['jenis'] . '): ' . $lo['lat'] . ',' . $lo['lng'], $rp['lokasi']);
             ?>
                 <tr>
                     <td><?= $no++; ?></td>
@@ -256,10 +279,11 @@ unset($_SESSION['flash_error']);
                     <td><?= $rp['lapor_final']; ?></td>
                     <td><?= $rp['lapor_draft']; ?></td>
                     <td><?= $rp['belum_lapor']; ?></td>
+                    <td><?= !empty($lok_list) ? htmlspecialchars(implode(' | ', $lok_list)) : '-'; ?></td>
                     <td><?= !empty($url_list) ? htmlspecialchars(implode(' | ', $url_list)) : '-'; ?></td>
                 </tr>
             <?php } } else { ?>
-                <tr><td colspan="11" align="center">Belum ada pegawai WFH/WFA pada periode ini.</td></tr>
+                <tr><td colspan="12" align="center">Belum ada pegawai WFH/WFA pada periode ini.</td></tr>
             <?php } ?>
         </tbody>
     </table>
@@ -324,8 +348,8 @@ unset($_SESSION['flash_error']);
                     <a href="verifikasi_wfh_wfa.php?bulan=<?= urlencode($bulan); ?>&jenis=<?= urlencode($filter_jenis); ?>&status_verif=<?= urlencode($filter_st); ?>&export=excel" class="btn btn-success btn-sm fw-bold">
                         <i class="bi bi-file-earmark-excel me-1"></i>Excel Harian
                     </a>
-                    <a href="verifikasi_wfh_wfa.php?bulan=<?= urlencode($bulan); ?>&export=excel_rekap" class="btn btn-outline-success btn-sm fw-bold">
-                        <i class="bi bi-people me-1"></i>Excel Rekap Pegawai
+                    <a href="verifikasi_wfh_wfa.php?bulan=<?= urlencode($bulan); ?>&mode_rekap=<?= urlencode($mode_rekap); ?>&tanggal=<?= urlencode($tgl_rekap); ?>&export=excel_rekap" class="btn btn-outline-success btn-sm fw-bold">
+                        <i class="bi bi-people me-1"></i>Excel Rekap (<?= $mode_rekap === 'hari' ? 'Per Hari' : 'Per Bulan'; ?>)
                     </a>
                     <a href="verifikasi_absensi.php?bulan=<?= urlencode($bulan); ?>" class="btn btn-outline-secondary btn-sm fw-semibold">Verifikasi Cuti &amp; Dinas</a>
                 </div>
@@ -401,13 +425,23 @@ unset($_SESSION['flash_error']);
             <div class="card border-0 shadow-sm mb-4">
                 <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
                     <div>
-                        <span class="fw-bold"><i class="bi bi-person-lines-fill text-primary me-2"></i>Rekap Pegawai WFH / WFA &amp; Status Laporan (<?= htmlspecialchars($bulan); ?>)</span>
-                        <small class="text-muted d-block">Menampilkan daftar seluruh pegawai yang dijadwalkan WFH/WFA beserta jumlah laporan Drive yang sudah masuk &amp; belum masuk.</small>
+                        <span class="fw-bold"><i class="bi bi-person-lines-fill text-primary me-2"></i>Rekap Pegawai WFH / WFA &amp; Status Laporan (<?= htmlspecialchars($label_periode_rekap); ?>)</span>
+                        <small class="text-muted d-block">Pantau daftar pegawai WFH/WFA, lokasi peta GPS, serta status laporan Drive secara <b>Per Bulan</b> maupun <b>Per Hari</b>.</small>
                     </div>
                     <form method="GET" class="d-flex flex-wrap gap-2 align-items-center">
                         <input type="hidden" name="tab" value="rekap">
-                        <input type="month" name="bulan" class="form-control form-control-sm" style="width:auto;" value="<?= htmlspecialchars($bulan); ?>" onchange="this.form.submit()">
-                        <input type="text" id="cariRekapWfa" class="form-control form-control-sm" style="width:200px;" placeholder="Cari Nama / NIP..." oninput="filterTabelRekapWfa()">
+                        <div class="btn-group btn-group-sm" role="group">
+                            <a href="verifikasi_wfh_wfa.php?tab=rekap&mode_rekap=bulan&bulan=<?= urlencode($bulan); ?>" class="btn <?= ($mode_rekap === 'bulan') ? 'btn-primary fw-semibold' : 'btn-outline-primary'; ?>">Per Bulan</a>
+                            <a href="verifikasi_wfh_wfa.php?tab=rekap&mode_rekap=hari&tanggal=<?= urlencode($tgl_rekap); ?>&bulan=<?= urlencode($bulan); ?>" class="btn <?= ($mode_rekap === 'hari') ? 'btn-primary fw-semibold' : 'btn-outline-primary'; ?>">Per Hari</a>
+                        </div>
+                        <input type="hidden" name="mode_rekap" value="<?= htmlspecialchars($mode_rekap); ?>">
+                        <?php if ($mode_rekap === 'hari') { ?>
+                            <input type="date" name="tanggal" class="form-control form-control-sm" style="width:auto;" value="<?= htmlspecialchars($tgl_rekap); ?>" onchange="this.form.submit()">
+                            <input type="hidden" name="bulan" value="<?= htmlspecialchars($bulan); ?>">
+                        <?php } else { ?>
+                            <input type="month" name="bulan" class="form-control form-control-sm" style="width:auto;" value="<?= htmlspecialchars($bulan); ?>" onchange="this.form.submit()">
+                        <?php } ?>
+                        <input type="text" id="cariRekapWfa" class="form-control form-control-sm" style="width:190px;" placeholder="Cari Nama / NIP..." oninput="filterTabelRekapWfa()">
                     </form>
                 </div>
                 <div class="card-body p-0">
@@ -422,6 +456,7 @@ unset($_SESSION['flash_error']);
                                     <th class="text-center">WFA</th>
                                     <th class="text-center">Sudah Lapor</th>
                                     <th class="text-center">Belum Lapor</th>
+                                    <th>Lokasi / Peta GPS</th>
                                     <th class="pe-3">Tautan Laporan Drive</th>
                                 </tr>
                             </thead>
@@ -467,6 +502,20 @@ unset($_SESSION['flash_error']);
                                                 <span class="badge bg-warning-subtle text-dark border">Menunggu ACC</span>
                                             <?php } ?>
                                         </td>
+                                        <td>
+                                            <?php if (!empty($rp['lokasi'])) { ?>
+                                                <div class="d-flex flex-wrap gap-1">
+                                                    <?php foreach ($rp['lokasi'] as $lo) { ?>
+                                                        <button type="button" class="btn btn-outline-success btn-sm py-0 px-2" style="font-size:11px;"
+                                                            onclick='bukaModalPetaWfa(<?= json_encode($rp['nama']); ?>, <?= json_encode($lo['tgl'] . " (" . $lo['jenis'] . " • Jam " . $lo['jam'] . ")"); ?>, <?= json_encode($lo['lat']); ?>, <?= json_encode($lo['lng']); ?>)'>
+                                                            <i class="bi bi-geo-alt-fill me-1"></i><?= htmlspecialchars($lo['tgl']); ?> (Peta)
+                                                        </button>
+                                                    <?php } ?>
+                                                </div>
+                                            <?php } else { ?>
+                                                <span class="text-muted small">Belum ada GPS</span>
+                                            <?php } ?>
+                                        </td>
                                         <td class="pe-3">
                                             <?php if (!empty($rp['links'])) { ?>
                                                 <div class="d-flex flex-wrap gap-1">
@@ -482,10 +531,33 @@ unset($_SESSION['flash_error']);
                                         </td>
                                     </tr>
                                 <?php } } else { ?>
-                                    <tr><td colspan="8" class="text-center text-muted py-4">Belum ada pegawai WFH/WFA pada bulan <?= htmlspecialchars($bulan); ?>.</td></tr>
+                                    <tr><td colspan="9" class="text-center text-muted py-4">Belum ada pegawai WFH/WFA pada bulan <?= htmlspecialchars($bulan); ?>.</td></tr>
                                 <?php } ?>
                             </tbody>
                         </table>
+                    </div>
+                </div>
+            </div>
+            <!-- Modal Peta Lokasi Pegawai WFH/WFA -->
+            <div class="modal fade" id="modalPetaWfa" tabindex="-1" aria-hidden="true">
+                <div class="modal-dialog modal-lg modal-dialog-centered">
+                    <div class="modal-content border-0 shadow">
+                        <div class="modal-header bg-success text-white py-2">
+                            <h6 class="modal-title fw-bold mb-0"><i class="bi bi-geo-alt-fill me-1"></i>Peta Lokasi Absen WFH / WFA</h6>
+                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                        </div>
+                        <div class="modal-body p-3">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2 small">
+                                <div><strong id="peta_wfa_nama">-</strong> &bull; <span id="peta_wfa_info" class="text-muted">-</span></div>
+                                <a id="peta_wfa_gmaps" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-outline-success btn-sm py-0 px-2 fw-semibold">
+                                    <i class="bi bi-box-arrow-up-right me-1"></i>Buka di Google Maps
+                                </a>
+                            </div>
+                            <div class="ratio ratio-16x9 border rounded overflow-hidden bg-light">
+                                <iframe id="peta_wfa_iframe" src="about:blank" style="border:0;" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+                            </div>
+                            <div class="small text-muted mt-2">Koordinat GPS: <code id="peta_wfa_koor">-</code></div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -495,6 +567,14 @@ unset($_SESSION['flash_error']);
                 document.querySelectorAll('#tabelRekapPegawaiWfa tbody tr').forEach(function(tr) {
                     tr.style.display = tr.textContent.toLowerCase().indexOf(q) !== -1 ? '' : 'none';
                 });
+            }
+            function bukaModalPetaWfa(nama, info, lat, lng) {
+                document.getElementById('peta_wfa_nama').textContent = nama;
+                document.getElementById('peta_wfa_info').textContent = info;
+                document.getElementById('peta_wfa_koor').textContent = lat + ', ' + lng;
+                document.getElementById('peta_wfa_gmaps').href = 'https://www.google.com/maps?q=' + encodeURIComponent(lat + ',' + lng);
+                document.getElementById('peta_wfa_iframe').src = 'https://maps.google.com/maps?q=' + encodeURIComponent(lat + ',' + lng) + '&z=16&output=embed';
+                new bootstrap.Modal(document.getElementById('modalPetaWfa')).show();
             }
             </script>
             <?php } else { ?>

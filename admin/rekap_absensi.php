@@ -990,110 +990,119 @@ $daftar_pegawai = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nama, p.nip, p.
                 </div>
             </div>
 
-            <div class="row g-3 mb-4">
+            <div class="row g-2 mb-3">
                 <div class="col-md-3 col-6">
                     <div class="card border-0 shadow-sm h-100 border-start border-4 border-primary">
-                        <div class="card-body">
-                            <div class="text-muted small fw-semibold">Rekapan Total Hari &amp; Jam Kerja</div>
-                            <h3 class="fw-bold text-primary mb-0 mt-1"><?= $tot_hari_kerja; ?> <span class="fs-6 fw-normal text-muted">Hari</span></h3>
-                            <small class="text-muted" style="font-size: 11px;">Total Durasi: <b><?= formatJamMenit($tot_detik_bulan); ?></b> Jam</small>
+                        <div class="card-body py-2 px-3">
+                            <div class="text-muted fw-semibold" style="font-size: 11.5px;">Total Hari &amp; Jam Kerja</div>
+                            <div class="d-flex align-items-baseline gap-1 mt-1">
+                                <span class="fs-4 fw-bold text-primary"><?= $tot_hari_kerja; ?></span>
+                                <span class="small text-muted">Hari</span>
+                            </div>
+                            <div class="text-muted" style="font-size: 11px;">Durasi: <b><?= formatJamMenit($tot_detik_bulan); ?></b> Jam</div>
                         </div>
                     </div>
                 </div>
                 <div class="col-md-3 col-6">
                     <div class="card border-0 shadow-sm h-100 border-start border-4 border-info" style="cursor:pointer;" onclick="lompatKeRekapKhusus('Dinas Luar')" title="Klik untuk melihat daftar nama pegawai Dinas Luar">
-                        <div class="card-body">
-                            <div class="text-muted small fw-semibold">Total Dinas Luar</div>
-                            <h3 class="fw-bold text-info mb-0 mt-1"><?= $tot_dinas_luar; ?> <span class="fs-6 fw-normal text-muted">Hari</span></h3>
-                            <small class="text-muted" style="font-size: 11px;">Tugas luar instansi / kampus &rarr;</small>
+                        <div class="card-body py-2 px-3">
+                            <div class="text-muted fw-semibold" style="font-size: 11.5px;">Total Dinas Luar</div>
+                            <div class="d-flex align-items-baseline gap-1 mt-1">
+                                <span class="fs-4 fw-bold text-info"><?= $tot_dinas_luar; ?></span>
+                                <span class="small text-muted">Hari</span>
+                            </div>
+                            <div class="text-muted" style="font-size: 11px;">Klik untuk lihat nama &rarr;</div>
                         </div>
                     </div>
                 </div>
                 <div class="col-md-3 col-6">
                     <div class="card border-0 shadow-sm h-100 border-start border-4 border-warning" style="cursor:pointer;" onclick="lompatKeRekapKhusus('Dinas Dalam')" title="Klik untuk melihat daftar nama pegawai Dinas Dalam">
-                        <div class="card-body">
-                            <div class="text-muted small fw-semibold">Total Dinas Dalam</div>
-                            <h3 class="fw-bold text-warning mb-0 mt-1"><?= $tot_dinas_dalam; ?> <span class="fs-6 fw-normal text-muted">Hari</span></h3>
-                            <small class="text-muted" style="font-size: 11px;">Tugas internal instansi / kampus &rarr;</small>
+                        <div class="card-body py-2 px-3">
+                            <div class="text-muted fw-semibold" style="font-size: 11.5px;">Total Dinas Dalam</div>
+                            <div class="d-flex align-items-baseline gap-1 mt-1">
+                                <span class="fs-4 fw-bold text-warning"><?= $tot_dinas_dalam; ?></span>
+                                <span class="small text-muted">Hari</span>
+                            </div>
+                            <div class="text-muted" style="font-size: 11px;">Klik untuk lihat nama &rarr;</div>
                         </div>
                     </div>
                 </div>
                 <div class="col-md-3 col-6">
                     <div class="card border-0 shadow-sm h-100 border-start border-4 border-success" style="cursor:pointer;" onclick="lompatKeRekapKhusus('ALL')" title="Klik untuk melihat rincian pegawai WFH/WFA, Cuti, Izin &amp; Sakit">
-                        <div class="card-body">
-                            <div class="text-muted small fw-semibold">Hadir (WFO / WFH / WFA)</div>
-                            <h3 class="fw-bold text-success mb-0 mt-1"><?= $tot_hadir; ?> <span class="fs-6 fw-normal text-muted">Hari</span></h3>
-                            <small class="text-muted" style="font-size: 11px;">WFH/WFA: <b><?= $tot_wfh_wfa; ?></b> &bull; Izin/Sakit/Cuti: <b><?= $tot_tidak_hadir; ?></b> &rarr;</small>
+                        <div class="card-body py-2 px-3">
+                            <div class="text-muted fw-semibold" style="font-size: 11.5px;">Hadir (WFO / WFH / WFA)</div>
+                            <div class="d-flex align-items-baseline gap-1 mt-1">
+                                <span class="fs-4 fw-bold text-success"><?= $tot_hadir; ?></span>
+                                <span class="small text-muted">Hari</span>
+                            </div>
+                            <div class="text-muted" style="font-size: 11px;">WFH/WFA: <b><?= $tot_wfh_wfa; ?></b> &bull; Cuti/Izin/Sakit: <b><?= $tot_tidak_hadir; ?></b> &rarr;</div>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <!-- Panel Rekap Rincian Nama Pegawai: Dinas Luar, Dinas Dalam, WFH/WFA, Cuti, Izin & Sakit -->
-            <div id="panelRekapKhusus" class="card border-0 shadow-sm mb-4">
+            <?php
+            $tab_rekap_aktif = (($_GET['tab'] ?? '') === 'khusus' || isset($_GET['mode_khusus'])) ? 'khusus' : 'harian';
+            ?>
+            <!-- Navigasi Tab Bersih & Fokus -->
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                <button type="button" id="btnTabHarian" onclick="pindahTabRekap('harian')" class="btn <?= $tab_rekap_aktif === 'harian' ? 'btn-primary shadow-sm' : 'btn-white bg-white border text-dark'; ?> fw-semibold px-3 py-2">
+                    <i class="bi bi-calendar3 me-1"></i>Rekapitulasi Harian Masuk &amp; Pulang
+                </button>
+                <button type="button" id="btnTabKhusus" onclick="pindahTabRekap('khusus')" class="btn <?= $tab_rekap_aktif === 'khusus' ? 'btn-primary shadow-sm' : 'btn-white bg-white border text-dark'; ?> fw-semibold px-3 py-2">
+                    <i class="bi bi-people me-1"></i>Rekap Dinas, WFH/WFA, Cuti, Izin &amp; Sakit
+                    <span class="badge <?= $tab_rekap_aktif === 'khusus' ? 'bg-light text-primary' : 'bg-primary-subtle text-primary'; ?> rounded-pill ms-1"><?= count($rekap_khusus_peg); ?></span>
+                </button>
+            </div>
+
+            <!-- TAB 2: Rekap Rincian Nama Pegawai (Dinas Luar, Dinas Dalam, WFH/WFA, Cuti, Izin & Sakit) -->
+            <div id="panelRekapKhusus" class="card border-0 shadow-sm mb-4 <?= $tab_rekap_aktif === 'khusus' ? '' : 'd-none'; ?>">
                 <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
                     <div>
-                        <h6 class="fw-bold mb-0 text-primary">
-                            <i class="bi bi-people-fill me-1"></i>
-                            Rekap Pegawai Dinas Luar, Dinas Dalam, WFH/WFA, Cuti, Izin &amp; Sakit
-                            <span class="badge bg-primary-subtle text-primary rounded-pill ms-1"><?= count($rekap_khusus_peg); ?> Orang</span>
+                        <h6 class="fw-bold mb-0 text-dark">
+                            Rincian Pegawai Dinas, WFH/WFA, Cuti, Izin &amp; Sakit
                         </h6>
-                        <small class="text-muted">Periode: <b><?= htmlspecialchars($label_periode_khusus); ?></b> &bull; Rincian nama pegawai beserta tanggal &amp; keterangannya</small>
+                        <small class="text-muted">Periode: <b><?= htmlspecialchars($label_periode_khusus); ?></b> &bull; Total <?= count($rekap_khusus_peg); ?> pegawai terdata</small>
                     </div>
                     <div class="d-flex flex-wrap align-items-center gap-2">
                         <div class="btn-group btn-group-sm" role="group">
-                            <a href="rekap_absensi.php?bulan=<?= urlencode($bulan); ?>&pegawai=<?= urlencode($id_peg); ?>&mode_khusus=bulan#panelRekapKhusus" class="btn <?= $mode_khusus === 'bulan' ? 'btn-primary fw-bold' : 'btn-outline-primary'; ?>">Per Bulan</a>
-                            <a href="rekap_absensi.php?bulan=<?= urlencode($bulan); ?>&pegawai=<?= urlencode($id_peg); ?>&mode_khusus=hari&tgl_khusus=<?= urlencode($tgl_khusus); ?>#panelRekapKhusus" class="btn <?= $mode_khusus === 'hari' ? 'btn-primary fw-bold' : 'btn-outline-primary'; ?>">Per Hari</a>
+                            <a href="rekap_absensi.php?bulan=<?= urlencode($bulan); ?>&pegawai=<?= urlencode($id_peg); ?>&tab=khusus&mode_khusus=bulan" class="btn <?= $mode_khusus === 'bulan' ? 'btn-primary fw-semibold' : 'btn-outline-primary'; ?>">Per Bulan</a>
+                            <a href="rekap_absensi.php?bulan=<?= urlencode($bulan); ?>&pegawai=<?= urlencode($id_peg); ?>&tab=khusus&mode_khusus=hari&tgl_khusus=<?= urlencode($tgl_khusus); ?>" class="btn <?= $mode_khusus === 'hari' ? 'btn-primary fw-semibold' : 'btn-outline-primary'; ?>">Per Hari</a>
                         </div>
                         <?php if ($mode_khusus === 'hari'): ?>
-                            <form method="GET" action="rekap_absensi.php#panelRekapKhusus" class="d-inline-flex align-items-center gap-1">
+                            <form method="GET" action="rekap_absensi.php" class="d-inline-flex align-items-center gap-1">
                                 <input type="hidden" name="bulan" value="<?= htmlspecialchars($bulan); ?>">
                                 <input type="hidden" name="pegawai" value="<?= htmlspecialchars($id_peg); ?>">
+                                <input type="hidden" name="tab" value="khusus">
                                 <input type="hidden" name="mode_khusus" value="hari">
                                 <input type="date" name="tgl_khusus" class="form-control form-control-sm" value="<?= htmlspecialchars($tgl_khusus); ?>" onchange="this.form.submit()">
                             </form>
                         <?php endif; ?>
+                        <select id="selectFilterKhusus" class="form-select form-select-sm" style="width: 195px;" onchange="filterRekapKhusus(this.value)">
+                            <option value="ALL">Semua Kategori (<?= count($rekap_khusus_peg); ?> org)</option>
+                            <option value="Dinas Luar">Dinas Luar (<?= $cnt_khusus_kat['Dinas Luar']; ?> hr)</option>
+                            <option value="Dinas Dalam">Dinas Dalam (<?= $cnt_khusus_kat['Dinas Dalam']; ?> hr)</option>
+                            <option value="WFH">WFH (<?= $cnt_khusus_kat['WFH']; ?> hr)</option>
+                            <option value="WFA">WFA (<?= $cnt_khusus_kat['WFA']; ?> hr)</option>
+                            <option value="Cuti">Cuti (<?= $cnt_khusus_kat['Cuti']; ?> hr)</option>
+                            <option value="Izin">Izin (<?= $cnt_khusus_kat['Izin']; ?> hr)</option>
+                            <option value="Sakit">Sakit (<?= $cnt_khusus_kat['Sakit']; ?> hr)</option>
+                        </select>
+                        <input type="text" id="cariRekapKhususInput" class="form-control form-control-sm" style="width: 200px;" placeholder="Cari Nama / NIP..." oninput="filterRekapKhusus()">
                         <a id="btnExportKhusus" href="rekap_absensi.php?bulan=<?= urlencode($bulan); ?>&pegawai=<?= urlencode($id_peg); ?>&mode_khusus=<?= urlencode($mode_khusus); ?>&tgl_khusus=<?= urlencode($tgl_khusus); ?>&export=excel_khusus&jenis_khusus=ALL" class="btn btn-outline-success btn-sm fw-semibold">
-                            <i class="bi bi-file-earmark-excel me-1"></i>Excel Rekap Ini
+                            <i class="bi bi-file-earmark-excel me-1"></i>Excel
                         </a>
                     </div>
                 </div>
-                <div class="card-body py-2 px-3 border-bottom bg-light d-flex flex-wrap justify-content-between align-items-center gap-2">
-                    <div class="d-flex flex-wrap align-items-center gap-1" id="chipFilterKhusus">
-                        <?php
-                        $chip_cfg = [
-                            'ALL'         => ['Semua (' . count($rekap_khusus_peg) . ' org)', 'btn-dark'],
-                            'Dinas Luar'  => ['Dinas Luar: ' . $cnt_khusus_kat['Dinas Luar'], 'btn-outline-info'],
-                            'Dinas Dalam' => ['Dinas Dalam: ' . $cnt_khusus_kat['Dinas Dalam'], 'btn-outline-warning'],
-                            'WFH'         => ['WFH: ' . $cnt_khusus_kat['WFH'], 'btn-outline-primary'],
-                            'WFA'         => ['WFA: ' . $cnt_khusus_kat['WFA'], 'btn-outline-primary'],
-                            'Cuti'        => ['Cuti: ' . $cnt_khusus_kat['Cuti'], 'btn-outline-secondary'],
-                            'Izin'        => ['Izin: ' . $cnt_khusus_kat['Izin'], 'btn-outline-secondary'],
-                            'Sakit'       => ['Sakit: ' . $cnt_khusus_kat['Sakit'], 'btn-outline-danger'],
-                        ];
-                        foreach ($chip_cfg as $ck_val => $ck_info): ?>
-                            <button type="button" data-jenis-chip="<?= htmlspecialchars($ck_val); ?>" onclick="filterRekapKhusus('<?= htmlspecialchars($ck_val); ?>')" class="btn btn-sm py-0 px-2 rounded-pill fw-semibold <?= $ck_info[1]; ?>" style="font-size: 11.5px;">
-                                <?= htmlspecialchars($ck_info[0]); ?>
-                            </button>
-                        <?php endforeach; ?>
-                    </div>
-                    <input type="text" id="cariRekapKhususInput" class="form-control form-control-sm" style="width: 220px;" placeholder="Cari Nama / NIP / Keterangan..." oninput="filterRekapKhusus()">
-                </div>
                 <div class="card-body p-0">
-                    <div class="table-responsive" style="max-height: 360px; overflow-y: auto;">
+                    <div class="table-responsive" style="max-height: 520px; overflow-y: auto;">
                         <table class="table table-hover align-middle mb-0 small" id="tabelRekapKhusus">
                             <thead class="table-light" style="position: sticky; top: 0; z-index: 2;">
                                 <tr>
-                                    <th class="text-center ps-3" width="44">No</th>
-                                    <th>Nama Pegawai &amp; NIP</th>
-                                    <th>Jabatan / Unit</th>
-                                    <th class="text-center">DL</th>
-                                    <th class="text-center">DD</th>
-                                    <th class="text-center">WFH</th>
-                                    <th class="text-center">WFA</th>
-                                    <th class="text-center">Cuti</th>
-                                    <th class="text-center">Izin</th>
-                                    <th class="text-center">Sakit</th>
+                                    <th class="text-center ps-3" width="48">No</th>
+                                    <th style="min-width: 210px;">Nama Pegawai &amp; NIP</th>
+                                    <th style="min-width: 180px;">Jabatan / Unit</th>
+                                    <th style="min-width: 150px;">Kategori &amp; Total</th>
                                     <th class="pe-3">Rincian Tanggal &amp; Keterangan</th>
                                 </tr>
                             </thead>
@@ -1108,7 +1117,7 @@ $daftar_pegawai = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nama, p.nip, p.
                                         }
                                 ?>
                                     <tr class="baris-khusus" data-jenis="<?= htmlspecialchars(implode('|', $jenis_dimiliki)); ?>">
-                                        <td class="text-center ps-3"><?= $no_kh++; ?></td>
+                                        <td class="text-center ps-3 text-muted"><?= $no_kh++; ?></td>
                                         <td>
                                             <div class="fw-bold text-dark"><?= htmlspecialchars($rk_p['nama']); ?></div>
                                             <small class="text-muted"><?= htmlspecialchars($rk_p['nip']); ?></small>
@@ -1116,41 +1125,43 @@ $daftar_pegawai = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nama, p.nip, p.
                                         <td>
                                             <div><?= htmlspecialchars($rk_p['jabatan']); ?></div>
                                             <?php if ($rk_p['unit'] !== '-' && $rk_p['unit'] !== ''): ?>
-                                                <small class="text-primary" style="font-size: 11px;"><?= htmlspecialchars($rk_p['unit']); ?></small>
+                                                <small class="text-muted" style="font-size: 11px;"><?= htmlspecialchars($rk_p['unit']); ?></small>
                                             <?php endif; ?>
                                         </td>
-                                        <td class="text-center"><?= $c_k['Dinas Luar'] > 0 ? '<span class="badge bg-info text-dark">' . $c_k['Dinas Luar'] . '</span>' : '<span class="text-muted">-</span>'; ?></td>
-                                        <td class="text-center"><?= $c_k['Dinas Dalam'] > 0 ? '<span class="badge bg-warning text-dark">' . $c_k['Dinas Dalam'] . '</span>' : '<span class="text-muted">-</span>'; ?></td>
-                                        <td class="text-center"><?= $c_k['WFH'] > 0 ? '<span class="badge bg-primary">' . $c_k['WFH'] . '</span>' : '<span class="text-muted">-</span>'; ?></td>
-                                        <td class="text-center"><?= $c_k['WFA'] > 0 ? '<span class="badge bg-primary-subtle text-primary border border-primary-subtle">' . $c_k['WFA'] . '</span>' : '<span class="text-muted">-</span>'; ?></td>
-                                        <td class="text-center"><?= $c_k['Cuti'] > 0 ? '<span class="badge bg-secondary">' . $c_k['Cuti'] . '</span>' : '<span class="text-muted">-</span>'; ?></td>
-                                        <td class="text-center"><?= $c_k['Izin'] > 0 ? '<span class="badge bg-dark">' . $c_k['Izin'] . '</span>' : '<span class="text-muted">-</span>'; ?></td>
-                                        <td class="text-center"><?= $c_k['Sakit'] > 0 ? '<span class="badge bg-danger">' . $c_k['Sakit'] . '</span>' : '<span class="text-muted">-</span>'; ?></td>
+                                        <td>
+                                            <div class="d-flex flex-wrap gap-1">
+                                                <?php foreach ($c_k as $jk_nm => $jk_jml):
+                                                    if ($jk_jml <= 0) continue;
+                                                    $b_cls = ($jk_nm === 'Dinas Luar') ? 'bg-info-subtle text-info-emphasis border-info-subtle'
+                                                           : (($jk_nm === 'Dinas Dalam') ? 'bg-warning-subtle text-warning-emphasis border-warning-subtle'
+                                                           : (in_array($jk_nm, ['WFH', 'WFA'], true) ? 'bg-primary-subtle text-primary border-primary-subtle'
+                                                           : (($jk_nm === 'Sakit') ? 'bg-danger-subtle text-danger border-danger-subtle' : 'bg-secondary-subtle text-dark border-secondary-subtle')));
+                                                ?>
+                                                    <span class="badge border <?= $b_cls; ?> fw-semibold"><?= htmlspecialchars($jk_nm); ?>: <?= $jk_jml; ?> hr</span>
+                                                <?php endforeach; ?>
+                                            </div>
+                                        </td>
                                         <td class="pe-3">
                                             <div class="d-flex flex-wrap gap-1">
                                                 <?php foreach ($rk_p['items'] as $it_k):
-                                                    $cls_it = ($it_k['jenis'] === 'Dinas Luar') ? 'bg-info-subtle text-info-emphasis border-info-subtle'
-                                                            : (($it_k['jenis'] === 'Dinas Dalam') ? 'bg-warning-subtle text-warning-emphasis border-warning-subtle'
-                                                            : (in_array($it_k['jenis'], ['WFH', 'WFA'], true) ? 'bg-primary-subtle text-primary border-primary-subtle'
-                                                            : (($it_k['jenis'] === 'Sakit') ? 'bg-danger-subtle text-danger border-danger-subtle' : 'bg-secondary-subtle text-dark border-secondary-subtle')));
                                                     $title_it = $it_k['jenis'] . ' (' . $it_k['status_verif'] . ')' . ($it_k['keterangan'] !== '' ? ' — ' . $it_k['keterangan'] : '');
                                                 ?>
-                                                    <span class="badge border <?= $cls_it; ?>" style="font-size: 11px; font-weight: 500;" title="<?= htmlspecialchars($title_it); ?>">
-                                                        <b><?= htmlspecialchars($it_k['tgl_short']); ?></b> <?= htmlspecialchars($it_k['jenis']); ?><?= ($it_k['status_verif'] === 'Menunggu') ? ' ⏳' : ''; ?>
+                                                    <span class="badge bg-light text-dark border" style="font-size: 11px; font-weight: 500;" title="<?= htmlspecialchars($title_it); ?>">
+                                                        <b><?= htmlspecialchars($it_k['tgl_short']); ?></b> &middot; <?= htmlspecialchars($it_k['jenis']); ?><?= ($it_k['status_verif'] === 'Menunggu') ? ' ⏳' : ''; ?>
                                                     </span>
                                                 <?php endforeach; ?>
                                             </div>
                                             <?php
                                             $ket_unik = array_unique(array_filter(array_map(fn($x) => $x['keterangan'], $rk_p['items'])));
                                             if (!empty($ket_unik)): ?>
-                                                <div class="text-muted mt-1" style="font-size: 11px;"><?= htmlspecialchars(implode(' | ', array_slice($ket_unik, 0, 2))); ?></div>
+                                                <div class="text-muted mt-1" style="font-size: 11.5px;"><?= htmlspecialchars(implode(' | ', array_slice($ket_unik, 0, 2))); ?></div>
                                             <?php endif; ?>
                                         </td>
                                     </tr>
                                 <?php endforeach; else: ?>
                                     <tr>
-                                        <td colspan="11" class="text-center text-muted py-4">
-                                            Belum ada data pegawai Dinas Luar, Dinas Dalam, WFH/WFA, Cuti, Izin, atau Sakit pada <?= htmlspecialchars($label_periode_khusus); ?>.
+                                        <td colspan="5" class="text-center text-muted py-5">
+                                            Belum ada pegawai Dinas Luar, Dinas Dalam, WFH/WFA, Cuti, Izin, atau Sakit pada <?= htmlspecialchars($label_periode_khusus); ?>.
                                         </td>
                                     </tr>
                                 <?php endif; ?>
@@ -1159,6 +1170,9 @@ $daftar_pegawai = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nama, p.nip, p.
                     </div>
                 </div>
             </div>
+
+            <!-- TAB 1: Rekapitulasi Harian Masuk & Pulang -->
+            <div id="panelRekapHarian" class="<?= $tab_rekap_aktif === 'harian' ? '' : 'd-none'; ?>">
             <?php } ?>
 
             <?php if ($id_peg != '') {
@@ -1802,6 +1816,7 @@ $daftar_pegawai = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nama, p.nip, p.
                 </div>
             </div>
             <?php } ?>
+            <?php if (!$is_excel) { ?></div><?php } ?>
         </div>
     </div>
 </div>
@@ -1950,7 +1965,28 @@ function bukaModalEditRekap(idPeg, namaPeg, tgl, statusK, jamMasuk, jamPulang, s
     new bootstrap.Modal(document.getElementById('modalEditRekap')).show();
 }
 let jenisKhususAktif = 'ALL';
+function pindahTabRekap(tab) {
+    var pH = document.getElementById('panelRekapHarian');
+    var pK = document.getElementById('panelRekapKhusus');
+    var bH = document.getElementById('btnTabHarian');
+    var bK = document.getElementById('btnTabKhusus');
+    if (pH) pH.classList.toggle('d-none', tab !== 'harian');
+    if (pK) pK.classList.toggle('d-none', tab !== 'khusus');
+    if (bH) {
+        bH.className = (tab === 'harian')
+            ? 'btn btn-primary shadow-sm fw-semibold px-3 py-2'
+            : 'btn btn-white bg-white border text-dark fw-semibold px-3 py-2';
+    }
+    if (bK) {
+        bK.className = (tab === 'khusus')
+            ? 'btn btn-primary shadow-sm fw-semibold px-3 py-2'
+            : 'btn btn-white bg-white border text-dark fw-semibold px-3 py-2';
+    }
+}
 function lompatKeRekapKhusus(jenisVal) {
+    pindahTabRekap('khusus');
+    var sel = document.getElementById('selectFilterKhusus');
+    if (sel) sel.value = jenisVal;
     filterRekapKhusus(jenisVal);
     var p = document.getElementById('panelRekapKhusus');
     if (p) p.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1958,14 +1994,6 @@ function lompatKeRekapKhusus(jenisVal) {
 function filterRekapKhusus(jenisVal) {
     if (typeof jenisVal === 'string') {
         jenisKhususAktif = jenisVal;
-        document.querySelectorAll('#chipFilterKhusus [data-jenis-chip]').forEach(function(b) {
-            var v = b.getAttribute('data-jenis-chip');
-            if (v === jenisKhususAktif) {
-                b.style.boxShadow = '0 0 0 2px #0f4c81';
-            } else {
-                b.style.boxShadow = '';
-            }
-        });
         var btnExp = document.getElementById('btnExportKhusus');
         if (btnExp) {
             var u = new URL(btnExp.href, window.location.href);

@@ -770,7 +770,7 @@ $detik_per_hari_d = ($kat_dash_std === 'Ramadhan') ? 23400 : 27000;
 $detik_std_d = $hari_std_d * $detik_per_hari_d;
 
 $d_hadir = 0; $d_telat = 0; $d_isc = 0; $d_detik_telat = 0;
-$q_bln_ini = mysqli_query($koneksi, "SELECT * FROM absensi WHERE id_pegawai='$id_pegawai' AND tanggal LIKE '$bln_ini_ym%' AND tanggal <= '$tanggal'");
+$q_bln_ini = mysqli_query($koneksi, "SELECT * FROM absensi WHERE id_pegawai='$id_pegawai' AND tanggal LIKE '$bln_ini_ym%' AND tanggal <= '$tanggal' AND NOT (COALESCE(status_kerja, status, '') IN ('Cuti','Dinas Luar','Dinas Dalam','Izin','Sakit','WFH','WFA') AND status_verif IN ('Menunggu','Ditolak'))");
 if ($q_bln_ini) {
     while ($ab = mysqli_fetch_assoc($q_bln_ini)) {
         $st_ab = strtolower(!empty($ab['status_kerja']) ? $ab['status_kerja'] : ($ab['status'] ?? ''));

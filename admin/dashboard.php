@@ -31,19 +31,23 @@ $ada_status_kerja = in_array('status_kerja', $kolom_absensi);
 // Filter lingkup unit/bawahan untuk role Pimpinan (Direktur/Wadir = semua, Kabag/Katim = unit & sub-unitnya)
 $sql_scope_p = sqlFilterUnitPegawai($koneksi, 'p');
 
+$filter_verif_dash = in_array('status_verif', $kolom_absensi)
+    ? " AND NOT (COALESCE(a.status_kerja, a.status, '') IN ('Cuti','Dinas Luar','Dinas Dalam','Izin','Sakit','WFH','WFA') AND a.status_verif IN ('Menunggu','Ditolak'))"
+    : "";
+
 // Statistik Ringkas
 $q_peg = mysqli_query($koneksi, "SELECT COUNT(*) AS total FROM pegawai p WHERE p.role='pegawai' $sql_scope_p");
 $total_pegawai = ($q_peg) ? (int)mysqli_fetch_assoc($q_peg)['total'] : 0;
 
-$q_hadir = mysqli_query($koneksi, "SELECT COUNT(DISTINCT a.id_pegawai) AS total FROM absensi a JOIN pegawai p ON a.id_pegawai=p.id_pegawai WHERE a.tanggal='$tanggal_hari_ini' AND a.status='Hadir' $sql_scope_p");
+$q_hadir = mysqli_query($koneksi, "SELECT COUNT(DISTINCT a.id_pegawai) AS total FROM absensi a JOIN pegawai p ON a.id_pegawai=p.id_pegawai WHERE a.tanggal='$tanggal_hari_ini' AND a.status='Hadir' $sql_scope_p $filter_verif_dash");
 $total_hadir = ($q_hadir) ? (int)mysqli_fetch_assoc($q_hadir)['total'] : 0;
 
 $total_telat = 0;
 if ($ada_status_waktu) {
-    $q_telat = mysqli_query($koneksi, "SELECT COUNT(DISTINCT a.id_pegawai) AS total FROM absensi a JOIN pegawai p ON a.id_pegawai=p.id_pegawai WHERE a.tanggal='$tanggal_hari_ini' AND a.status_waktu='Terlambat' $sql_scope_p");
+    $q_telat = mysqli_query($koneksi, "SELECT COUNT(DISTINCT a.id_pegawai) AS total FROM absensi a JOIN pegawai p ON a.id_pegawai=p.id_pegawai WHERE a.tanggal='$tanggal_hari_ini' AND a.status_waktu='Terlambat' $sql_scope_p $filter_verif_dash");
     if ($q_telat) $total_telat = (int)mysqli_fetch_assoc($q_telat)['total'];
 } else {
-    $q_telat = mysqli_query($koneksi, "SELECT COUNT(DISTINCT a.id_pegawai) AS total FROM absensi a JOIN pegawai p ON a.id_pegawai=p.id_pegawai WHERE a.tanggal='$tanggal_hari_ini' AND a.status='Terlambat' $sql_scope_p");
+    $q_telat = mysqli_query($koneksi, "SELECT COUNT(DISTINCT a.id_pegawai) AS total FROM absensi a JOIN pegawai p ON a.id_pegawai=p.id_pegawai WHERE a.tanggal='$tanggal_hari_ini' AND a.status='Terlambat' $sql_scope_p $filter_verif_dash");
     if ($q_telat) $total_telat = (int)mysqli_fetch_assoc($q_telat)['total'];
 }
 
@@ -87,9 +91,6 @@ if (in_array('flag_anomali', $kolom_absensi)) {
 }
 
 // Daftar Kehadiran Hari Ini (kecualikan pengajuan Cuti/Dinas/Izin/Sakit/WFH/WFA yang belum disetujui Admin)
-$filter_verif_dash = in_array('status_verif', $kolom_absensi)
-    ? " AND NOT (COALESCE(a.status_kerja, a.status, '') IN ('Cuti','Dinas Luar','Dinas Dalam','Izin','Sakit','WFH','WFA') AND a.status_verif IN ('Menunggu','Ditolak'))"
-    : "";
 $log_hari_ini = mysqli_query($koneksi, "SELECT a.*, p.nip, p.nama, p.tipe_kerja, p.foto_wajah_master, j.nama_jabatan 
                                         FROM absensi a 
                                         JOIN pegawai p ON a.id_pegawai = p.id_pegawai 

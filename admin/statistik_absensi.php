@@ -179,7 +179,7 @@ $sumber_data_count = [
     'Lainnya / Manual'      => 0
 ];
 
-$q_abs_all = mysqli_query($koneksi, "SELECT * FROM absensi WHERE $where_abs_tgl");
+$q_abs_all = mysqli_query($koneksi, "SELECT * FROM absensi WHERE $where_abs_tgl AND NOT (COALESCE(status_kerja, status, '') IN ('Cuti','Dinas Luar','Dinas Dalam','Izin','Sakit','WFH','WFA') AND status_verif IN ('Menunggu','Ditolak'))");
 if ($q_abs_all) {
     while ($ra = mysqli_fetch_assoc($q_abs_all)) {
         $pid = (int)$ra['id_pegawai'];

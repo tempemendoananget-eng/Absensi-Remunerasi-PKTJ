@@ -64,10 +64,20 @@ function simpanBuktiSanggah(array $fileArr, int $id_pegawai): array {
     $tujuan    = $dir_upload . $nama_baru;
 
     if ($ext === 'pdf') {
+        $fh_pdf = @fopen($fileArr['tmp_name'], 'rb');
+        $hdr_pdf = $fh_pdf ? @fread($fh_pdf, 5) : '';
+        if ($fh_pdf) @fclose($fh_pdf);
+        if ($hdr_pdf !== '%PDF-') {
+            return ['ok' => false, 'msg' => 'Isi file tidak sesuai format PDF yang valid.'];
+        }
         if (!move_uploaded_file($fileArr['tmp_name'], $tujuan)) {
             return ['ok' => false, 'msg' => 'Gagal menyimpan file PDF ke server.'];
         }
         return ['ok' => true, 'file' => $nama_baru];
+    }
+
+    if (@getimagesize($fileArr['tmp_name']) === false) {
+        return ['ok' => false, 'msg' => 'Isi file tidak sesuai format gambar JPG/PNG yang valid.'];
     }
 
     // Kompresi otomatis gambar JPG/PNG jika library GD tersedia

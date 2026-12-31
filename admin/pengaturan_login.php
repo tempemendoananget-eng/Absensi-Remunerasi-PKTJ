@@ -41,7 +41,7 @@ if (isset($_POST['simpan_logo'])) {
         $ekstensi  = strtolower(pathinfo($nama_file, PATHINFO_EXTENSION));
         $izin_eks  = ['jpg', 'jpeg', 'png', 'webp'];
 
-        if (in_array($ekstensi, $izin_eks)) {
+        if (in_array($ekstensi, $izin_eks, true) && @getimagesize($tmp_file) !== false) {
             $nama_baru = "logo_kampus_" . time() . "." . $ekstensi;
             
             $q_lama = mysqli_query($koneksi, "SELECT logo_login FROM pengaturan WHERE id=1");
@@ -81,7 +81,7 @@ if (isset($_POST['simpan_bg'])) {
         $ekstensi  = strtolower(pathinfo($nama_file, PATHINFO_EXTENSION));
         $izin_eks  = ['jpg', 'jpeg', 'png', 'webp'];
 
-        if (in_array($ekstensi, $izin_eks)) {
+        if (in_array($ekstensi, $izin_eks, true) && @getimagesize($tmp_file) !== false) {
             $nama_baru = "bg_login_" . time() . "." . $ekstensi;
             
             $q_lama = mysqli_query($koneksi, "SELECT bg_login FROM pengaturan WHERE id=1");

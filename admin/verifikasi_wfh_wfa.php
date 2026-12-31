@@ -55,10 +55,11 @@ if (isset($_POST['proses_verifikasi_wfh_wfa'])) {
 
     if ($id_peg_v > 0 && $tgl_v !== '') {
         $where_target = ($id_absensi_v > 0) ? "id_absensi='$id_absensi_v'" : "id_pegawai='$id_peg_v' AND tanggal='$tgl_v'";
-        $q_info_w = mysqli_query($koneksi, "SELECT id_absensi, status_kerja FROM absensi WHERE $where_target AND status_kerja IN ('WFH', 'WFA') LIMIT 1");
+        $q_info_w = mysqli_query($koneksi, "SELECT id_absensi, status_kerja, file_dukung FROM absensi WHERE $where_target AND status_kerja IN ('WFH', 'WFA') LIMIT 1");
         $info_w   = ($q_info_w && mysqli_num_rows($q_info_w) > 0) ? mysqli_fetch_assoc($q_info_w) : [];
         $id_ab_w  = (int)($info_w['id_absensi'] ?? $id_absensi_v);
         $jns_w    = trim($info_w['status_kerja'] ?? '') ?: 'WFH/WFA';
+        $file_w_db = trim($info_w['file_dukung'] ?? '');
         $tgl_fmt  = date('d/m/Y', strtotime($tgl_v));
         $cat_raw  = trim($_POST['catatan_verif'] ?? '');
         $cat_txt  = ($cat_raw !== '') ? " Catatan Admin: {$cat_raw}." : "";
@@ -66,6 +67,11 @@ if (isset($_POST['proses_verifikasi_wfh_wfa'])) {
         siapkanTabelNotifikasiPegawai($koneksi);
 
         if ($aksi_v === 'setujui') {
+            if ($file_w_db === '') {
+                $_SESSION['flash_error'] = "Pengajuan <b>{$jns_w}</b> tanggal <b>{$tgl_fmt}</b> tidak dapat disetujui karena pegawai belum melampirkan berkas data dukung. Silakan klik <b>Tolak</b> agar pegawai mengajukan ulang disertai berkas.";
+                header("Location: verifikasi_wfh_wfa.php?bulan=" . urlencode($ret_bulan) . "&status_verif=" . urlencode($ret_filter) . "&jenis=" . urlencode($ret_jenis));
+                exit;
+            }
             $sql_up = "UPDATE absensi SET status_verif='Disetujui'";
             if ($catatan_v !== '') {
                 $sql_up .= ", catatan_verif='$catatan_v'";
@@ -873,7 +879,7 @@ unset($_SESSION['flash_error']);
                     <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Tutup</button>
                     <div class="d-flex gap-2">
                         <button type="submit" name="proses_verifikasi_wfh_wfa" value="1" onclick="document.getElementById('wfa_aksi').value='tolak'; return confirm('Tolak pengajuan ini? Status kehadiran pada tanggal tersebut akan dihapus/TK.');" class="btn btn-danger btn-sm fw-bold px-3">✗ Tolak (Jadi TK)</button>
-                        <button type="submit" name="proses_verifikasi_wfh_wfa" value="1" onclick="document.getElementById('wfa_aksi').value='setujui';" class="btn btn-success btn-sm fw-bold px-4">✓ Setujui WFH/WFA</button>
+                        <button type="submit" id="btnSetujuiWfaModal" name="proses_verifikasi_wfh_wfa" value="1" onclick="document.getElementById('wfa_aksi').value='setujui';" class="btn btn-success btn-sm fw-bold px-4">✓ Setujui WFH/WFA</button>
                     </div>
                     <input type="hidden" name="aksi_verif" id="wfa_aksi" value="setujui">
                 </div>
@@ -911,9 +917,18 @@ function bukaModalWfa(idAbs, idPeg, namaPeg, tgl, jenis, ket, fileDk, catAdmin, 
     }
 
     const box = document.getElementById('wfa_preview_container');
+    const btnSetujui = document.getElementById('btnSetujuiWfaModal');
     if (!fileDk) {
-        box.innerHTML = '<div class="alert alert-danger py-2 mb-0 small">Pegawai tidak melampirkan berkas data dukung.</div>';
+        box.innerHTML = '<div class="alert alert-danger py-2 mb-0 small"><strong>Pegawai tidak melampirkan berkas data dukung.</strong><br>Pengajuan WFH/WFA wajib disertai berkas data dukung sehingga tidak dapat disetujui. Silakan klik <b>Tolak</b> agar pegawai mengajukan ulang dengan melampirkan berkas.</div>';
+        if (btnSetujui) {
+            btnSetujui.disabled = true;
+            btnSetujui.title = 'Tidak dapat disetujui tanpa berkas data dukung';
+        }
     } else {
+        if (btnSetujui) {
+            btnSetujui.disabled = false;
+            btnSetujui.title = '';
+        }
         const url = '../uploads/data_dukung/' + encodeURIComponent(fileDk);
         const ext = fileDk.split('.').pop().toLowerCase();
         if (['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext)) {

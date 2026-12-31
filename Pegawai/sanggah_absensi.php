@@ -266,7 +266,7 @@ $q_riwayat = mysqli_query($koneksi, "SELECT * FROM sanggah_absensi WHERE id_pega
                                 <option value="Kendala GPS / Lokasi">Kendala GPS / Lokasi</option>
                                 <option value="Lupa Absen Masuk">Lupa Absen Masuk</option>
                                 <option value="Lupa Absen Pulang">Lupa Absen Pulang</option>
-                                <option value="Mesin Fingerspot Bermasalah">Mesin Fingerspot Bermasalah</option>
+                                <option value="Jadwal Kerja Shift">Jadwal Kerja Shift</option>
                             </select>
                         </div>
 

@@ -681,7 +681,7 @@ if ($q_rsg) {
                                 <label class="form-label small fw-bold">Jenis Kendala</label>
                                 <select name="jenis_kendala" class="form-select form-select-sm" required>
                                     <option value="Lupa Absen">Lupa Absen</option>
-                                    <option value="Kendala Mesin Finger">Kendala Mesin Finger</option>
+                                    <option value="Jadwal Kerja Shift">Jadwal Kerja Shift</option>
                                     <option value="Kendala Jaringan / Aplikasi">Kendala Jaringan / Aplikasi</option>
                                     <option value="Dinas Luar / Tugas Mendadak">Dinas Luar / Tugas Mendadak</option>
                                     <option value="Lainnya">Lainnya</option>
@@ -696,7 +696,7 @@ if ($q_rsg) {
                             </div>
                             <div class="mb-3">
                                 <label class="form-label small fw-bold">Alasan / Kronologi Kendala <span class="text-danger">*</span></label>
-                                <textarea name="alasan_sanggah" class="form-control form-control-sm" rows="3" placeholder="Jelaskan kendala mesin/web atau alasan lupa absen..." required></textarea>
+                                <textarea name="alasan_sanggah" class="form-control form-control-sm" rows="3" placeholder="Jelaskan kendala aplikasi/jaringan, jadwal kerja shift, atau alasan lupa absen..." required></textarea>
                             </div>
                             <div class="mb-3">
                                 <label class="form-label small fw-bold">Upload Bukti Pendukung <span class="text-danger">*</span></label>

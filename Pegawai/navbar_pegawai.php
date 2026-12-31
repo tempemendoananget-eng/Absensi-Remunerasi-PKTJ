@@ -613,6 +613,7 @@ function tutupItemNotifBeranda(idN) {
 function tandaiSemuaNotifDibaca() {
     var fd = new FormData();
     fd.append('baca_semua', '1');
+    if (window.CSRF_TOKEN) fd.append('csrf_token', window.CSRF_TOKEN);
     fetch('notif_action.php', { method: 'POST', body: fd }).then(function() {
         document.querySelectorAll('.badge-notif-bell').forEach(function(b) { b.remove(); });
         var fl = document.getElementById('floatingPushNotif');

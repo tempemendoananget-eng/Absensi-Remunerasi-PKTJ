@@ -61,7 +61,7 @@ $tema_latar = '#f8f9fa';
 if (isset($koneksi) and $koneksi) {
     $cek_tbl_ts = @mysqli_query($koneksi, "SHOW TABLES LIKE 'pengajuan_tukar_shift'");
     if ($cek_tbl_ts and mysqli_num_rows($cek_tbl_ts) > 0) {
-        $q_cnt_ts = @mysqli_query($koneksi, "SELECT COUNT(*) AS total FROM pengajuan_tukar_shift WHERE status='Menunggu'");
+        $q_cnt_ts = @mysqli_query($koneksi, "SELECT COUNT(*) AS total FROM pengajuan_tukar_shift t INNER JOIN pegawai p ON t.id_pengaju = p.id_pegawai WHERE t.status='Menunggu'");
         if ($q_cnt_ts and $d_ts = mysqli_fetch_assoc($q_cnt_ts)) {
             $jml_pending_shift = (int) $d_ts['total'];
         }
@@ -69,7 +69,7 @@ if (isset($koneksi) and $koneksi) {
 
     $cek_tbl_sg = @mysqli_query($koneksi, "SHOW TABLES LIKE 'sanggah_absensi'");
     if ($cek_tbl_sg and mysqli_num_rows($cek_tbl_sg) > 0) {
-        $q_cnt_sg = @mysqli_query($koneksi, "SELECT COUNT(*) AS total FROM sanggah_absensi WHERE status='Menunggu'");
+        $q_cnt_sg = @mysqli_query($koneksi, "SELECT COUNT(*) AS total FROM sanggah_absensi s INNER JOIN pegawai p ON s.id_pegawai = p.id_pegawai WHERE s.status='Menunggu'");
         if ($q_cnt_sg and $d_sg = mysqli_fetch_assoc($q_cnt_sg)) {
             $jml_pending_sanggah = (int) $d_sg['total'];
         }
@@ -103,7 +103,7 @@ if (isset($koneksi) and $koneksi) {
     $cek_col_anom_sb = @mysqli_query($koneksi, "SHOW COLUMNS FROM absensi LIKE 'flag_anomali'");
     if ($cek_col_anom_sb && mysqli_num_rows($cek_col_anom_sb) > 0) {
         $bln_sb_anom = date('Y-m');
-        $q_cnt_anom = @mysqli_query($koneksi, "SELECT COUNT(*) AS total FROM absensi WHERE tanggal LIKE '$bln_sb_anom%' AND flag_anomali=1");
+        $q_cnt_anom = @mysqli_query($koneksi, "SELECT COUNT(*) AS total FROM absensi a INNER JOIN pegawai p ON a.id_pegawai = p.id_pegawai WHERE a.tanggal LIKE '$bln_sb_anom%' AND a.flag_anomali=1");
         if ($q_cnt_anom && $d_anom = mysqli_fetch_assoc($q_cnt_anom)) {
             $jml_anomali_bln = (int) $d_anom['total'];
         }
@@ -119,7 +119,7 @@ if (isset($koneksi) and $koneksi) {
     // Hitung sanggah & data dukung web Apel/Upacara yang masih Menunggu
     $cek_tbl_sg_au = @mysqli_query($koneksi, "SHOW TABLES LIKE 'sanggah_apel_upacara'");
     if ($cek_tbl_sg_au and mysqli_num_rows($cek_tbl_sg_au) > 0) {
-        $q_cnt_sg_au = @mysqli_query($koneksi, "SELECT COUNT(*) AS total FROM sanggah_apel_upacara WHERE status='Menunggu'");
+        $q_cnt_sg_au = @mysqli_query($koneksi, "SELECT COUNT(*) AS total FROM sanggah_apel_upacara s INNER JOIN pegawai p ON s.id_pegawai = p.id_pegawai WHERE s.status='Menunggu'");
         if ($q_cnt_sg_au and $d_sga = mysqli_fetch_assoc($q_cnt_sg_au)) {
             $jml_pending_sanggah_au = (int) $d_sga['total'];
         }
@@ -128,7 +128,7 @@ if (isset($koneksi) and $koneksi) {
     if ($cek_tbl_log_au and mysqli_num_rows($cek_tbl_log_au) > 0) {
         $cek_kol_sv_au = @mysqli_query($koneksi, "SHOW COLUMNS FROM log_apel_upacara_pegawai LIKE 'status_verif'");
         if ($cek_kol_sv_au and mysqli_num_rows($cek_kol_sv_au) > 0) {
-            $q_cnt_web_au = @mysqli_query($koneksi, "SELECT COUNT(*) AS total FROM log_apel_upacara_pegawai WHERE metode_absen='Web' AND status_verif='Menunggu'");
+            $q_cnt_web_au = @mysqli_query($koneksi, "SELECT COUNT(*) AS total FROM log_apel_upacara_pegawai l INNER JOIN pegawai p ON l.id_pegawai = p.id_pegawai WHERE l.metode_absen='Web' AND l.status_verif='Menunggu'");
             if ($q_cnt_web_au and $d_wau = mysqli_fetch_assoc($q_cnt_web_au)) {
                 $jml_pending_apel_au = (int) $d_wau['total'];
             }

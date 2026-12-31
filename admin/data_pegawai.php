@@ -22,6 +22,82 @@ tambahKolomJikaBelumAdaPegawai($koneksi, 'pegawai', 'bobot_pedoman', "DECIMAL(5,
 tambahKolomJikaBelumAdaPegawai($koneksi, 'pegawai', 'is_tugas_belajar', "TINYINT(1) NOT NULL DEFAULT 0");
 tambahKolomJikaBelumAdaPegawai($koneksi, 'pegawai', 'is_ketua_tim', "TINYINT(1) NOT NULL DEFAULT 0");
 
+// Helper status verifikasi wajah pegawai secara konsisten
+function statusWajahPegawai(array $rp): string {
+    $foto = trim($rp['foto_wajah_master'] ?? '');
+    $ada_foto = ($foto !== '' && file_exists("../assets/uploads/wajah_master/" . $foto));
+    $sv = trim($rp['status_verif_wajah'] ?? '');
+    if ($sv === '') {
+        $sv = $ada_foto ? 'Disetujui' : 'Belum';
+    }
+    if (in_array($sv, ['Disetujui', 'Menunggu', 'Ditolak'], true)) {
+        return $sv;
+    }
+    return 'Belum';
+}
+
+// Export Excel Rekap Status Verifikasi Wajah Pegawai
+if (isset($_GET['export_rekap_wajah']) && $_GET['export_rekap_wajah'] == '1') {
+    $fw = $_GET['filter_wajah'] ?? 'ALL';
+    $q_exp = mysqli_query($koneksi, "SELECT p.*, j.nama_jabatan, u.nama_unit
+                                     FROM pegawai p
+                                     LEFT JOIN jabatan j ON p.id_jabatan = j.id_jabatan
+                                     LEFT JOIN unit_kerja u ON p.id_unit = u.id_unit
+                                     ORDER BY FIELD(COALESCE(NULLIF(p.status_verif_wajah,''), 'Belum'), 'Belum', 'Ditolak', 'Menunggu', 'Disetujui'), p.nama ASC");
+    $rows_exp = [];
+    $cnt_e = ['total' => 0, 'sudah' => 0, 'Disetujui' => 0, 'Menunggu' => 0, 'Ditolak' => 0, 'Belum' => 0];
+    if ($q_exp) {
+        while ($re = mysqli_fetch_assoc($q_exp)) {
+            $sw = statusWajahPegawai($re);
+            $cnt_e['total']++;
+            $cnt_e[$sw]++;
+            if ($sw !== 'Belum') $cnt_e['sudah']++;
+
+            $match = ($fw === 'ALL')
+                || ($fw === 'SUDAH' && $sw !== 'Belum')
+                || ($fw === $sw);
+            if ($match) {
+                $re['_sw'] = $sw;
+                $rows_exp[] = $re;
+            }
+        }
+    }
+    $label_fw = ($fw === 'ALL') ? 'Semua' : (($fw === 'SUDAH') ? 'Sudah_Mengajukan' : $fw);
+    $fname = "Rekap_Verifikasi_Wajah_Pegawai_{$label_fw}_" . date('Ymd_His') . ".xls";
+    header("Content-Type: application/vnd.ms-excel; charset=utf-8");
+    header("Content-Disposition: attachment; filename=\"$fname\"");
+    echo "<html><head><meta charset='UTF-8'></head><body>";
+    echo "<h3>REKAP STATUS VERIFIKASI WAJAH PEGAWAI — SIAP PKTJ</h3>";
+    echo "<p>Dicetak: " . date('d/m/Y H:i') . " WIB | Total Pegawai: {$cnt_e['total']} | Sudah Mengajukan: {$cnt_e['sudah']} (Disetujui: {$cnt_e['Disetujui']}, Menunggu: {$cnt_e['Menunggu']}, Ditolak: {$cnt_e['Ditolak']}) | Belum Mengajukan: {$cnt_e['Belum']}</p>";
+    echo "<table border='1' cellpadding='5' cellspacing='0'>";
+    echo "<tr style='background:#0f4c81;color:#fff;font-weight:bold;'>
+            <th>No</th><th>NIP</th><th>Nama Pegawai</th><th>Jabatan</th><th>Unit Kerja</th>
+            <th>Status Kepegawaian</th><th>Pola Kerja</th><th>Status Pengajuan Wajah</th><th>Status Verifikasi</th><th>Catatan Admin</th>
+          </tr>";
+    $no_e = 1;
+    foreach ($rows_exp as $re) {
+        $sw = $re['_sw'];
+        $pengajuan_txt = ($sw === 'Belum') ? 'Belum Mengajukan' : 'Sudah Mengajukan';
+        $verif_txt = ($sw === 'Disetujui') ? 'Disetujui (Aktif)' : (($sw === 'Menunggu') ? 'Menunggu ACC Admin' : (($sw === 'Ditolak') ? 'Ditolak (Scan Ulang)' : 'Belum Daftar Wajah'));
+        $bg_row = ($sw === 'Belum') ? '#fff1f2' : (($sw === 'Menunggu') ? '#fef9c3' : (($sw === 'Ditolak') ? '#ffedd5' : '#f0fdf4'));
+        echo "<tr style='background:{$bg_row};'>
+                <td align='center'>{$no_e}</td>
+                <td style='mso-number-format:\"\\@\";'>" . htmlspecialchars($re['nip'] ?? '') . "</td>
+                <td>" . htmlspecialchars($re['nama'] ?? '') . "</td>
+                <td>" . htmlspecialchars($re['nama_jabatan'] ?? '-') . "</td>
+                <td>" . htmlspecialchars($re['nama_unit'] ?? '-') . "</td>
+                <td align='center'>" . htmlspecialchars($re['status_kepegawaian'] ?? 'PNS') . "</td>
+                <td align='center'>" . htmlspecialchars($re['tipe_kerja'] ?? 'Reguler') . "</td>
+                <td align='center'><b>{$pengajuan_txt}</b></td>
+                <td align='center'>{$verif_txt}</td>
+                <td>" . htmlspecialchars($re['catatan_verif_akun'] ?? '') . "</td>
+              </tr>";
+        $no_e++;
+    }
+    echo "</table></body></html>";
+    exit;
+}
+
 // Helper membaca file Excel (.xlsx, .xls SpreadsheetML XML 2 sheet, maupun .xls HTML Table)
 function bacaExcelDataPegawai(string $filePath, string $ext): array {
     $rows = [];
@@ -735,6 +811,7 @@ $jml_reguler    = 0;
 $jml_shift      = 0;
 $jml_status     = ['PNS' => 0, 'CPNS' => 0, 'PPPK' => 0, 'BLU' => 0];
 $jml_tubel      = 0;
+$rekap_wajah    = ['sudah' => 0, 'Disetujui' => 0, 'Menunggu' => 0, 'Ditolak' => 0, 'Belum' => 0];
 $q_peg = mysqli_query($koneksi, "SELECT p.*, j.nama_jabatan, j.kelas_jabatan, u.nama_unit
                                  FROM pegawai p
                                  LEFT JOIN jabatan j ON p.id_jabatan = j.id_jabatan
@@ -742,6 +819,12 @@ $q_peg = mysqli_query($koneksi, "SELECT p.*, j.nama_jabatan, j.kelas_jabatan, u.
                                  ORDER BY p.nama ASC");
 if ($q_peg) {
     while ($rp = mysqli_fetch_assoc($q_peg)) {
+        $sw_rp = statusWajahPegawai($rp);
+        $rp['_status_wajah'] = $sw_rp;
+        $rekap_wajah[$sw_rp]++;
+        if ($sw_rp !== 'Belum') {
+            $rekap_wajah['sudah']++;
+        }
         $pegawai_rows[] = $rp;
         if (($rp['status_akun'] ?? 'Disetujui') === 'Menunggu' || ($rp['status_verif_wajah'] ?? 'Belum') === 'Menunggu') {
             $antrean_verif[] = $rp;
@@ -965,6 +1048,87 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
             </div>
             <?php } ?>
 
+            <!-- Rekap Status Pengajuan & Verifikasi Wajah Pegawai -->
+            <?php
+            $total_peg_w = count($pegawai_rows);
+            $pct_sudah_w = ($total_peg_w > 0) ? round(($rekap_wajah['sudah'] / $total_peg_w) * 100, 1) : 0;
+            $pct_acc_w   = ($total_peg_w > 0) ? round(($rekap_wajah['Disetujui'] / $total_peg_w) * 100, 1) : 0;
+            ?>
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-body py-3">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <div>
+                            <h6 class="fw-bold mb-0 text-dark">
+                                <i class="bi bi-person-bounding-box text-primary me-1"></i>
+                                Rekap Pengajuan &amp; Verifikasi Wajah Pegawai
+                            </h6>
+                            <small class="text-muted">Klik kotak di bawah untuk langsung menyaring daftar pegawai sesuai status wajahnya</small>
+                        </div>
+                        <div class="d-flex flex-wrap gap-2">
+                            <a href="data_pegawai.php?export_rekap_wajah=1&filter_wajah=Belum" class="btn btn-outline-danger btn-sm fw-semibold">
+                                <i class="bi bi-file-earmark-excel me-1"></i>Excel Belum Mengajukan (<?= $rekap_wajah['Belum']; ?>)
+                            </a>
+                            <a href="data_pegawai.php?export_rekap_wajah=1&filter_wajah=ALL" class="btn btn-outline-success btn-sm fw-semibold">
+                                <i class="bi bi-download me-1"></i>Excel Semua Rekap Wajah
+                            </a>
+                        </div>
+                    </div>
+
+                    <div class="row g-2 mb-2">
+                        <div class="col-6 col-lg-3">
+                            <button type="button" onclick="pilihFilterWajah('SUDAH')" class="w-100 text-start border rounded-3 p-2 px-3 bg-primary-subtle border-primary-subtle" style="cursor:pointer;">
+                                <div class="small text-primary-emphasis fw-semibold">Sudah Mengajukan</div>
+                                <div class="d-flex align-items-baseline justify-content-between">
+                                    <span class="fs-4 fw-bold text-primary"><?= $rekap_wajah['sudah']; ?></span>
+                                    <span class="badge bg-primary"><?= $pct_sudah_w; ?>%</span>
+                                </div>
+                                <div class="text-muted" style="font-size: 11px;">Dari <?= $total_peg_w; ?> total pegawai</div>
+                            </button>
+                        </div>
+                        <div class="col-6 col-lg-3">
+                            <button type="button" onclick="pilihFilterWajah('Disetujui')" class="w-100 text-start border rounded-3 p-2 px-3 bg-success-subtle border-success-subtle" style="cursor:pointer;">
+                                <div class="small text-success-emphasis fw-semibold">Sudah Disetujui (ACC)</div>
+                                <div class="d-flex align-items-baseline justify-content-between">
+                                    <span class="fs-4 fw-bold text-success"><?= $rekap_wajah['Disetujui']; ?></span>
+                                    <span class="badge bg-success"><?= $pct_acc_w; ?>%</span>
+                                </div>
+                                <div class="text-muted" style="font-size: 11px;">Aktif &amp; siap absen wajah</div>
+                            </button>
+                        </div>
+                        <div class="col-6 col-lg-3">
+                            <button type="button" onclick="pilihFilterWajah('Menunggu')" class="w-100 text-start border rounded-3 p-2 px-3 bg-warning-subtle border-warning-subtle" style="cursor:pointer;">
+                                <div class="small text-warning-emphasis fw-semibold">Menunggu ACC / Ditolak</div>
+                                <div class="d-flex align-items-baseline justify-content-between">
+                                    <span class="fs-4 fw-bold text-warning-emphasis"><?= $rekap_wajah['Menunggu']; ?></span>
+                                    <?php if ($rekap_wajah['Ditolak'] > 0): ?>
+                                        <span class="badge bg-danger">Ditolak: <?= $rekap_wajah['Ditolak']; ?></span>
+                                    <?php else: ?>
+                                        <span class="badge bg-warning text-dark">Antrean</span>
+                                    <?php endif; ?>
+                                </div>
+                                <div class="text-muted" style="font-size: 11px;">Perlu verifikasi Admin</div>
+                            </button>
+                        </div>
+                        <div class="col-6 col-lg-3">
+                            <button type="button" onclick="pilihFilterWajah('Belum')" class="w-100 text-start border rounded-3 p-2 px-3 bg-danger-subtle border-danger-subtle" style="cursor:pointer;">
+                                <div class="small text-danger-emphasis fw-semibold">Belum Mengajukan</div>
+                                <div class="d-flex align-items-baseline justify-content-between">
+                                    <span class="fs-4 fw-bold text-danger"><?= $rekap_wajah['Belum']; ?></span>
+                                    <span class="badge bg-danger"><?= ($total_peg_w > 0) ? round(($rekap_wajah['Belum'] / $total_peg_w) * 100, 1) : 0; ?>%</span>
+                                </div>
+                                <div class="text-muted" style="font-size: 11px;">Belum daftar foto wajah</div>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="progress" style="height: 8px;" title="Progres Pengajuan Wajah: <?= $pct_sudah_w; ?>% (Disetujui: <?= $pct_acc_w; ?>%)">
+                        <div class="progress-bar bg-success" role="progressbar" style="width: <?= $pct_acc_w; ?>%"></div>
+                        <div class="progress-bar bg-warning" role="progressbar" style="width: <?= ($total_peg_w > 0) ? round(($rekap_wajah['Menunggu'] / $total_peg_w) * 100, 1) : 0; ?>%"></div>
+                        <div class="progress-bar bg-danger opacity-50" role="progressbar" style="width: <?= ($total_peg_w > 0) ? round(($rekap_wajah['Ditolak'] / $total_peg_w) * 100, 1) : 0; ?>%"></div>
+                    </div>
+                </div>
+            </div>
+
             <!-- Tabel Data Pegawai -->
             <div class="card border-0 shadow-sm">
                 <div class="card-header bg-white py-3 d-flex flex-column gap-2">
@@ -982,6 +1146,14 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                                 <option value="PPPK">PPPK (<?= $jml_status['PPPK']; ?>)</option>
                                 <option value="BLU">BLU / Non-ASN (<?= $jml_status['BLU']; ?>)</option>
                                 <option value="TUBEL">Tugas Belajar (<?= $jml_tubel; ?>)</option>
+                            </select>
+                            <select id="filterWajahPegInput" class="form-select form-select-sm" style="width: 195px;" onchange="filterTabelPegawai()">
+                                <option value="ALL">Semua Status Wajah</option>
+                                <option value="SUDAH">Sudah Mengajukan (<?= $rekap_wajah['sudah']; ?>)</option>
+                                <option value="Disetujui">✓ Sudah Disetujui (<?= $rekap_wajah['Disetujui']; ?>)</option>
+                                <option value="Menunggu">⏳ Menunggu Verifikasi (<?= $rekap_wajah['Menunggu']; ?>)</option>
+                                <option value="Ditolak">✕ Ditolak / Scan Ulang (<?= $rekap_wajah['Ditolak']; ?>)</option>
+                                <option value="Belum">Belum Mengajukan (<?= $rekap_wajah['Belum']; ?>)</option>
                             </select>
                             <select id="filterTipeKerjaInput" class="form-select form-select-sm" style="width: 170px;" onchange="filterTabelPegawai()">
                                 <option value="ALL">Semua Pola Kerja</option>
@@ -1016,6 +1188,7 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                                     <th class="text-center">Kelas Efektif</th>
                                     <th class="text-center">Status &amp; Kategori</th>
                                     <th class="text-center">Pola Kerja</th>
+                                    <th class="text-center">Verifikasi Wajah</th>
                                     <th class="text-center">% Bobot</th>
                                     <th>Ket. Khusus SKPK</th>
                                     <th class="text-end pe-3" width="145">Aksi</th>
@@ -1034,8 +1207,9 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                                         $ket_khusus = [];
                                         if ($is_tubel) $ket_khusus[] = 'Tugas Belajar S-2/S-3 (Kelas 7)';
                                         if ($is_katim) $ket_khusus[] = 'Ketua Tim (Kelas 12)';
+                                        $sw_row = $p['_status_wajah'] ?? 'Belum';
                                     ?>
-                                        <tr class="baris-pegawai" data-tipe="<?= htmlspecialchars($tipe_krj); ?>" data-status="<?= htmlspecialchars(strtoupper(trim($st_peg))); ?>" data-tubel="<?= $is_tubel ? '1' : '0'; ?>">
+                                        <tr class="baris-pegawai" data-tipe="<?= htmlspecialchars($tipe_krj); ?>" data-status="<?= htmlspecialchars(strtoupper(trim($st_peg))); ?>" data-tubel="<?= $is_tubel ? '1' : '0'; ?>" data-wajah="<?= htmlspecialchars($sw_row); ?>">
                                             <td class="text-center"><?= $no++; ?></td>
                                             <td>
                                                 <div class="fw-bold"><?= htmlspecialchars($p['nama']); ?></div>
@@ -1064,6 +1238,17 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                                                 <?php } else { ?>
                                                     <span class="badge bg-secondary">Jam Normal</span>
                                                 <?php } ?>
+                                            </td>
+                                            <td class="text-center text-nowrap">
+                                                <?php if ($sw_row === 'Disetujui'): ?>
+                                                    <span class="badge bg-success-subtle text-success border border-success-subtle"><i class="bi bi-check-circle-fill me-1"></i>Disetujui</span>
+                                                <?php elseif ($sw_row === 'Menunggu'): ?>
+                                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle"><i class="bi bi-hourglass-split me-1"></i>Menunggu ACC</span>
+                                                <?php elseif ($sw_row === 'Ditolak'): ?>
+                                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle"><i class="bi bi-x-circle-fill me-1"></i>Ditolak</span>
+                                                <?php else: ?>
+                                                    <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle"><i class="bi bi-dash-circle me-1"></i>Belum Mengajukan</span>
+                                                <?php endif; ?>
                                             </td>
                                             <td class="text-center fw-bold"><?= number_format((float)($p['bobot_pedoman'] ?? 100), 0); ?>%</td>
                                             <td><?= !empty($ket_khusus) ? htmlspecialchars(implode(', ', $ket_khusus)) : '-'; ?></td>
@@ -1122,7 +1307,7 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                                         </tr>
                                     <?php } ?>
                                 <?php } else { ?>
-                                    <tr><td colspan="9" class="text-center py-4 text-muted">Belum ada data pegawai.</td></tr>
+                                    <tr><td colspan="10" class="text-center py-4 text-muted">Belum ada data pegawai.</td></tr>
                                 <?php } ?>
                             </tbody>
                         </table>
@@ -1344,16 +1529,27 @@ function pilihFilterStatusBadge(statusVal) {
     }
 }
 
+function pilihFilterWajah(wajahVal) {
+    const sel = document.getElementById('filterWajahPegInput');
+    if (sel) {
+        sel.value = (sel.value === wajahVal) ? 'ALL' : wajahVal;
+        filterTabelPegawai();
+        sel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+}
+
 function filterTabelPegawai() {
     const q = (document.getElementById('cariPegawaiInput')?.value || '').toLowerCase();
     const tipeFilter = document.getElementById('filterTipeKerjaInput')?.value || 'ALL';
     const statusFilter = document.getElementById('filterStatusPegInput')?.value || 'ALL';
+    const wajahFilter = document.getElementById('filterWajahPegInput')?.value || 'ALL';
 
     document.querySelectorAll('.baris-pegawai').forEach(tr => {
         const cocokTeks = tr.textContent.toLowerCase().includes(q);
         const tipeBaris = tr.getAttribute('data-tipe') || 'Reguler';
         const statusBaris = (tr.getAttribute('data-status') || 'PNS').toUpperCase();
         const isTubel = tr.getAttribute('data-tubel') === '1';
+        const wajahBaris = tr.getAttribute('data-wajah') || 'Belum';
 
         const cocokTipe = (tipeFilter === 'ALL') || (tipeBaris === tipeFilter);
         let cocokStatus = true;
@@ -1365,7 +1561,14 @@ function filterTabelPegawai() {
             cocokStatus = (statusBaris === statusFilter);
         }
 
-        tr.style.display = (cocokTeks && cocokTipe && cocokStatus) ? '' : 'none';
+        let cocokWajah = true;
+        if (wajahFilter === 'SUDAH') {
+            cocokWajah = (wajahBaris !== 'Belum');
+        } else if (wajahFilter !== 'ALL') {
+            cocokWajah = (wajahBaris === wajahFilter);
+        }
+
+        tr.style.display = (cocokTeks && cocokTipe && cocokStatus && cocokWajah) ? '' : 'none';
     });
 }
 

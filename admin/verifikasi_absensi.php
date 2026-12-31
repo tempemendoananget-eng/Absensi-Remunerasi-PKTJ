@@ -90,6 +90,32 @@ mysqli_query($koneksi, "UPDATE absensi SET status_verif='Disetujui' WHERE ketera
 
 $sql_scope_vf = sqlFilterUnitPegawai($koneksi, 'p');
 
+// Cek antrean Cuti/Dinas/Izin/Sakit yang menunggu di seluruh bulan
+$pending_vf_bulan_lain = [];
+$q_pend_all_vf = mysqli_query($koneksi, "SELECT LEFT(a.tanggal, 7) AS bln, COUNT(*) AS jml
+    FROM absensi a
+    INNER JOIN pegawai p ON a.id_pegawai = p.id_pegawai
+    WHERE (a.status_kerja IN ($status_wajib_list) OR a.status IN ($status_wajib_list))
+      AND (a.keterangan IS NULL OR a.keterangan NOT LIKE 'Digital Office:%')
+      AND (a.status_verif IS NULL OR a.status_verif = '' OR a.status_verif = 'Menunggu')
+      $sql_scope_vf
+    GROUP BY LEFT(a.tanggal, 7)
+    ORDER BY bln DESC");
+if ($q_pend_all_vf) {
+    while ($rpv = mysqli_fetch_assoc($q_pend_all_vf)) {
+        if (!empty($rpv['bln'])) {
+            $pending_vf_bulan_lain[$rpv['bln']] = (int)$rpv['jml'];
+        }
+    }
+}
+if (!isset($_GET['bulan']) && empty($pending_vf_bulan_lain[$bulan]) && !empty($pending_vf_bulan_lain)) {
+    $bln_vf_first = array_key_first($pending_vf_bulan_lain);
+    if (preg_match('/^\d{4}-\d{2}$/', $bln_vf_first)) {
+        $bulan = $bln_vf_first;
+        $bulan_safe = mysqli_real_escape_string($koneksi, $bulan);
+    }
+}
+
 // Hitung ringkasan antrean bulan terpilih
 $cnt_menunggu = 0; $cnt_disetujui = 0; $cnt_tanpa_berkas = 0;
 $q_stat = mysqli_query($koneksi, "SELECT a.status_verif, a.file_dukung FROM absensi a
@@ -163,6 +189,22 @@ $q_pengajuan = mysqli_query($koneksi, "SELECT a.*, p.nama, p.nip, j.nama_jabatan
                 <div class="alert alert-warning alert-dismissible fade show py-2" role="alert">
                     ⚠ Pengajuan <b>Ditolak</b>. Status kehadiran pegawai pada tanggal tersebut otomatis diubah menjadi <b>TK (Tanpa Keterangan)</b>.
                     <button type="button" class="btn-close py-2" data-bs-dismiss="alert"></button>
+                </div>
+            <?php } ?>
+
+            <?php
+            $pend_vf_lain = array_filter($pending_vf_bulan_lain, fn($jml, $bln) => $bln !== $bulan && $jml > 0, ARRAY_FILTER_USE_BOTH);
+            if (!empty($pend_vf_lain)) { ?>
+                <div class="alert alert-warning py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div class="small">
+                        <i class="bi bi-bell-fill text-warning-emphasis me-1"></i>
+                        <strong>Ada pengajuan Cuti/Dinas/Izin/Sakit menunggu verifikasi di bulan lain:</strong>
+                        <?php foreach ($pend_vf_lain as $bln_vp => $jml_vp) { ?>
+                            <a href="verifikasi_absensi.php?bulan=<?= urlencode($bln_vp); ?>&status_verif=Menunggu" class="btn btn-warning btn-sm py-0 px-2 fw-bold ms-1">
+                                <?= htmlspecialchars($bln_vp); ?> (<?= $jml_vp; ?>) &rarr;
+                            </a>
+                        <?php } ?>
+                    </div>
                 </div>
             <?php } ?>
 

@@ -80,17 +80,19 @@ if (isset($koneksi) and $koneksi) {
     $cek_kol_sv = @mysqli_query($koneksi, "SHOW COLUMNS FROM absensi LIKE 'status_verif'");
     if ($cek_kol_sv and mysqli_num_rows($cek_kol_sv) > 0) {
         $st_wajib_sb = "'Cuti', 'Dinas Luar', 'Dinas Dalam', 'Izin', 'Sakit'";
-        $q_cnt_vf = @mysqli_query($koneksi, "SELECT COUNT(*) AS total FROM absensi 
-            WHERE (status_kerja IN ($st_wajib_sb) OR status IN ($st_wajib_sb)) 
-            AND (keterangan IS NULL OR keterangan NOT LIKE 'Digital Office:%')
-            AND (status_verif IS NULL OR status_verif = '' OR status_verif = 'Menunggu')");
+        $q_cnt_vf = @mysqli_query($koneksi, "SELECT COUNT(*) AS total FROM absensi a
+            INNER JOIN pegawai p ON a.id_pegawai = p.id_pegawai
+            WHERE (a.status_kerja IN ($st_wajib_sb) OR a.status IN ($st_wajib_sb)) 
+            AND (a.keterangan IS NULL OR a.keterangan NOT LIKE 'Digital Office:%')
+            AND (a.status_verif IS NULL OR a.status_verif = '' OR a.status_verif = 'Menunggu')");
         if ($q_cnt_vf and $d_vf = mysqli_fetch_assoc($q_cnt_vf)) {
             $jml_pending_verif = (int) $d_vf['total'];
         }
-        $q_cnt_wfa = @mysqli_query($koneksi, "SELECT COUNT(*) AS total FROM absensi 
-            WHERE status_kerja IN ('WFH', 'WFA') 
-            AND (keterangan IS NULL OR keterangan NOT LIKE 'Digital Office:%')
-            AND (status_verif IS NULL OR status_verif = '' OR status_verif = 'Menunggu')");
+        $q_cnt_wfa = @mysqli_query($koneksi, "SELECT COUNT(*) AS total FROM absensi a
+            INNER JOIN pegawai p ON a.id_pegawai = p.id_pegawai
+            WHERE a.status_kerja IN ('WFH', 'WFA') 
+            AND (a.keterangan IS NULL OR a.keterangan NOT LIKE 'Digital Office:%')
+            AND (a.status_verif IS NULL OR a.status_verif = '' OR a.status_verif = 'Menunggu')");
         if ($q_cnt_wfa and $d_wfa = mysqli_fetch_assoc($q_cnt_wfa)) {
             $jml_pending_wfh_wfa = (int) $d_wfa['total'];
         }

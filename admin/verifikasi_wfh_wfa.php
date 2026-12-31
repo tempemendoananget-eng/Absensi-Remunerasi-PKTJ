@@ -115,6 +115,36 @@ if (!in_array($filter_jenis, ['Semua', 'WFH', 'WFA'], true)) $filter_jenis = 'Se
 
 $sql_scope_wfa = sqlFilterUnitPegawai($koneksi, 'p');
 
+// Cek antrean WFH/WFA yang masih menunggu di seluruh bulan (agar pengajuan lintas bulan seperti Jan 2027 langsung terlihat)
+$pending_wfa_bulan_lain = [];
+$q_pend_all_wfa = mysqli_query($koneksi, "SELECT LEFT(a.tanggal, 7) AS bln, COUNT(*) AS jml
+    FROM absensi a
+    INNER JOIN pegawai p ON a.id_pegawai = p.id_pegawai
+    WHERE a.status_kerja IN ('WFH', 'WFA')
+      AND (a.keterangan IS NULL OR a.keterangan NOT LIKE 'Digital Office:%')
+      AND (a.status_verif IS NULL OR a.status_verif = '' OR a.status_verif = 'Menunggu')
+      $sql_scope_wfa
+    GROUP BY LEFT(a.tanggal, 7)
+    ORDER BY bln DESC");
+if ($q_pend_all_wfa) {
+    while ($rpw = mysqli_fetch_assoc($q_pend_all_wfa)) {
+        if (!empty($rpw['bln'])) {
+            $pending_wfa_bulan_lain[$rpw['bln']] = (int)$rpw['jml'];
+        }
+    }
+}
+
+// Jika bulan tidak dipilih manual dan bulan aktif kosong antrean, otomatis arahkan ke bulan yang ada antrean menunggu
+if (!isset($_GET['bulan']) && empty($pending_wfa_bulan_lain[$bulan]) && !empty($pending_wfa_bulan_lain)) {
+    $bulan_pertama_pend = array_key_first($pending_wfa_bulan_lain);
+    if (preg_match('/^\d{4}-\d{2}$/', $bulan_pertama_pend)) {
+        $bulan = $bulan_pertama_pend;
+        $bulan_safe = mysqli_real_escape_string($koneksi, $bulan);
+        $where_periode_rekap = ($mode_rekap === 'hari') ? "a.tanggal = '$tgl_rekap_safe'" : "a.tanggal LIKE '$bulan_safe%'";
+        $label_periode_rekap = ($mode_rekap === 'hari') ? ("Tanggal " . date('d/m/Y', strtotime($tgl_rekap))) : ("Bulan " . $bulan);
+    }
+}
+
 // Ringkasan WFH / WFA bulan terpilih & Rekap Per Pegawai
 $cnt_menunggu = 0; $cnt_disetujui = 0; $cnt_laporan_wfa = 0; $cnt_laporan_final = 0; $cnt_laporan_draft = 0; $cnt_belum_laporan = 0;
 $rekap_pegawai_wfa = [];
@@ -392,6 +422,22 @@ unset($_SESSION['flash_error']);
                 <div class="alert alert-warning alert-dismissible fade show py-2">⚠ Pengajuan WFH/WFA <b>Ditolak</b>.<button type="button" class="btn-close py-2" data-bs-dismiss="alert"></button></div>
             <?php } elseif (isset($_GET['msg']) && $_GET['msg'] === 'ok_buka_edit') { ?>
                 <div class="alert alert-info alert-dismissible fade show py-2">🔓 Izin perbaikan laporan harian berhasil dibuka. Pegawai dapat mengedit dan mengirim ulang link Google Drive-nya.<button type="button" class="btn-close py-2" data-bs-dismiss="alert"></button></div>
+            <?php } ?>
+
+            <?php
+            $pend_lain_tampil = array_filter($pending_wfa_bulan_lain, fn($jml, $bln) => $bln !== $bulan && $jml > 0, ARRAY_FILTER_USE_BOTH);
+            if (!empty($pend_lain_tampil)) { ?>
+                <div class="alert alert-warning py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div class="small">
+                        <i class="bi bi-bell-fill text-warning-emphasis me-1"></i>
+                        <strong>Ada pengajuan WFH/WFA menunggu verifikasi di bulan lain:</strong>
+                        <?php foreach ($pend_lain_tampil as $bln_p => $jml_p) { ?>
+                            <a href="verifikasi_wfh_wfa.php?bulan=<?= urlencode($bln_p); ?>&tab=harian&status_verif=Menunggu" class="btn btn-warning btn-sm py-0 px-2 fw-bold ms-1">
+                                <?= htmlspecialchars($bln_p); ?> (<?= $jml_p; ?>) &rarr;
+                            </a>
+                        <?php } ?>
+                    </div>
+                </div>
             <?php } ?>
 
             <!-- KPI Ringkas -->

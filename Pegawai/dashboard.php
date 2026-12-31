@@ -113,7 +113,13 @@ function simpanFotoWajah($b64, $sub, $prefix, $id, $fileKey = 'foto_wajah_file')
         $raw_b64 = $b64;
     }
     $img = base64_decode($raw_b64, true);
-    if (!$img) return '';
+    if (!$img || strlen($img) > 5 * 1024 * 1024) return '';
+    if (function_exists('getimagesizefromstring')) {
+        $inf_b64 = @getimagesizefromstring($img);
+        if ($inf_b64 === false || !in_array((int)($inf_b64[2] ?? 0), [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)) {
+            return '';
+        }
+    }
     if (@file_put_contents($dir . $nama, $img)) {
         @chmod($dir . $nama, 0644);
         return $nama;

@@ -95,8 +95,22 @@ $jumlah_hari = (int) date('t', strtotime($bulan_pilih . '-01'));
 // Helper URL redirect dengan mempertahankan bulan & unit aktif
 $redirectBase = "master_jadwal.php?bulan=" . urlencode($bulan_pilih) . "&unit=" . urlencode($unit_pilih);
 
-// Proses Tambah / Hapus Tanggal Merah (Hari Libur Nasional)
+// Helper verifikasi isolasi unit bagi role khusus (admin_poliklinik / admin_pusbangkar)
+$bolehKelolaPegawaiUnit = function (int $id_peg_cek) use ($koneksi, $unit_kunci_role): bool {
+    if ($id_peg_cek <= 0) return false;
+    if ($unit_kunci_role === null) return true;
+    $q_cu = mysqli_query($koneksi, "SELECT CASE WHEN LOWER(TRIM(unit_shift)) = 'poliklinik' THEN 'Poliklinik' ELSE 'Pusbangkar' END AS u_norm, tipe_kerja FROM pegawai WHERE id_pegawai='$id_peg_cek' LIMIT 1");
+    if (!$q_cu || mysqli_num_rows($q_cu) === 0) return false;
+    $r_cu = mysqli_fetch_assoc($q_cu);
+    return strcasecmp((string)$r_cu['u_norm'], $unit_kunci_role) === 0;
+};
+
+// Proses Tambah / Hapus Tanggal Merah (Hari Libur Nasional - khusus Super Admin / Admin Gabungan)
 if (isset($_POST['tambah_libur'])) {
+    if ($unit_kunci_role !== null) {
+        header("Location: {$redirectBase}");
+        exit;
+    }
     $tgl_hl = mysqli_real_escape_string($koneksi, trim($_POST['tanggal_libur'] ?? ''));
     $ket_hl = mysqli_real_escape_string($koneksi, trim($_POST['keterangan_libur'] ?? 'Hari Libur Nasional'));
     $bln_ret_hl = $_POST['bulan_ret'] ?? $bulan_pilih;
@@ -109,6 +123,10 @@ if (isset($_POST['tambah_libur'])) {
 }
 
 if (isset($_GET['hapus_libur'])) {
+    if ($unit_kunci_role !== null) {
+        header("Location: {$redirectBase}");
+        exit;
+    }
     $id_hl = (int) $_GET['hapus_libur'];
     if ($id_hl > 0) {
         mysqli_query($koneksi, "DELETE FROM hari_libur WHERE id='$id_hl'");
@@ -118,6 +136,10 @@ if (isset($_GET['hapus_libur'])) {
 }
 
 if (isset($_POST['sinkron_nasional'])) {
+    if ($unit_kunci_role !== null) {
+        header("Location: {$redirectBase}");
+        exit;
+    }
     $bln_ret_hl = $_POST['bulan_ret'] ?? $bulan_pilih;
     $unit_ret_hl = $_POST['unit_ret'] ?? $unit_pilih;
     $thn_sync = (int) substr($bln_ret_hl, 0, 4);
@@ -169,15 +191,18 @@ $daftar_shift_tab = $getShiftUntukUnit($unit_pilih);
 
 // Proses Aksi Massal (Perbaikan Cepat Jika Banyak Pegawai Salah Unit / Salah Masuk Shift)
 if (isset($_POST['aksi_massal']) && !empty($_POST['pilih_pegawai']) && is_array($_POST['pilih_pegawai'])) {
-    $ids_clean = array_values(array_filter(array_map('intval', $_POST['pilih_pegawai']), fn($v) => $v > 0));
+    $ids_clean = array_values(array_filter(
+        array_map('intval', $_POST['pilih_pegawai']),
+        fn($v) => $v > 0 && $bolehKelolaPegawaiUnit($v)
+    ));
     if (count($ids_clean) > 0) {
         $id_list = implode(',', $ids_clean);
         $aksi_m  = $_POST['aksi_massal'];
-        if ($aksi_m === 'ke_poliklinik') {
+        if ($aksi_m === 'ke_poliklinik' && ($unit_kunci_role === null || $unit_kunci_role === 'Poliklinik')) {
             mysqli_query($koneksi, "UPDATE pegawai SET tipe_kerja='Shift', unit_shift='Poliklinik' WHERE id_pegawai IN ($id_list)");
             header("Location: {$redirectBase}&msg=bulk_moved");
             exit;
-        } elseif ($aksi_m === 'ke_pusbangkar') {
+        } elseif ($aksi_m === 'ke_pusbangkar' && ($unit_kunci_role === null || $unit_kunci_role === 'Pusbangkar')) {
             mysqli_query($koneksi, "UPDATE pegawai SET tipe_kerja='Shift', unit_shift='Pusbangkar' WHERE id_pegawai IN ($id_list)");
             header("Location: {$redirectBase}&msg=bulk_moved");
             exit;
@@ -224,8 +249,8 @@ $has_col_id_jam_abs = ($cek_col_abs_global && mysqli_num_rows($cek_col_abs_globa
 if (isset($_POST['ajax_autosave_jadwal'])) {
     header('Content-Type: application/json; charset=UTF-8');
     $id_peg = (int)($_POST['id_pegawai'] ?? 0);
-    if ($id_peg <= 0) {
-        echo json_encode(['ok' => false, 'msg' => 'ID pegawai tidak valid']);
+    if ($id_peg <= 0 || !$bolehKelolaPegawaiUnit($id_peg)) {
+        echo json_encode(['ok' => false, 'msg' => 'ID pegawai tidak valid atau di luar wewenang unit Anda']);
         exit;
     }
     $ada_plot_shift = false;
@@ -262,6 +287,7 @@ if (isset($_POST['simpan_jadwal_bulanan'])) {
     $jadwal_post = $_POST['jadwal'] ?? [];
     foreach ($jadwal_post as $id_peg => $hari_arr) {
         $id_peg = (int) $id_peg;
+        if (!$bolehKelolaPegawaiUnit($id_peg)) continue;
         $ada_plot_shift = false;
 
         foreach ($hari_arr as $tgl => $val) {
@@ -286,9 +312,17 @@ if (isset($_POST['tambah_pegawai_shift'])) {
     if (!in_array($unit_target, ['Pusbangkar', 'Poliklinik'], true)) {
         $unit_target = 'Pusbangkar';
     }
+    if ($unit_kunci_role !== null) {
+        $unit_target = $unit_kunci_role;
+    }
     if ($id_peg_baru > 0) {
-        $unit_esc = mysqli_real_escape_string($koneksi, $unit_target);
-        mysqli_query($koneksi, "UPDATE pegawai SET role=COALESCE(NULLIF(TRIM(role),''), 'pegawai'), tipe_kerja='Shift', unit_shift='$unit_esc' WHERE id_pegawai='$id_peg_baru'");
+        // Cegah pemindahan pegawai yang sudah berada di unit shift lain oleh admin unit khusus
+        $q_cek_reg = mysqli_query($koneksi, "SELECT tipe_kerja FROM pegawai WHERE id_pegawai='$id_peg_baru' LIMIT 1");
+        $r_cek_reg = $q_cek_reg ? mysqli_fetch_assoc($q_cek_reg) : null;
+        if ($r_cek_reg && ($unit_kunci_role === null || strtolower(trim((string)($r_cek_reg['tipe_kerja'] ?? ''))) !== 'shift' || $bolehKelolaPegawaiUnit($id_peg_baru))) {
+            $unit_esc = mysqli_real_escape_string($koneksi, $unit_target);
+            mysqli_query($koneksi, "UPDATE pegawai SET role=COALESCE(NULLIF(TRIM(role),''), 'pegawai'), tipe_kerja='Shift', unit_shift='$unit_esc' WHERE id_pegawai='$id_peg_baru'");
+        }
     }
     header("Location: {$redirectBase}&msg=peg_added");
     exit;
@@ -296,11 +330,13 @@ if (isset($_POST['tambah_pegawai_shift'])) {
 
 // Proses Pindah Unit Shift (Pusbangkar <-> Poliklinik) cepat per pegawai
 if (isset($_GET['pindah_unit']) && isset($_GET['id_peg'])) {
-    $id_peg_pindah = (int) $_GET['id_peg'];
-    $unit_baru     = $_GET['pindah_unit'];
-    if ($id_peg_pindah > 0 && in_array($unit_baru, ['Pusbangkar', 'Poliklinik'], true)) {
-        $unit_esc = mysqli_real_escape_string($koneksi, $unit_baru);
-        mysqli_query($koneksi, "UPDATE pegawai SET tipe_kerja='Shift', unit_shift='$unit_esc' WHERE id_pegawai='$id_peg_pindah'");
+    if ($unit_kunci_role === null) {
+        $id_peg_pindah = (int) $_GET['id_peg'];
+        $unit_baru     = $_GET['pindah_unit'];
+        if ($id_peg_pindah > 0 && in_array($unit_baru, ['Pusbangkar', 'Poliklinik'], true)) {
+            $unit_esc = mysqli_real_escape_string($koneksi, $unit_baru);
+            mysqli_query($koneksi, "UPDATE pegawai SET tipe_kerja='Shift', unit_shift='$unit_esc' WHERE id_pegawai='$id_peg_pindah'");
+        }
     }
     header("Location: {$redirectBase}&msg=unit_moved");
     exit;
@@ -309,7 +345,7 @@ if (isset($_GET['pindah_unit']) && isset($_GET['id_peg'])) {
 // Keluarkan pegawai yang salah masuk shift (kembalikan ke Reguler + bersihkan jadwal kosong/bulan ini)
 if (isset($_GET['keluarkan_shift'])) {
     $id_peg_keluar = (int) $_GET['keluarkan_shift'];
-    if ($id_peg_keluar > 0) {
+    if ($id_peg_keluar > 0 && $bolehKelolaPegawaiUnit($id_peg_keluar)) {
         $bln_esc = mysqli_real_escape_string($koneksi, $bulan_pilih);
         mysqli_query($koneksi, "UPDATE pegawai SET tipe_kerja='Reguler' WHERE id_pegawai='$id_peg_keluar'");
         mysqli_query($koneksi, "DELETE FROM jadwal_shift_pegawai WHERE id_pegawai='$id_peg_keluar' AND tanggal LIKE '$bln_esc%'");
@@ -323,8 +359,13 @@ if (isset($_GET['keluarkan_shift'])) {
 if (isset($_GET['aksi_tukar']) && isset($_GET['id_tukar'])) {
     $id_tukar = (int) $_GET['id_tukar'];
     $aksi     = $_GET['aksi_tukar'];
+    $and_unit_tk = ($unit_kunci_role !== null)
+        ? " AND p1.unit_shift = '" . mysqli_real_escape_string($koneksi, $unit_kunci_role) . "'"
+        : "";
 
-    $qt = mysqli_query($koneksi, "SELECT * FROM pengajuan_tukar_shift WHERE id_tukar='$id_tukar' AND status IN ('Pending','Menunggu')");
+    $qt = mysqli_query($koneksi, "SELECT pts.* FROM pengajuan_tukar_shift pts
+                                  INNER JOIN pegawai p1 ON pts.id_pengaju = p1.id_pegawai
+                                  WHERE pts.id_tukar='$id_tukar' AND pts.status IN ('Pending','Menunggu'){$and_unit_tk}");
     if ($qt && mysqli_num_rows($qt) > 0) {
         $dt = mysqli_fetch_assoc($qt);
         if ($aksi === 'setujui') {
@@ -417,12 +458,16 @@ if ($q_map) {
     }
 }
 
-// Ambil pengajuan tukar shift Pending / Menunggu
-$q_tukar_pending = mysqli_query($koneksi, "SELECT pts.*, p1.nama AS nama_pengaju, p2.nama AS nama_rekan 
+// Ambil pengajuan tukar shift Pending / Menunggu (difilter sesuai unit jika Admin Poliklinik / Admin Pusbangkar)
+$and_tukar_pending_unit = ($unit_kunci_role !== null)
+    ? " AND p1.unit_shift = '" . mysqli_real_escape_string($koneksi, $unit_kunci_role) . "'"
+    : "";
+$q_tukar_pending = mysqli_query($koneksi, "SELECT pts.*, p1.nama AS nama_pengaju, COALESCE(p2.nama, p2g.nama) AS nama_rekan 
                                            FROM pengajuan_tukar_shift pts 
-                                           LEFT JOIN pegawai p1 ON pts.id_pengaju = p1.id_pegawai 
+                                           INNER JOIN pegawai p1 ON pts.id_pengaju = p1.id_pegawai 
                                            LEFT JOIN pegawai p2 ON pts.id_rekan = p2.id_pegawai 
-                                           WHERE pts.status IN ('Pending','Menunggu') 
+                                           LEFT JOIN pegawai p2g ON pts.id_pengganti = p2g.id_pegawai 
+                                           WHERE pts.status IN ('Pending','Menunggu'){$and_tukar_pending_unit}
                                            ORDER BY pts.tanggal_tukar ASC");
 
 $nama_hari_id = ['Sun' => 'Min', 'Mon' => 'Sen', 'Tue' => 'Sel', 'Wed' => 'Rab', 'Thu' => 'Kam', 'Fri' => 'Jum', 'Sat' => 'Sab'];
@@ -536,7 +581,8 @@ $nama_hari_id = ['Sun' => 'Min', 'Mon' => 'Sen', 'Tue' => 'Sel', 'Wed' => 'Rab',
             ?>
             <div class="card border-0 shadow-sm mb-3">
                 <div class="card-header bg-white fw-bold py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
-                    <span><i class="bi bi-calendar-x text-danger me-1"></i> Kelola Tanggal Merah / Hari Libur Nasional (<?= htmlspecialchars($bulan_pilih); ?>)</span>
+                    <span><i class="bi bi-calendar-x text-danger me-1"></i> Daftar Tanggal Merah / Hari Libur Nasional (<?= htmlspecialchars($bulan_pilih); ?>)</span>
+                    <?php if ($unit_kunci_role === null): ?>
                     <form method="POST" class="d-inline">
                         <input type="hidden" name="bulan_ret" value="<?= htmlspecialchars($bulan_pilih); ?>">
                         <input type="hidden" name="unit_ret" value="<?= htmlspecialchars($unit_pilih); ?>">
@@ -544,8 +590,10 @@ $nama_hari_id = ['Sun' => 'Min', 'Mon' => 'Sen', 'Tue' => 'Sel', 'Wed' => 'Rab',
                             <i class="bi bi-arrow-repeat me-1"></i>Sinkronkan Kalender Nasional <?= $thn_aktif_mj; ?>
                         </button>
                     </form>
+                    <?php endif; ?>
                 </div>
                 <div class="card-body py-2">
+                    <?php if ($unit_kunci_role === null): ?>
                     <form method="POST" class="row g-2 align-items-end mb-2">
                         <input type="hidden" name="bulan_ret" value="<?= htmlspecialchars($bulan_pilih); ?>">
                         <input type="hidden" name="unit_ret" value="<?= htmlspecialchars($unit_pilih); ?>">
@@ -561,12 +609,15 @@ $nama_hari_id = ['Sun' => 'Min', 'Mon' => 'Sen', 'Tue' => 'Sel', 'Wed' => 'Rab',
                             <button type="submit" name="tambah_libur" class="btn btn-danger btn-sm w-100 fw-semibold">+ Tambah Tanggal Merah</button>
                         </div>
                     </form>
+                    <?php endif; ?>
                     <?php if ($q_hl_mj && mysqli_num_rows($q_hl_mj) > 0): ?>
                         <div class="d-flex flex-wrap gap-2 pt-1">
                             <?php while ($hlm = mysqli_fetch_assoc($q_hl_mj)): ?>
                                 <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 d-inline-flex align-items-center gap-2">
                                     <span><b><?= date('d/m/Y', strtotime($hlm['tanggal'])); ?></b>: <?= htmlspecialchars($hlm['keterangan']); ?></span>
+                                    <?php if ($unit_kunci_role === null): ?>
                                     <a href="?bulan=<?= urlencode($bulan_pilih); ?>&unit=<?= urlencode($unit_pilih); ?>&hapus_libur=<?= (int)$hlm['id']; ?>" class="text-danger text-decoration-none fw-bold" onclick="return confirm('Hapus tanggal merah ini?')">&times;</a>
+                                    <?php endif; ?>
                                 </span>
                             <?php endwhile; ?>
                         </div>

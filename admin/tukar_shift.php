@@ -49,13 +49,21 @@ function terapkanJadwalShift($koneksi, $id_peg, $tgl, $id_jam_baru) {
     }
 }
 
-// Proses Persetujuan / Penolakan Admin
+$unit_kunci_ts = function_exists('getUnitShiftKhususRole') ? getUnitShiftKhususRole($koneksi) : null;
+$where_unit_ts = ($unit_kunci_ts !== null) ? "WHERE p1.unit_shift = '" . mysqli_real_escape_string($koneksi, $unit_kunci_ts) . "'" : "";
+
+// Proses Persetujuan / Penolakan Admin (terkunci sesuai hak unit jika Admin Poliklinik / Admin Pusbangkar)
 if (isset($_POST['proses_tukar'])) {
     $id_tukar = (int) ($_POST['id_tukar'] ?? 0);
     $aksi     = $_POST['aksi_keputusan'] ?? '';
     $catatan  = mysqli_real_escape_string($koneksi, trim($_POST['catatan_admin'] ?? ''));
+    $and_unit_post = ($unit_kunci_ts !== null)
+        ? " AND p1.unit_shift = '" . mysqli_real_escape_string($koneksi, $unit_kunci_ts) . "'"
+        : "";
 
-    $q_tk = mysqli_query($koneksi, "SELECT * FROM pengajuan_tukar_shift WHERE id_tukar='$id_tukar' AND status='Menunggu'");
+    $q_tk = mysqli_query($koneksi, "SELECT t.* FROM pengajuan_tukar_shift t
+                                    INNER JOIN pegawai p1 ON t.id_pengaju = p1.id_pegawai
+                                    WHERE t.id_tukar='$id_tukar' AND t.status='Menunggu'{$and_unit_post}");
     if ($q_tk and $dt = mysqli_fetch_assoc($q_tk)) {
         $tgl   = $dt['tanggal_tukar'];
         $p1    = (int) $dt['id_pengaju'];
@@ -110,9 +118,6 @@ if (isset($_POST['proses_tukar'])) {
         }
     }
 }
-
-$unit_kunci_ts = function_exists('getUnitShiftKhususRole') ? getUnitShiftKhususRole($koneksi) : null;
-$where_unit_ts = ($unit_kunci_ts !== null) ? "WHERE p1.unit_shift = '" . mysqli_real_escape_string($koneksi, $unit_kunci_ts) . "'" : "";
 
 $daftar_pengajuan = mysqli_query($koneksi, "SELECT t.*, p1.nama AS nama_pengaju, p1.nip AS nip_pengaju,
                                             p2.nama AS nama_pengganti, p2.nip AS nip_pengganti,

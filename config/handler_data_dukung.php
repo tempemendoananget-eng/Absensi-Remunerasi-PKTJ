@@ -44,6 +44,9 @@ function prosesUploadDataDukung($file_input_name = 'file_dukung', $id_pegawai = 
     if (!is_dir($folder_tujuan)) {
         @mkdir($folder_tujuan, 0755, true);
     }
+    if (!file_exists($folder_tujuan . '.htaccess')) {
+        @file_put_contents($folder_tujuan . '.htaccess', "Options -Indexes\n<FilesMatch \"\\.(php|php3|php4|php5|php7|php8|phtml|phar|pl|py|jsp|asp|sh|cgi)$\">\n    <IfModule mod_authz_core.c>\n        Require all denied\n    </IfModule>\n    <IfModule !mod_authz_core.c>\n        Order allow,deny\n        Deny from all\n    </IfModule>\n</FilesMatch>\n");
+    }
 
     if (!isset($_FILES[$file_input_name]) || $_FILES[$file_input_name]['error'] === UPLOAD_ERR_NO_FILE) {
         return ['status' => false, 'pesan' => 'Berkas data dukung wajib dilampirkan (PDF, JPG, JPEG, atau PNG).', 'file' => null];
@@ -79,6 +82,19 @@ function prosesUploadDataDukung($file_input_name = 'file_dukung', $id_pegawai = 
         ];
         if (!empty($mime) && isset($mime_map[$ext]) && !in_array($mime, $mime_map[$ext], true)) {
             return ['status' => false, 'pesan' => 'Isi berkas tidak sesuai dengan format ekstensi (MIME tidak valid).', 'file' => null];
+        }
+    }
+    if ($ext === 'pdf') {
+        $fh_p = @fopen($tmp_path, 'rb');
+        $hdr_p = $fh_p ? (string)@fread($fh_p, 5) : '';
+        if ($fh_p) @fclose($fh_p);
+        if ($hdr_p !== '%PDF-') {
+            return ['status' => false, 'pesan' => 'Berkas PDF tidak valid atau rusak.', 'file' => null];
+        }
+    } else {
+        $img_chk = @getimagesize($tmp_path);
+        if ($img_chk === false || !in_array((int)($img_chk[2] ?? 0), [IMAGETYPE_JPEG, IMAGETYPE_PNG], true)) {
+            return ['status' => false, 'pesan' => 'Berkas gambar tidak valid atau rusak.', 'file' => null];
         }
     }
 

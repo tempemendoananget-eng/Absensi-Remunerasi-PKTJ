@@ -183,7 +183,7 @@ $sumber_data_count = [
     'Lainnya / Manual'      => 0
 ];
 
-$q_abs_all = mysqli_query($koneksi, "SELECT * FROM absensi WHERE $where_abs_tgl AND NOT (COALESCE(status_kerja, status, '') IN ('Cuti','Dinas Luar','Dinas Dalam','Izin','Sakit','WFH','WFA') AND status_verif IN ('Menunggu','Ditolak'))");
+$q_abs_all = mysqli_query($koneksi, "SELECT * FROM absensi WHERE $where_abs_tgl AND tanggal <= '$today_str' AND NOT (COALESCE(status_kerja, status, '') IN ('Cuti','Dinas Luar','Dinas Dalam','Izin','Sakit','WFH','WFA') AND status_verif IN ('Menunggu','Ditolak'))");
 if ($q_abs_all) {
     while ($ra = mysqli_fetch_assoc($q_abs_all)) {
         $pid = (int)$ra['id_pegawai'];
@@ -285,14 +285,15 @@ foreach ($pegawai_list as $pid => $p) {
         foreach ($rows_b as $a) {
             $st = getStatusKehadiranStat($a);
             $p_detik_kerja += hitungDetikKerjaStat($a);
+            $sudah_presensi_st = (!empty($a['jam_masuk']) || !empty($a['jam_keluar']) || !empty($a['jam_pulang']));
 
             if ($st === 'WFO') { $p_wfo++; $b_h++; }
-            elseif ($st === 'WFH' || $st === 'WFA') { $p_wfh++; $b_h++; }
+            elseif (($st === 'WFH' || $st === 'WFA') && $sudah_presensi_st) { $p_wfh++; $b_h++; }
             elseif ($st === 'Dinas Luar') { $p_dl++; $b_h++; }
             elseif ($st === 'Dinas Dalam') { $p_dd++; $b_h++; }
             elseif (in_array($st, ['Cuti', 'Sakit', 'Izin'])) { $p_csi++; $b_csi++; }
 
-            if (in_array($st, ['WFO', 'WFH', 'WFA'])) {
+            if ($st === 'WFO' || (in_array($st, ['WFH', 'WFA']) && $sudah_presensi_st)) {
                 $hari_n = date('N', strtotime($a['tanggal']));
                 if (in_array($st, ['WFH', 'WFA']) && $jk_wfa !== null) {
                     $wfa_jm_s = $jk_wfa['jam_masuk_senin_kamis'] ?? ($jk_wfa['jam_masuk_sen_kam'] ?? ($jk_wfa['jam_masuk'] ?? $jam_masuk_std));

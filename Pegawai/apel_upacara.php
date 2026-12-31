@@ -64,7 +64,13 @@ function simpanFotoLiveApel($base64, $id_pegawai, $fileKey = 'foto_live_apel_fil
         $raw = $base64;
     }
     $bin = base64_decode($raw, true);
-    if ($bin === false) return '';
+    if ($bin === false || strlen($bin) > 5 * 1024 * 1024) return '';
+    if (function_exists('getimagesizefromstring')) {
+        $inf_ap = @getimagesizefromstring($bin);
+        if ($inf_ap === false || !in_array((int)($inf_ap[2] ?? 0), [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)) {
+            return '';
+        }
+    }
     if (@file_put_contents($folder . $nama, $bin)) {
         @chmod($folder . $nama, 0644);
         return $nama;

@@ -19,6 +19,12 @@ $dir_lampiran = dirname(__DIR__) . '/uploads/pengumuman';
 if (!is_dir($dir_lampiran)) {
     @mkdir($dir_lampiran, 0755, true);
 }
+if (!file_exists($dir_lampiran . '/.htaccess')) {
+    @file_put_contents($dir_lampiran . '/.htaccess', "Options -Indexes\n<FilesMatch \"\\.(php|php3|php4|php5|php7|php8|phtml|phar|pl|py|jsp|asp|sh|cgi)$\">\n    <IfModule mod_authz_core.c>\n        Require all denied\n    </IfModule>\n    <IfModule !mod_authz_core.c>\n        Order allow,deny\n        Deny from all\n    </IfModule>\n</FilesMatch>\n");
+}
+if (!file_exists($dir_lampiran . '/index.html')) {
+    @file_put_contents($dir_lampiran . '/index.html', '');
+}
 
 // Proses Simpan (Tambah / Edit) Pengumuman
 if (isset($_POST['simpan_pengumuman'])) {
@@ -38,10 +44,13 @@ if (isset($_POST['simpan_pengumuman'])) {
 
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl_m)) $tgl_m = date('Y-m-d');
     if ($tgl_s !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl_s)) $tgl_s = '';
-    if ($link_ext !== '' && !filter_var($link_ext, FILTER_VALIDATE_URL)) {
-        $_SESSION['flash_error'] = "Tautan eksternal harus berupa URL yang valid (diawali https://).";
-        header("Location: pengumuman.php");
-        exit;
+    if ($link_ext !== '') {
+        $scheme_ext = strtolower((string)(parse_url($link_ext, PHP_URL_SCHEME) ?? ''));
+        if (!filter_var($link_ext, FILTER_VALIDATE_URL) || !in_array($scheme_ext, ['http', 'https'], true)) {
+            $_SESSION['flash_error'] = "Tautan eksternal harus berupa URL resmi yang valid (diawali https:// atau http://).";
+            header("Location: pengumuman.php");
+            exit;
+        }
     }
 
     if ($judul === '' || $isi === '') {
@@ -73,6 +82,40 @@ if (isset($_POST['simpan_pengumuman'])) {
         }
         if ((int)$_FILES['file_lampiran']['size'] > 5 * 1024 * 1024) {
             $_SESSION['flash_error'] = "Ukuran file lampiran maksimal 5 MB.";
+            header("Location: pengumuman.php");
+            exit;
+        }
+        $tmp_lamp = $_FILES['file_lampiran']['tmp_name'];
+        $konten_valid = true;
+        if (function_exists('finfo_open')) {
+            $fi = @finfo_open(FILEINFO_MIME_TYPE);
+            $mime_l = $fi ? (string)@finfo_file($fi, $tmp_lamp) : '';
+            if ($fi) @finfo_close($fi);
+            $mime_ok = [
+                'pdf'  => ['application/pdf'],
+                'jpg'  => ['image/jpeg', 'image/pjpeg'],
+                'jpeg' => ['image/jpeg', 'image/pjpeg'],
+                'png'  => ['image/png'],
+            ];
+            if ($mime_l !== '' && isset($mime_ok[$ext]) && !in_array($mime_l, $mime_ok[$ext], true)) {
+                $konten_valid = false;
+            }
+        }
+        if ($konten_valid) {
+            if ($ext === 'pdf') {
+                $fh_pdf = @fopen($tmp_lamp, 'rb');
+                $hdr_pdf = $fh_pdf ? (string)@fread($fh_pdf, 5) : '';
+                if ($fh_pdf) @fclose($fh_pdf);
+                if ($hdr_pdf !== '%PDF-') $konten_valid = false;
+            } else {
+                $img_inf = @getimagesize($tmp_lamp);
+                if ($img_inf === false || !in_array((int)($img_inf[2] ?? 0), [IMAGETYPE_JPEG, IMAGETYPE_PNG], true)) {
+                    $konten_valid = false;
+                }
+            }
+        }
+        if (!$konten_valid) {
+            $_SESSION['flash_error'] = "Isi berkas lampiran tidak valid atau tidak sesuai dengan format PDF/Gambar asli.";
             header("Location: pengumuman.php");
             exit;
         }

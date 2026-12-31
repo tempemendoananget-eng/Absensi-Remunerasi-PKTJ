@@ -254,32 +254,59 @@ if (defined('FINGERSPOT_LIB_ONLY')) {
 
 // =========================================================================
 // HANDLER PROTOKOL ADMS (REVO WFV-208BNC)
+// Wajib menggunakan Serial Number (SN) mesin yang sudah terdaftar resmi di Master Mesin Fingerspot
+// untuk mencegah pemalsuan/injeksi log kehadiran dari luar (spoofing HTTP Push).
 // =========================================================================
-$sn_mesin  = $_GET['SN'] ?? ($_POST['SN'] ?? ($_SERVER['HTTP_X_SERIAL_NUMBER'] ?? ''));
-$sn_esc    = mysqli_real_escape_string($koneksi, trim((string)$sn_mesin));
+$raw_body  = file_get_contents('php://input');
+$json_data = ($raw_body !== '') ? json_decode($raw_body, true) : null;
+
+$sn_raw    = $_GET['SN'] ?? ($_POST['SN'] ?? ($_SERVER['HTTP_X_SERIAL_NUMBER'] ?? ''));
+if ($sn_raw === '' && is_array($json_data)) {
+    $sn_raw = $json_data['cloud_id'] ?? ($json_data['sn'] ?? '');
+}
+$sn_mesin  = preg_replace('/[^A-Za-z0-9_\-]/', '', strtoupper(trim((string)$sn_raw)));
+$sn_esc    = mysqli_real_escape_string($koneksi, $sn_mesin);
 $table_req = strtoupper(trim((string)($_GET['table'] ?? '')));
 $req_uri   = $_SERVER['REQUEST_URI'] ?? '';
 
+// Tolak semua request push / polling / command jika SN kosong atau belum terdaftar di tabel mesin_fingerspot
+$mesin_valid = false;
 if ($sn_esc !== '') {
-    mysqli_query($koneksi, "UPDATE mesin_fingerspot SET last_sync='" . date('Y-m-d H:i:s') . "' WHERE sn_mesin='$sn_esc'");
+    $q_cek_sn = mysqli_query($koneksi, "SELECT id_mesin FROM mesin_fingerspot WHERE UPPER(sn_mesin)='$sn_esc' LIMIT 1");
+    if ($q_cek_sn && mysqli_num_rows($q_cek_sn) > 0) {
+        $mesin_valid = true;
+        mysqli_query($koneksi, "UPDATE mesin_fingerspot SET last_sync='" . date('Y-m-d H:i:s') . "' WHERE UPPER(sn_mesin)='$sn_esc'");
+    }
+}
+
+if (!$mesin_valid) {
+    // Jika hanya pengecekan status halaman tanpa parameter aksi apa pun, tampilkan status endpoint aktif tanpa memproses data
+    $ada_payload_aksi = ($sn_raw !== '' || $raw_body !== '' || isset($_GET['pin']) || isset($_POST['pin']) || $table_req !== '' || strpos($req_uri, 'getrequest') !== false || strpos($req_uri, 'devicecmd') !== false);
+    if ($ada_payload_aksi) {
+        http_response_code(403);
+        header("Content-Type: text/plain; charset=UTF-8");
+        echo "403 Unauthorized Device SN";
+        exit;
+    }
+    header("Content-Type: text/plain; charset=UTF-8");
+    echo "SIAP PKTJ Fingerspot Endpoint Ready (SN Auth Required)";
+    exit;
 }
 
 // A. Endpoint Polling Perintah dari Mesin (/iclock/getrequest) -> Kirim Antrean User ke Mesin
 if (strpos($req_uri, 'getrequest') !== false or isset($_GET['INFO'])) {
     header("Content-Type: text/plain");
-    if ($sn_esc !== '') {
-        $q_cmd = mysqli_query($koneksi, "SELECT * FROM antrean_perintah_fingerspot 
-                                         WHERE sn_mesin='$sn_esc' AND status='Pending' 
-                                         ORDER BY id_cmd ASC LIMIT 10");
-        if ($q_cmd and mysqli_num_rows($q_cmd) > 0) {
-            while ($rc = mysqli_fetch_assoc($q_cmd)) {
-                $id_cmd = (int)$rc['id_cmd'];
-                // Format baku ADMS: C:<ID_PERINTAH>:<PERINTAH>
-                echo "C:{$id_cmd}:{$rc['perintah']}\r\n";
-                mysqli_query($koneksi, "UPDATE antrean_perintah_fingerspot SET status='Sent', sent_at='" . date('Y-m-d H:i:s') . "' WHERE id_cmd='$id_cmd'");
-            }
-            exit;
+    $q_cmd = mysqli_query($koneksi, "SELECT * FROM antrean_perintah_fingerspot 
+                                     WHERE UPPER(sn_mesin)='$sn_esc' AND status='Pending' 
+                                     ORDER BY id_cmd ASC LIMIT 10");
+    if ($q_cmd and mysqli_num_rows($q_cmd) > 0) {
+        while ($rc = mysqli_fetch_assoc($q_cmd)) {
+            $id_cmd = (int)$rc['id_cmd'];
+            // Format baku ADMS: C:<ID_PERINTAH>:<PERINTAH>
+            echo "C:{$id_cmd}:{$rc['perintah']}\r\n";
+            mysqli_query($koneksi, "UPDATE antrean_perintah_fingerspot SET status='Sent', sent_at='" . date('Y-m-d H:i:s') . "' WHERE id_cmd='$id_cmd' AND UPPER(sn_mesin)='$sn_esc'");
         }
+        exit;
     }
     echo "OK";
     exit;
@@ -287,12 +314,11 @@ if (strpos($req_uri, 'getrequest') !== false or isset($_GET['INFO'])) {
 
 // B. Endpoint Konfirmasi Eksekusi Perintah dari Mesin (/iclock/devicecmd)
 if (strpos($req_uri, 'devicecmd') !== false) {
-    $raw_cmd = file_get_contents('php://input');
-    if (preg_match_all('/ID=(\d+)/i', $raw_cmd, $matches)) {
+    if (preg_match_all('/ID=(\d+)/i', $raw_body, $matches)) {
         foreach ($matches[1] as $id_str) {
             $id_done = (int)$id_str;
             if ($id_done > 0) {
-                mysqli_query($koneksi, "UPDATE antrean_perintah_fingerspot SET status='Done' WHERE id_cmd='$id_done'");
+                mysqli_query($koneksi, "UPDATE antrean_perintah_fingerspot SET status='Done' WHERE id_cmd='$id_done' AND UPPER(sn_mesin)='$sn_esc'");
             }
         }
     }
@@ -319,19 +345,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' and isset($_GET['SN']) and !isset($_GET
     exit;
 }
 
-$raw_body = file_get_contents('php://input');
 $jumlah_sukses = 0;
 
 // D. Format JSON Payload (Fingerspot.io / EasyLink HTTP Push)
-$json_data = json_decode($raw_body, true);
 if (is_array($json_data)) {
-    $sn_json = $json_data['cloud_id'] ?? ($json_data['sn'] ?? $sn_mesin);
     $records = isset($json_data['data']) ? (isset($json_data['data'][0]) ? $json_data['data'] : [$json_data['data']]) : [$json_data];
     foreach ($records as $rec) {
         $pin = $rec['pin'] ?? ($rec['user_id'] ?? '');
         $scan = $rec['scan'] ?? ($rec['att_time'] ?? ($rec['waktu'] ?? ''));
         if ($pin !== '' and $scan !== '') {
-            if (prosesLogScan($koneksi, $sn_json, $pin, $scan, 'JSON Push')) $jumlah_sukses++;
+            if (prosesLogScan($koneksi, $sn_mesin, $pin, $scan, 'JSON Push')) $jumlah_sukses++;
         }
     }
     header("Content-Type: application/json");

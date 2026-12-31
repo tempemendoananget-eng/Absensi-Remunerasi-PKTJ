@@ -3,6 +3,11 @@ session_start();
 include '../config/koneksi.php';
 include '../config/akses_role.php';
 
+if (!bolehAksesMenu($koneksi, 'dashboard') && in_array(getKodeRoleAktif($koneksi), ['admin_unit', 'pimpinan'], true)) {
+    header("Location: " . getHalamanUtamaAdmin($koneksi));
+    exit;
+}
+
 wajibAksesMenu($koneksi, 'dashboard');
 
 date_default_timezone_set('Asia/Jakarta');

@@ -21,7 +21,11 @@ if ($target === 'pegawai' && $id_peg > 0) {
 
 if ($target === 'admin' && in_array($kode_r, ['super_admin', 'admin_unit', 'pimpinan'], true)) {
     $_SESSION['role'] = 'admin';
-    $dest_adm = ($next_ok && file_exists(__DIR__ . '/../admin/' . $next_raw)) ? $next_raw : 'dashboard.php';
+    $default_adm = ($kode_r === 'admin_unit') ? 'master_jadwal.php' : 'dashboard.php';
+    $dest_adm = ($next_ok && file_exists(__DIR__ . '/../admin/' . $next_raw)) ? $next_raw : $default_adm;
+    if ($kode_r === 'admin_unit' && $dest_adm === 'dashboard.php') {
+        $dest_adm = 'master_jadwal.php';
+    }
     header("Location: ../admin/" . $dest_adm);
     exit;
 }

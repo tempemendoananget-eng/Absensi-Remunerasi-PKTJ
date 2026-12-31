@@ -31,7 +31,7 @@ if (isset($koneksi)) {
             'admin_unit',
             'Admin Poliklinik & Pusbangkar',
             'Mengelola dan memantau pengaturan jadwal kerja, plotting shift, serta persetujuan tukar shift.',
-            'dashboard,jadwal_shift,tukar_shift'
+            'jadwal_shift,tukar_shift'
         ],
         [
             'pimpinan',
@@ -157,9 +157,35 @@ function getMenuDiizinkan($koneksi) {
     $kode_esc = mysqli_real_escape_string($koneksi, $kode);
     $q = mysqli_query($koneksi, "SELECT daftar_menu FROM master_roles WHERE kode_role='$kode_esc' LIMIT 1");
     if ($q and $r = mysqli_fetch_assoc($q)) {
-        return array_filter(array_map('trim', explode(',', $r['daftar_menu'])));
+        $menus = array_values(array_filter(array_map('trim', explode(',', $r['daftar_menu']))));
+        if ($kode === 'admin_unit') {
+            $menus = array_values(array_filter($menus, fn($m) => $m !== 'dashboard'));
+        }
+        return $menus;
     }
     return [];
+}
+
+function getHalamanUtamaAdmin($koneksi) {
+    $menus = getMenuDiizinkan($koneksi);
+    if (in_array('dashboard', $menus, true)) return 'dashboard.php';
+    $peta = [
+        'jadwal_shift'       => 'master_jadwal.php',
+        'tukar_shift'        => 'tukar_shift.php',
+        'rekap_absensi'      => 'rekap_absensi.php',
+        'rekap_blu'          => 'rekap_bulanan.php',
+        'remunerasi'         => 'remunerasi.php',
+        'data_pegawai'       => 'data_pegawai.php',
+        'verifikasi_berkas'  => 'verifikasi_absensi.php',
+        'verifikasi_wfh_wfa' => 'verifikasi_wfh_wfa.php',
+        'sanggah_absensi'    => 'sanggah_absensi.php',
+        'sanggah_apel'       => 'sanggah_apel_upacara.php',
+        'pengumuman'         => 'pengumuman.php',
+    ];
+    foreach ($menus as $m) {
+        if (isset($peta[$m])) return $peta[$m];
+    }
+    return 'master_jadwal.php';
 }
 
 function bolehAksesMenu($koneksi, $kode_menu) {

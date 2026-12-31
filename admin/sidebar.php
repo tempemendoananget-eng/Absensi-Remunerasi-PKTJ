@@ -503,9 +503,14 @@ $nama_role_tampil = isset($koneksi) ? getNamaRoleAktif($koneksi) : 'Super Admin'
     $is_master_aktif  = in_array($halaman_aktif, [$link_jabatan, $link_pegawai, $link_unit_kerja, $link_jam_kerja, $link_jadwal, $link_lokasi, $link_fingerspot], true);
     $is_ops_aktif     = in_array($halaman_aktif, [$link_tukar_shift, $link_sanggah, $link_sanggah_au, $link_verif_absen, $link_verif_wfh_wfa, $link_wfa_massal, $link_pengumuman], true);
     $is_lap_aktif     = in_array($halaman_aktif, [$link_rekap, $link_rekap_blu, $link_apel_upacara, $link_nilai_kinerja, $link_remunerasi, $link_statistik, $link_radar_anomali], true);
-    $badge_grup_master = (int)($jml_pending_akun_wajah ?? 0);
-    $badge_grup_ops    = (int)$jml_pending_shift + (int)$jml_pending_sanggah + (int)$jml_pending_sanggah_au + (int)$jml_pending_verif + (int)($jml_pending_wfh_wfa ?? 0);
-    $badge_grup_lap    = (int)$jml_pending_apel_au + (int)($jml_anomali_bln ?? 0);
+    $badge_grup_master = (!isset($koneksi) || bolehAksesMenu($koneksi, 'data_pegawai')) ? (int)($jml_pending_akun_wajah ?? 0) : 0;
+    $badge_grup_ops    = ((!isset($koneksi) || bolehAksesMenu($koneksi, 'tukar_shift')) ? (int)$jml_pending_shift : 0)
+                       + ((!isset($koneksi) || bolehAksesMenu($koneksi, 'sanggah_absensi')) ? (int)$jml_pending_sanggah : 0)
+                       + ((!isset($koneksi) || bolehAksesMenu($koneksi, 'sanggah_apel')) ? (int)$jml_pending_sanggah_au : 0)
+                       + ((!isset($koneksi) || bolehAksesMenu($koneksi, 'verifikasi_berkas')) ? (int)$jml_pending_verif : 0)
+                       + ((!isset($koneksi) || bolehAksesMenu($koneksi, 'verifikasi_wfh_wfa')) ? (int)($jml_pending_wfh_wfa ?? 0) : 0);
+    $badge_grup_lap    = ((!isset($koneksi) || bolehAksesMenu($koneksi, 'rekap_apel')) ? (int)$jml_pending_apel_au : 0)
+                       + ((!isset($koneksi) || bolehAksesMenu($koneksi, 'radar_anomali')) ? (int)($jml_anomali_bln ?? 0) : 0);
     $buka_master = ($buka_semua_sb || $is_master_aktif);
     $buka_ops    = ($buka_semua_sb || $is_ops_aktif || ($halaman_aktif === 'dashboard.php' && $badge_grup_ops > 0));
     $buka_lap    = ($buka_semua_sb || $is_lap_aktif || ($halaman_aktif === 'dashboard.php' && !$buka_ops));

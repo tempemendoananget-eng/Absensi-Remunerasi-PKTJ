@@ -295,9 +295,11 @@ if (!function_exists('prosesPengajuanKetidakhadiran')) {
         $jml_hari_tercatat = 0;
         $tgl_dilewati_wfo  = [];
         $is_wfh_wfa_sub    = in_array($status, ['WFH', 'WFA'], true);
-        $st_fin            = $is_wfh_wfa_sub ? 'Hadir' : $status;
+        $st_fin            = $is_wfh_wfa_sub ? 'Terjadwal' : $status;
+        $st_wkt_sub        = $is_wfh_wfa_sub ? '-' : 'Tepat Waktu';
         $status_esc        = mysqli_real_escape_string($koneksi, $status);
         $st_fin_esc        = mysqli_real_escape_string($koneksi, $st_fin);
+        $st_wkt_esc        = mysqli_real_escape_string($koneksi, $st_wkt_sub);
         $jam_now           = date('H:i:s');
         $ip_esc            = mysqli_real_escape_string($koneksi, function_exists('getClientIPAbsen') ? getClientIPAbsen() : ($_SERVER['REMOTE_ADDR'] ?? ''));
         $ua_esc            = mysqli_real_escape_string($koneksi, substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 255));
@@ -318,7 +320,7 @@ if (!function_exists('prosesPengajuanKetidakhadiran')) {
                 $upd_parts = [
                     "status='$st_fin_esc'",
                     "status_kerja='$status_esc'",
-                    "status_waktu='Tepat Waktu'",
+                    "status_waktu='$st_wkt_esc'",
                     "keterangan='$ket'",
                     "jam_masuk=$jm_simpan",
                     "`$col_pulang`=$jp_simpan"
@@ -335,7 +337,7 @@ if (!function_exists('prosesPengajuanKetidakhadiran')) {
                     $col_pulang    => $jp_simpan,
                     'status'       => "'$st_fin_esc'",
                     'status_kerja' => "'$status_esc'",
-                    'status_waktu' => "'Tepat Waktu'",
+                    'status_waktu' => "'$st_wkt_esc'",
                     'id_lokasi'    => "NULL",
                     'keterangan'   => "'$ket'",
                     'lat_absen'    => "'0'",

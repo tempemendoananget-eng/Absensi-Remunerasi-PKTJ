@@ -39,7 +39,7 @@ $filter_verif_dash = in_array('status_verif', $kolom_absensi)
 $q_peg = mysqli_query($koneksi, "SELECT COUNT(*) AS total FROM pegawai p WHERE p.role='pegawai' $sql_scope_p");
 $total_pegawai = ($q_peg) ? (int)mysqli_fetch_assoc($q_peg)['total'] : 0;
 
-$q_hadir = mysqli_query($koneksi, "SELECT COUNT(DISTINCT a.id_pegawai) AS total FROM absensi a JOIN pegawai p ON a.id_pegawai=p.id_pegawai WHERE a.tanggal='$tanggal_hari_ini' AND a.status='Hadir' $sql_scope_p $filter_verif_dash");
+$q_hadir = mysqli_query($koneksi, "SELECT COUNT(DISTINCT a.id_pegawai) AS total FROM absensi a JOIN pegawai p ON a.id_pegawai=p.id_pegawai WHERE a.tanggal='$tanggal_hari_ini' AND a.status='Hadir' AND (a.jam_masuk IS NOT NULL OR COALESCE(a.status_kerja, '') IN ('Dinas Luar', 'Dinas Dalam')) $sql_scope_p $filter_verif_dash");
 $total_hadir = ($q_hadir) ? (int)mysqli_fetch_assoc($q_hadir)['total'] : 0;
 
 $total_telat = 0;

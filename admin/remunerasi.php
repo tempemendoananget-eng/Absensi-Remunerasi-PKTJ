@@ -669,7 +669,9 @@ if ($is_period_archived) {
                     $jp_target = ($hari_abs == 5) ? $jam_pulang_jum : $jam_pulang_std;
 
                     if ($st == 'WFO' or $st == 'Hadir') $wfo++;
-                    elseif ($st == 'WFH' or $st == 'WFA') $wfh++;
+                    elseif ($st == 'WFH' or $st == 'WFA') {
+                        if (!empty($a['jam_masuk'])) $wfh++;
+                    }
                     elseif ($st == 'Dinas Dalam') $dd++;
                     elseif ($st == 'Dinas Luar') $dl++;
                     elseif ($st == 'Cuti' or $st == 'Izin') $cuti++;

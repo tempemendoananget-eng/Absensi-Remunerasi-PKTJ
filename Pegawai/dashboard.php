@@ -774,7 +774,8 @@ $q_bln_ini = mysqli_query($koneksi, "SELECT * FROM absensi WHERE id_pegawai='$id
 if ($q_bln_ini) {
     while ($ab = mysqli_fetch_assoc($q_bln_ini)) {
         $st_ab = strtolower(!empty($ab['status_kerja']) ? $ab['status_kerja'] : ($ab['status'] ?? ''));
-        if (in_array($st_ab, ['wfo', 'wfh', 'wfa', 'hadir', 'dinas luar', 'dinas dalam'])) {
+        $sudah_in_d = !empty($ab['jam_masuk']);
+        if (in_array($st_ab, ['wfo', 'hadir', 'dinas luar', 'dinas dalam']) || (in_array($st_ab, ['wfh', 'wfa']) && $sudah_in_d)) {
             $d_hadir++;
             if (strtolower($ab['status_waktu'] ?? '') === 'terlambat') $d_telat++;
         } elseif (in_array($st_ab, ['izin', 'sakit', 'cuti'])) {
@@ -1751,15 +1752,26 @@ $peng_beranda = array_slice(array_values(array_filter($peng_beranda_all, fn($pb)
                             </thead>
                             <tbody>
                                 <?php if ($q_riwayat_recent and mysqli_num_rows($q_riwayat_recent) > 0): ?>
-                                    <?php while ($rw = mysqli_fetch_assoc($q_riwayat_recent)): ?>
+                                    <?php while ($rw = mysqli_fetch_assoc($q_riwayat_recent)):
+                                        $sk_rw = strtoupper(trim($rw['status_kerja'] ?? $rw['status'] ?? ''));
+                                        $is_wfa_kosong_rw = (in_array($sk_rw, ['WFH', 'WFA'], true) && empty($rw['jam_masuk']));
+                                        $jdw_rw = ($sk_rw === 'WFA') ? 'Work From Anywhere (WFA)' : (($sk_rw === 'WFH') ? 'Work From Home (WFH)' : ($rw['nama_jadwal'] ?: '-'));
+                                        if ($is_wfa_kosong_rw) {
+                                            $lbl_st_rw = ($rw['tanggal'] > $tanggal) ? ($sk_rw . ' (Terjadwal)') : (($rw['tanggal'] === $tanggal) ? ($sk_rw . ' (Belum Presensi)') : ($sk_rw . ' (Alpa)'));
+                                            $cls_st_rw = ($rw['tanggal'] > $tanggal) ? 'bg-info-subtle text-primary border' : (($rw['tanggal'] === $tanggal) ? 'bg-primary' : 'bg-danger');
+                                        } else {
+                                            $lbl_st_rw = $rw['status_kerja'] ?? $rw['status'];
+                                            $cls_st_rw = (($rw['status_waktu'] ?? '') == 'Terlambat') ? 'bg-danger' : 'bg-success';
+                                        }
+                                    ?>
                                         <tr>
                                             <td class="ps-3 fw-semibold"><?= date('d/m/Y', strtotime($rw['tanggal'])); ?></td>
-                                            <td><small class="text-muted"><?= htmlspecialchars($rw['nama_jadwal'] ?: '-'); ?></small></td>
+                                            <td><small class="text-muted"><?= htmlspecialchars($jdw_rw); ?></small></td>
                                             <td><?= htmlspecialchars($rw['jam_masuk'] ?: '-'); ?></td>
                                             <td><?= htmlspecialchars($rw[$col_pulang] ?: '-'); ?></td>
                                             <td>
-                                                <span class="badge <?= ($rw['status_waktu'] ?? '') == 'Terlambat' ? 'bg-danger' : 'bg-success'; ?>">
-                                                    <?= htmlspecialchars($rw['status_kerja'] ?? $rw['status']); ?>
+                                                <span class="badge <?= $cls_st_rw; ?>">
+                                                    <?= htmlspecialchars($lbl_st_rw); ?>
                                                 </span>
                                                 <?php if (!empty($rw['file_dukung'])): ?>
                                                     <a href="../uploads/data_dukung/<?= urlencode($rw['file_dukung']); ?>" target="_blank" class="badge bg-primary text-decoration-none ms-1" title="Lihat Berkas Data Dukung">

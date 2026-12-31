@@ -53,9 +53,9 @@ function setPegawaiWfaWfhMassal($koneksi, int $id_pegawai, string $tgl, string $
             return false;
         }
         $upd = [
-            "status='Hadir'",
+            "status='Terjadwal'",
             "status_kerja='$jenis'",
-            "status_waktu='Tepat Waktu'",
+            "status_waktu='-'",
             "keterangan='$ket_esc'"
         ];
         if (isset($kolom_meta['status_verif'])) $upd[] = "status_verif='Disetujui'";
@@ -68,9 +68,9 @@ function setPegawaiWfaWfhMassal($koneksi, int $id_pegawai, string $tgl, string $
         'tanggal'      => "'$tgl'",
         'jam_masuk'    => "NULL",
         $col_pulang    => "NULL",
-        'status'       => "'Hadir'",
+        'status'       => "'Terjadwal'",
         'status_kerja' => "'$jenis'",
-        'status_waktu' => "'Tepat Waktu'",
+        'status_waktu' => "'-'",
         'id_lokasi'    => "NULL",
         'keterangan'   => "'$ket_esc'",
         'lat_absen'    => "'0'",

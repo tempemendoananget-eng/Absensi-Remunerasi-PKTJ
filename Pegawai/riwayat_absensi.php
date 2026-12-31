@@ -149,16 +149,21 @@ if ($q_abs) {
         $st_raw = !empty($r['status_kerja']) ? $r['status_kerja'] : ($r['status'] ?? '');
         $st = strtolower($st_raw);
         $sw = strtolower($r['status_waktu'] ?? '');
+        $sudah_presensi_wfa = !empty($r['jam_masuk']);
 
         if ($st === 'wfo' or $st === 'hadir') {
             $stat['wfo']++;
             $stat['hadir']++;
         } elseif ($st === 'wfh') {
-            $stat['wfh']++;
-            $stat['hadir']++;
+            if ($sudah_presensi_wfa) {
+                $stat['wfh']++;
+                $stat['hadir']++;
+            }
         } elseif ($st === 'wfa') {
-            $stat['wfa']++;
-            $stat['hadir']++;
+            if ($sudah_presensi_wfa) {
+                $stat['wfa']++;
+                $stat['hadir']++;
+            }
         } elseif ($st === 'dinas dalam') {
             $stat['dd']++;
             $stat['hadir']++;
@@ -176,7 +181,7 @@ if ($q_abs) {
             $stat['izin_sakit']++;
         }
 
-        if (in_array($st, ['wfo', 'wfh', 'wfa', 'hadir', 'dinas luar', 'dinas dalam'])) {
+        if (in_array($st, ['dinas luar', 'dinas dalam']) || $st === 'wfo' || $st === 'hadir' || (in_array($st, ['wfh', 'wfa']) && $sudah_presensi_wfa)) {
             if ($sw === 'terlambat') $stat['telat']++;
             else $stat['tepat']++;
         }
@@ -276,14 +281,20 @@ for ($d = 1; $d <= $jumlah_hari; $d++) {
         $jp = !empty($row[$col_pulang]) ? substr($row[$col_pulang], 0, 5) : '-';
         $is_lh = ((int)($row['lintas_hari'] ?? 0) === 1 or ($jm !== '-' and $jp !== '-' and $jp < $jm));
 
-        $jadwal_txt = !empty($row['nama_jadwal'])
-            ? $row['nama_jadwal']
-            : (($shf and !empty($shf['nama_jadwal'])) ? $shf['nama_jadwal'] : $tipe_kerja);
-
         $detik_kerja_h = 0;
         $telat_mnt_h   = 0;
         $pc_mnt_h      = 0;
         $st_raw_h      = strtolower(!empty($row['status_kerja']) ? $row['status_kerja'] : ($row['status'] ?? ''));
+
+        if ($st_raw_h === 'wfa') {
+            $jadwal_txt = 'Work From Anywhere (WFA)';
+        } elseif ($st_raw_h === 'wfh') {
+            $jadwal_txt = 'Work From Home (WFH)';
+        } else {
+            $jadwal_txt = !empty($row['nama_jadwal'])
+                ? $row['nama_jadwal']
+                : (($shf and !empty($shf['nama_jadwal'])) ? $shf['nama_jadwal'] : $tipe_kerja);
+        }
 
         if (in_array($st_raw_h, ['cuti', 'izin', 'sakit'], true)) {
             $jm = '-';
@@ -326,6 +337,19 @@ for ($d = 1; $d <= $jumlah_hari; $d++) {
             }
         }
 
+        $st_tampil_h = $row['status'] ?? 'Hadir';
+        $ketepatan_tampil_h = $row['status_waktu'] ?? '-';
+        if (in_array($st_raw_h, ['wfh', 'wfa'], true) && empty($row['jam_masuk'])) {
+            $ketepatan_tampil_h = '-';
+            if ($tgl_str > $hari_ini) {
+                $st_tampil_h = 'Terjadwal ' . strtoupper($st_raw_h);
+            } elseif ($tgl_str === $hari_ini) {
+                $st_tampil_h = 'Belum Presensi';
+            } else {
+                $st_tampil_h = 'Tidak Hadir / Alpa';
+            }
+        }
+
         $daftar_harian[] = [
             'tanggal'       => $tgl_str,
             'tanggal_fmt'   => date('d/m/Y', strtotime($tgl_str)) . " ($hari_txt)",
@@ -336,9 +360,9 @@ for ($d = 1; $d <= $jumlah_hari; $d++) {
             'detik_kerja'   => $detik_kerja_h,
             'telat_menit'   => $telat_mnt_h,
             'pc_menit'      => $pc_mnt_h,
-            'status'        => $row['status'] ?? 'Hadir',
+            'status'        => $st_tampil_h,
             'status_kerja'  => $row['status_kerja'] ?? '',
-            'ketepatan'     => $row['status_waktu'] ?? '-',
+            'ketepatan'     => $ketepatan_tampil_h,
             'keterangan'         => $row['keterangan'] ?? '-',
             'link_laporan_wfa'   => $row['link_laporan_wfa'] ?? '',
             'status_laporan_wfa' => $row['status_laporan_wfa'] ?? 'Draft',
@@ -807,7 +831,8 @@ $persen_p2_bln = round($rem_detail['pot_terlambat'] + $rem_detail['pot_disiplin_
                             elseif ($st === 'Dinas Luar') $badge_st = 'bg-info text-dark';
                             elseif (in_array($st, ['Izin', 'Sakit', 'Cuti'])) $badge_st = 'bg-warning text-dark';
                             elseif ($st === 'Tidak Hadir / Alpa') $badge_st = 'bg-danger';
-                            elseif ($st === 'Belum Absen') $badge_st = 'bg-primary';
+                            elseif ($st === 'Belum Absen' || $st === 'Belum Presensi') $badge_st = 'bg-primary';
+                            elseif (strpos($st, 'Terjadwal') !== false) $badge_st = 'bg-info-subtle text-primary border border-info-subtle';
                             elseif (strpos($st, 'Libur') !== false) $badge_st = 'bg-light text-secondary border';
                             elseif ($st === 'Belum Berlangsung') $badge_st = 'bg-light text-muted border';
                             ?>

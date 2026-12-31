@@ -466,7 +466,7 @@ $q_pegawai = mysqli_query($koneksi, "SELECT p.*, j.nama_jabatan, j.kelas_jabatan
                                         if ($st == 'WFO' or $st == 'Hadir') {
                                             $wfo++;
                                         } elseif ($st == 'WFH' or $st == 'WFA') {
-                                            $wfh++;
+                                            if (!empty($a['jam_masuk'])) $wfh++;
                                         } elseif ($st == 'Dinas Dalam') {
                                             $dd++;
                                         } elseif ($st == 'Dinas Luar') {

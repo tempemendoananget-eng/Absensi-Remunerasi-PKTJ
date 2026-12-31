@@ -623,7 +623,7 @@ window.addEventListener('beforeinstallprompt', function(e) {
     e.preventDefault();
     siapDeferredPrompt = e;
     var bnr = document.getElementById('bannerPasangPwa');
-    if (bnr && !siapIsStandalone && !localStorage.getItem('siap_pwa_dismiss_ts')) {
+    if (bnr && !siapIsStandalone && !sessionStorage.getItem('siap_pwa_tutup_sesi')) {
         bnr.classList.remove('d-none');
     }
 });
@@ -641,15 +641,14 @@ document.addEventListener('DOMContentLoaded', function() {
         var btnMenu = document.getElementById('btnMenuPasangPwa');
         if (btnMenu) btnMenu.classList.add('d-none');
     } else {
-        var disTs = parseInt(localStorage.getItem('siap_pwa_dismiss_ts') || '0', 10);
         var bnr = document.getElementById('bannerPasangPwa');
-        if (bnr && (!disTs || (Date.now() - disTs) > 7 * 86400 * 1000)) {
+        if (bnr && !sessionStorage.getItem('siap_pwa_tutup_sesi')) {
             bnr.classList.remove('d-none');
         }
     }
 });
 function tutupBannerPwa() {
-    localStorage.setItem('siap_pwa_dismiss_ts', String(Date.now()));
+    sessionStorage.setItem('siap_pwa_tutup_sesi', '1');
     var bnr = document.getElementById('bannerPasangPwa');
     if (bnr) bnr.classList.add('d-none');
 }

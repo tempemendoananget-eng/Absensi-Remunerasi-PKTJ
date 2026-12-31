@@ -684,12 +684,15 @@ $tot_hadir = 0; $tot_dinas_luar = 0; $tot_dinas_dalam = 0; $tot_tidak_hadir = 0;
 if ($q_data_bulan) {
     while ($rb = mysqli_fetch_assoc($q_data_bulan)) {
         $st_b = getStatusKehadiranTerpadu($rb);
-        if (in_array($st_b, ['WFO', 'WFH', 'WFA', 'Hadir'])) {
+        if ($st_b === 'WFO' || $st_b === 'Hadir') {
             $tot_hadir++;
             $tot_hari_kerja++;
-            if (in_array($st_b, ['WFH', 'WFA'], true)) {
-                $tot_wfh_wfa++;
+        } elseif (in_array($st_b, ['WFH', 'WFA'], true)) {
+            if (!empty($rb['jam_masuk'])) {
+                $tot_hadir++;
+                $tot_hari_kerja++;
             }
+            $tot_wfh_wfa++;
         } elseif ($st_b == 'Dinas Luar') {
             $tot_dinas_luar++;
             $tot_hari_kerja++;
@@ -1250,7 +1253,7 @@ $daftar_pegawai = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nama, p.nip, p.
                                     $jk_r = !empty($r['jam_keluar']) ? $r['jam_keluar'] : ($r['jam_pulang'] ?? '');
 
                                     if ($st == 'WFO') $c_wfo++;
-                                    elseif ($st == 'WFH' or $st == 'WFA') $c_wfh++;
+                                    elseif (($st == 'WFH' or $st == 'WFA') && !empty($r['jam_masuk'])) $c_wfh++;
                                     elseif ($st == 'Dinas Luar') $c_dl++;
                                     elseif ($st == 'Dinas Dalam') $c_dd++;
                                     elseif ($st == 'Cuti') $c_cuti++;
@@ -1296,11 +1299,26 @@ $daftar_pegawai = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nama, p.nip, p.
                                     $sum_menit_pc_peg    += $menit_pc_hari;
 
                                     $badge_cls = 'bg-primary';
-                                    if ($st == 'WFA') $badge_cls = 'bg-success';
-                                    elseif ($st == 'WFH') $badge_cls = 'bg-success';
-                                    elseif ($st == 'Dinas Luar') $badge_cls = 'bg-info text-dark';
-                                    elseif ($st == 'Dinas Dalam') $badge_cls = 'bg-warning text-dark';
-                                    elseif (in_array($st, ['Izin', 'Sakit', 'Cuti'])) $badge_cls = 'bg-secondary';
+                                    $st_tampil_adm = $st;
+                                    $st_wkt   = $r['status_waktu'] ?? 'Tepat Waktu';
+                                    if (in_array($st, ['WFH', 'WFA'], true) && empty($r['jam_masuk'])) {
+                                        $st_wkt = '-';
+                                        if ($tgl_str > date('Y-m-d')) {
+                                            $badge_cls = 'bg-info-subtle text-primary border';
+                                            $st_tampil_adm = $st . ' (Terjadwal)';
+                                        } elseif ($tgl_str === date('Y-m-d')) {
+                                            $badge_cls = 'bg-primary';
+                                            $st_tampil_adm = $st . ' (Belum Presensi)';
+                                        } else {
+                                            $badge_cls = 'bg-danger';
+                                            $st_tampil_adm = $st . ' (Alpa / TK)';
+                                        }
+                                    } else {
+                                        if ($st == 'WFA' || $st == 'WFH') $badge_cls = 'bg-success';
+                                        elseif ($st == 'Dinas Luar') $badge_cls = 'bg-info text-dark';
+                                        elseif ($st == 'Dinas Dalam') $badge_cls = 'bg-warning text-dark';
+                                        elseif (in_array($st, ['Izin', 'Sakit', 'Cuti'])) $badge_cls = 'bg-secondary';
+                                    }
 
                                     $lat_rk = (float)($r['lat_absen'] ?? 0);
                                     $lng_rk = (float)($r['lng_absen'] ?? 0);
@@ -1322,7 +1340,6 @@ $daftar_pegawai = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nama, p.nip, p.
                                     } else {
                                         $lok_info = '-';
                                     }
-                                    $st_wkt   = $r['status_waktu'] ?? 'Tepat Waktu';
                                     $durasi_str = ($detik_hari > 0) ? formatJamMenit($detik_hari) . ' Jam' : '-';
 
                                     $is_overnight = (!empty($r['jam_masuk']) and !empty($jk_r) and strtotime($jk_r) < strtotime($r['jam_masuk']));
@@ -1381,7 +1398,7 @@ $daftar_pegawai = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nama, p.nip, p.
                                         <td class='text-center'>{$d}</td>
                                         <td class='text-center'>" . date('d/m/Y', strtotime($tgl_str)) . "</td>
                                         <td class='text-center'>{$hari_ind}</td>
-                                        <td class='text-center'><span class='badge {$badge_cls}'>" . htmlspecialchars($st) . "</span></td>
+                                        <td class='text-center'><span class='badge {$badge_cls}'>" . htmlspecialchars($st_tampil_adm) . "</span></td>
                                         <td class='text-center'>" . (!empty($r['jam_masuk']) ? $r['jam_masuk'] : '-') . "</td>
                                         <td class='text-center'>{$pulang_tampil}</td>
                                         <td class='text-center fw-bold text-primary'>{$durasi_str}</td>
@@ -1639,9 +1656,23 @@ $daftar_pegawai = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nama, p.nip, p.
                                                 $sel_masuk  = "<b>{$jm_s}</b><br><small>(WFO)</small>";
                                                 $sel_pulang = "<b>{$jp_s}</b>";
                                             } elseif ($st_hari == 'WFH' or $st_hari == 'WFA') {
-                                                $c_wfh++; $bg_td = 'background:#d1fae5;color:#065f46;';
-                                                $sel_masuk  = "<b>{$jm_s}</b><br><small>(" . htmlspecialchars($st_hari) . ")</small>";
-                                                $sel_pulang = "<b>{$jp_s}</b>";
+                                                if (!empty($data_h['jam_masuk'])) {
+                                                    $c_wfh++; $bg_td = 'background:#d1fae5;color:#065f46;';
+                                                    $sel_masuk  = "<b>{$jm_s}</b><br><small>(" . htmlspecialchars($st_hari) . ")</small>";
+                                                    $sel_pulang = "<b>{$jp_s}</b>";
+                                                } elseif ($tgl_c > date('Y-m-d')) {
+                                                    $bg_td = 'background:#e0f2fe;color:#0369a1;';
+                                                    $sel_masuk  = "<b>" . htmlspecialchars($st_hari) . "</b><br><small>(Terjadwal)</small>";
+                                                    $sel_pulang = "-";
+                                                } elseif ($tgl_c === date('Y-m-d')) {
+                                                    $bg_td = 'background:#fef9c3;color:#854d0e;';
+                                                    $sel_masuk  = "<b>" . htmlspecialchars($st_hari) . "</b><br><small>(Belum)</small>";
+                                                    $sel_pulang = "-";
+                                                } else {
+                                                    $bg_td = 'background:#fee2e2;color:#b91c1c;';
+                                                    $sel_masuk  = "<b style='color:#dc2626;'>TK</b><br><small>(" . htmlspecialchars($st_hari) . ")</small>";
+                                                    $sel_pulang = "-";
+                                                }
                                             } elseif ($st_hari == 'Dinas Luar') {
                                                 $c_dl++; $bg_td = 'background:#e0f2fe;color:#0369a1;';
                                                 $sel_masuk  = "<b>DL</b>" . ($jm_s != '-' ? "<br><small>{$jm_s}</small>" : "");

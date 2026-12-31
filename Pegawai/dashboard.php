@@ -170,11 +170,19 @@ if (isset($_POST['ubah_password'])) {
     $baru = $_POST['password_baru'] ?? '';
     $konf = $_POST['konfirmasi_password'] ?? '';
     $db   = $pegawai['password'] ?? '';
+    $nip_self = trim($pegawai['nip'] ?? '');
     $ok   = password_verify($lama, $db) or ($lama === $db);
-    if (!$ok) $error = "Password lama salah!";
-    elseif (strlen($baru) < 4) $error = "Password baru minimal 4 karakter!";
-    elseif ($baru !== $konf) $error = "Konfirmasi password tidak cocok!";
-    else {
+    if (!$ok) {
+        $error = "Password lama salah!";
+    } elseif (strlen($baru) < 8) {
+        $error = "Password baru minimal 8 karakter!";
+    } elseif (!preg_match('/[A-Za-z]/', $baru) || !preg_match('/[0-9]/', $baru)) {
+        $error = "Password baru wajib merupakan kombinasi huruf dan angka!";
+    } elseif ($nip_self !== '' && strcasecmp(trim($baru), $nip_self) === 0) {
+        $error = "Password baru tidak boleh sama dengan NIP Anda!";
+    } elseif ($baru !== $konf) {
+        $error = "Konfirmasi password tidak cocok!";
+    } else {
         $simpan = mysqli_real_escape_string($koneksi, password_hash($baru, PASSWORD_DEFAULT));
         mysqli_query($koneksi, "UPDATE pegawai SET password='$simpan' WHERE id_pegawai='$id_pegawai'");
         header("Location: dashboard.php?pass_ok=1");
@@ -1705,16 +1713,22 @@ $peng_beranda = array_slice(array_values(array_filter($peng_beranda_all, fn($pb)
                 <div class="mb-2">
                     <label class="form-label small fw-semibold">Password Baru</label>
                     <div class="input-group">
-                        <input type="password" name="password_baru" id="ubahPwBaru" class="form-control" required>
+                        <input type="password" name="password_baru" id="ubahPwBaru" class="form-control" minlength="8" oninput="cekAturanPasswordBaru()" required>
                         <button type="button" class="btn btn-outline-secondary" onclick="toggleLihatPassword('ubahPwBaru', this)" aria-label="Tampilkan atau sembunyikan password" title="Lihat/Sembunyikan Password">
                             <i class="bi bi-eye"></i>
                         </button>
+                    </div>
+                    <div class="mt-1 p-2 rounded-3 bg-light border" style="font-size: 11.5px; line-height: 1.5;">
+                        <div class="fw-semibold text-dark mb-1">Syarat Password Baru:</div>
+                        <div id="syaratPwLen" class="text-muted"><i class="bi bi-circle me-1"></i>Minimal 8 karakter</div>
+                        <div id="syaratPwMix" class="text-muted"><i class="bi bi-circle me-1"></i>Kombinasi huruf dan angka (disarankan + simbol, mis. <code>Pktj@2026</code>)</div>
+                        <div id="syaratPwNip" class="text-muted"><i class="bi bi-circle me-1"></i>Tidak sama dengan NIP</div>
                     </div>
                 </div>
                 <div class="mb-2">
                     <label class="form-label small fw-semibold">Konfirmasi Password Baru</label>
                     <div class="input-group">
-                        <input type="password" name="konfirmasi_password" id="ubahPwKonf" class="form-control" required>
+                        <input type="password" name="konfirmasi_password" id="ubahPwKonf" class="form-control" minlength="8" required>
                         <button type="button" class="btn btn-outline-secondary" onclick="toggleLihatPassword('ubahPwKonf', this)" aria-label="Tampilkan atau sembunyikan password" title="Lihat/Sembunyikan Password">
                             <i class="bi bi-eye"></i>
                         </button>
@@ -1731,6 +1745,19 @@ $peng_beranda = array_slice(array_values(array_filter($peng_beranda_all, fn($pb)
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <script>
+function cekAturanPasswordBaru() {
+    var pw = document.getElementById('ubahPwBaru')?.value || '';
+    var nipSelf = <?= json_encode(trim($pegawai['nip'] ?? '')); ?>;
+    var setItem = function(id, ok, txt) {
+        var el = document.getElementById(id);
+        if (!el) return;
+        el.className = pw === '' ? 'text-muted' : (ok ? 'text-success fw-semibold' : 'text-danger');
+        el.innerHTML = '<i class="bi ' + (pw === '' ? 'bi-circle' : (ok ? 'bi-check-circle-fill' : 'bi-x-circle-fill')) + ' me-1"></i>' + txt;
+    };
+    setItem('syaratPwLen', pw.length >= 8, 'Minimal 8 karakter');
+    setItem('syaratPwMix', /[A-Za-z]/.test(pw) && /[0-9]/.test(pw), 'Kombinasi huruf dan angka (disarankan + simbol, mis. <code>Pktj@2026</code>)');
+    setItem('syaratPwNip', nipSelf === '' || pw.trim().toLowerCase() !== nipSelf.toLowerCase(), 'Tidak sama dengan NIP');
+}
 function toggleLihatPassword(inputId, btn) {
     var inp = document.getElementById(inputId);
     if (!inp) return;

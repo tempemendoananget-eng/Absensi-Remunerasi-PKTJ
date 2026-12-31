@@ -148,8 +148,8 @@ if (isset($_POST['proses_sanggah'])) {
                 $koneksi,
                 (int)$sg['id_pegawai'],
                 "sg_abs_{$id_sanggah}_Disetujui",
-                "Sanggah Absensi Disetujui ✓",
-                "Pengajuan sanggah absensi tanggal " . date('d/m/Y', strtotime($sg['tanggal_absen'])) . " telah disetujui oleh Admin dan data kehadiran Anda sudah diperbarui.{$cat_sg_txt}",
+                "Sanggah Presensi Disetujui ✓",
+                "Pengajuan sanggah presensi tanggal " . date('d/m/Y', strtotime($sg['tanggal_absen'])) . " telah disetujui oleh Admin dan data kehadiran Anda sudah diperbarui.{$cat_sg_txt}",
                 'success',
                 'sanggah_absensi.php'
             );
@@ -164,8 +164,8 @@ if (isset($_POST['proses_sanggah'])) {
                 $koneksi,
                 (int)$sg['id_pegawai'],
                 "sg_abs_{$id_sanggah}_Ditolak",
-                "Sanggah Absensi Ditolak",
-                "Pengajuan sanggah absensi tanggal " . date('d/m/Y', strtotime($sg['tanggal_absen'])) . " ditolak oleh Admin.{$cat_sg_txt}",
+                "Sanggah Presensi Ditolak",
+                "Pengajuan sanggah presensi tanggal " . date('d/m/Y', strtotime($sg['tanggal_absen'])) . " ditolak oleh Admin.{$cat_sg_txt}",
                 'danger',
                 'sanggah_absensi.php'
             );
@@ -196,7 +196,7 @@ $q_list = mysqli_query($koneksi, "
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pengaturan &amp; Verifikasi Sanggah Absensi - SIAP PKTJ</title>
+    <title>Pengaturan &amp; Verifikasi Sanggah Presensi - SIAP PKTJ</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
         body { background-color: #f4f6f9; font-family: Arial, sans-serif; }
@@ -210,7 +210,7 @@ $q_list = mysqli_query($koneksi, "
         <div class="col-md-10 p-4">
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <div>
-                    <h4 class="fw-bold mb-0">Pengaturan &amp; Verifikasi Sanggah Absensi</h4>
+                    <h4 class="fw-bold mb-0">Pengaturan &amp; Verifikasi Sanggah Presensi</h4>
                     <small class="text-muted">Kelola pengajuan koreksi absensi pegawai akibat kendala jaringan atau lupa melakukan presensi</small>
                 </div>
                 <?php if (!$is_super_admin): ?>

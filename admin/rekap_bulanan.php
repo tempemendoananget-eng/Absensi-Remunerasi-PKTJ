@@ -379,7 +379,7 @@ $q_pegawai = mysqli_query($koneksi, "SELECT p.*, j.nama_jabatan, j.kelas_jabatan
                 </div>
                 <div class="d-flex justify-content-between align-items-end mb-2 flex-wrap gap-2">
                     <div style="font-size: 12px;">
-                        <strong>Toleransi Keterlambatan (Master Absensi):</strong> <?= $toleransi_telat_m; ?> Menit |
+                        <strong>Toleransi Keterlambatan (Master Presensi):</strong> <?= $toleransi_telat_m; ?> Menit |
                         <strong>Jam Kerja (<?= $kat_blu_std; ?>):</strong> <?= substr($jam_masuk_std, 0, 5); ?> - <?= substr($jam_pulang_std, 0, 5); ?> (Jumat: <?= substr($jam_pulang_jum, 0, 5); ?>)
                     </div>
                     <table style="font-size: 13px; font-weight: bold;">

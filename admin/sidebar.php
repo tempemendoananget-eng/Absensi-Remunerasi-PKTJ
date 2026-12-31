@@ -557,7 +557,7 @@ $nama_role_tampil = isset($koneksi) ? getNamaRoleAktif($koneksi) : 'Super Admin'
                 <?php endif; ?>
 
                 <?php if (!isset($koneksi) or bolehAksesMenu($koneksi, 'master_absensi')): ?>
-                    <a href="<?= $base_admin . $link_jam_kerja; ?>" class="sb-menu-link <?= ($halaman_aktif == $link_jam_kerja) ? 'active' : ''; ?>"><i class="bi bi-clock"></i><span>Master Absensi</span></a>
+                    <a href="<?= $base_admin . $link_jam_kerja; ?>" class="sb-menu-link <?= ($halaman_aktif == $link_jam_kerja) ? 'active' : ''; ?>"><i class="bi bi-clock"></i><span>Master Presensi</span></a>
                 <?php endif; ?>
 
                 <?php if (!isset($koneksi) or bolehAksesMenu($koneksi, 'jadwal_shift')): ?>
@@ -655,7 +655,7 @@ $nama_role_tampil = isset($koneksi) ? getNamaRoleAktif($koneksi) : 'Super Admin'
             </button>
             <div id="grupLapBox" class="sb-group-box" data-default-open="<?= $buka_lap ? '1' : '0'; ?>" style="display: <?= $buka_lap ? 'block' : 'none'; ?>;">
                 <?php if (!isset($koneksi) or bolehAksesMenu($koneksi, 'rekap_absensi')): ?>
-                    <a href="<?= $base_admin . $link_rekap; ?>" class="sb-menu-link <?= ($halaman_aktif == $link_rekap) ? 'active' : ''; ?>"><i class="bi bi-clipboard-data"></i><span>Rekap Absensi</span></a>
+                    <a href="<?= $base_admin . $link_rekap; ?>" class="sb-menu-link <?= ($halaman_aktif == $link_rekap) ? 'active' : ''; ?>"><i class="bi bi-clipboard-data"></i><span>Rekap Presensi</span></a>
                 <?php endif; ?>
 
                 <?php if (!isset($koneksi) or bolehAksesMenu($koneksi, 'rekap_blu')): ?>
@@ -680,7 +680,7 @@ $nama_role_tampil = isset($koneksi) ? getNamaRoleAktif($koneksi) : 'Super Admin'
                 <?php endif; ?>
 
                 <?php if (!isset($koneksi) or bolehAksesMenu($koneksi, 'statistik_absensi')): ?>
-                    <a href="<?= $base_admin . $link_statistik; ?>" class="sb-menu-link <?= ($halaman_aktif == $link_statistik) ? 'active' : ''; ?>"><i class="bi bi-bar-chart-line"></i><span>Statistik &amp; Audit Absensi</span></a>
+                    <a href="<?= $base_admin . $link_statistik; ?>" class="sb-menu-link <?= ($halaman_aktif == $link_statistik) ? 'active' : ''; ?>"><i class="bi bi-bar-chart-line"></i><span>Statistik &amp; Audit Presensi</span></a>
                 <?php endif; ?>
 
                 <?php if (!isset($koneksi) or bolehAksesMenu($koneksi, 'radar_anomali')): ?>
@@ -750,11 +750,11 @@ $nama_role_tampil = isset($koneksi) ? getNamaRoleAktif($koneksi) : 'Super Admin'
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body small">
-                <div class="mb-2"><strong>1. Pengaturan Awal:</strong> Atur jam kerja Normal/Ramadhan/Shift di <em>Master Absensi</em>, plotting shift &amp; tanggal merah di <em>Master Jadwal</em>, serta titik koordinat &amp; radius GPS di <em>Master Lokasi</em>.</div>
+                <div class="mb-2"><strong>1. Pengaturan Awal:</strong> Atur jam kerja Normal/Ramadhan/Shift di <em>Master Presensi</em>, plotting shift &amp; tanggal merah di <em>Master Jadwal</em>, serta titik koordinat &amp; radius GPS di <em>Master Lokasi</em>.</div>
                 <div class="mb-2"><strong>2. Operasional Harian:</strong> Proses antrean <em>Tukar Shift</em>, <em>Pengaturan Sanggah</em>, <em>Sanggah Apel &amp; Upacara</em>, <em>Verifikasi Cuti &amp; Dinas</em>, <em>Verifikasi WFH / WFA</em>, <em>WFA / WFH Massal</em> (khusus Reguler), serta <em>Pengumuman &amp; Info</em> pegawai secara berkala.</div>
                 <div class="mb-2"><strong>3. Apel Pagi &amp; Upacara:</strong> Atur mode (<em>Web &amp; Finger</em> / <em>Web</em> / <em>Finger</em>), lokasi kampus wajib, tampilkan <em>QR Dinamis</em>, dan verifikasi sanggah di <em>Sanggah Apel &amp; Upacara</em>.</div>
-                <div class="mb-2"><strong>4. Tutup Buku Bulanan:</strong> Periksa <em>Rekap Absensi</em> &amp; <em>Rekap BLU</em>, input nilai di <em>Input Nilai Kinerja</em>, lalu hitung &amp; arsipkan <em>Remunerasi (SKPK)</em>.</div>
-                <div class="mb-0"><strong>5. Kesiapan Pemeriksaan:</strong> Gunakan <em>Statistik &amp; Audit Absensi</em> serta <em>Radar Anomali &amp; Fake GPS</em> untuk memantau berkas belum verifikasi, anomali GPS, perangkat ganda, dan jejak edit manual.</div>
+                <div class="mb-2"><strong>4. Tutup Buku Bulanan:</strong> Periksa <em>Rekap Presensi</em> &amp; <em>Rekap BLU</em>, input nilai di <em>Input Nilai Kinerja</em>, lalu hitung &amp; arsipkan <em>Remunerasi (SKPK)</em>.</div>
+                <div class="mb-0"><strong>5. Kesiapan Pemeriksaan:</strong> Gunakan <em>Statistik &amp; Audit Presensi</em> serta <em>Radar Anomali &amp; Fake GPS</em> untuk memantau berkas belum verifikasi, anomali GPS, perangkat ganda, dan jejak edit manual.</div>
             </div>
             <div class="modal-footer py-2">
                 <button type="button" class="btn btn-primary btn-sm px-4 fw-semibold" data-bs-dismiss="modal">Tutup</button>

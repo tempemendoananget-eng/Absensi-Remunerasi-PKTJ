@@ -178,7 +178,7 @@ $q_riwayat = mysqli_query($koneksi, "
                                     </div>
                                 </div>
                                 <small class="text-muted d-block mt-1">
-                                    Hari kerja dalam rentang tanggal ini (di luar akhir pekan &amp; libur nasional) otomatis masuk ke Rekap Absensi setelah disetujui Admin.
+                                    Hari kerja dalam rentang tanggal ini (di luar akhir pekan &amp; libur nasional) otomatis masuk ke Rekap Presensi setelah disetujui Admin.
                                 </small>
                             </div>
                         </div>

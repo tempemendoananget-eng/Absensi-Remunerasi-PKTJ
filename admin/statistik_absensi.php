@@ -496,7 +496,7 @@ if ($is_excel) {
     <meta charset="UTF-8">
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Statistik &amp; Audit Absensi - SIAP PKTJ</title>
+    <title>Statistik &amp; Audit Presensi - SIAP PKTJ</title>
     <?php if (!$is_excel) { ?>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -528,7 +528,7 @@ if ($is_excel) {
             <?php if (!$is_excel) { ?>
             <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2 no-print">
                 <div>
-                    <h4 class="fw-bold mb-1"><i class="bi bi-bar-chart-line-fill text-primary me-2"></i>Statistik &amp; Audit Absensi (Bulanan / Tahunan)</h4>
+                    <h4 class="fw-bold mb-1"><i class="bi bi-bar-chart-line-fill text-primary me-2"></i>Statistik &amp; Audit Presensi (Bulanan / Tahunan)</h4>
                     <small class="text-muted">Laporan kinerja kehadiran, tren kedisiplinan, dan kelengkapan bukti pemeriksaan (Itjen / BPK / BPKP).</small>
                 </div>
                 <div class="d-flex flex-wrap gap-2">

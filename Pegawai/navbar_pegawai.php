@@ -368,13 +368,13 @@ foreach ($pgw_notif_items as $ni) {
             <i class="bi bi-calendar2-plus"></i><span>Pengajuan WFH/Cuti</span>
         </a>
         <a href="riwayat_absensi.php" class="pgw-nav-item <?= ($pgw_page === 'riwayat_absensi.php') ? 'active' : ''; ?>">
-            <i class="bi bi-calendar-check"></i><span>Daftar Absensi</span>
+            <i class="bi bi-calendar-check"></i><span>Daftar Presensi</span>
         </a>
         <a href="apel_upacara.php" class="pgw-nav-item <?= ($pgw_page === 'apel_upacara.php') ? 'active' : ''; ?>">
             <i class="bi bi-flag"></i><span>Apel &amp; Upacara</span>
         </a>
         <a href="sanggah_absensi.php" class="pgw-nav-item <?= ($pgw_page === 'sanggah_absensi.php') ? 'active' : ''; ?>">
-            <i class="bi bi-chat-square-text"></i><span>Sanggah Absensi Harian</span>
+            <i class="bi bi-chat-square-text"></i><span>Sanggah Presensi Harian</span>
         </a>
         <a href="remunerasi.php" class="pgw-nav-item <?= ($pgw_page === 'remunerasi.php') ? 'active' : ''; ?>">
             <i class="bi bi-cash-coin"></i><span>Rincian Remunerasi (P2)</span>
@@ -419,7 +419,7 @@ foreach ($pgw_notif_items as $ni) {
                 'data_jabatan'        => ['data_jabatan.php', 'Data Jabatan', 'bi-briefcase'],
                 'data_pegawai'        => ['data_pegawai.php', 'Data Pegawai', 'bi-people'],
                 'unit_kerja'          => ['unit_kerja.php', 'Struktur Unit Kerja', 'bi-diagram-3'],
-                'master_absensi'      => ['master_absensi.php', 'Master Absensi', 'bi-clock'],
+                'master_absensi'      => ['master_absensi.php', 'Master Presensi', 'bi-clock'],
                 'jadwal_shift'        => ['master_jadwal.php', 'Master Jadwal', 'bi-calendar-week'],
                 'lokasi_absen'        => ['master_lokasi.php', 'Master Lokasi', 'bi-geo-alt'],
                 'mesin_fingerspot'    => ['fingerspot.php', 'Mesin Fingerspot', 'bi-fingerprint'],
@@ -430,7 +430,7 @@ foreach ($pgw_notif_items as $ni) {
                 'verifikasi_wfh_wfa'  => ['verifikasi_wfh_wfa.php', 'Rekap & Verifikasi WFH/WFA', 'bi-laptop'],
                 'wfa_massal'          => ['wfa_massal.php', 'WFA / WFH Massal', 'bi-globe-asia-australia'],
                 'pengumuman'          => ['pengumuman.php', 'Kelola Pengumuman', 'bi-megaphone'],
-                'rekap_absensi'       => ['rekap_absensi.php', 'Rekap Absensi', 'bi-clipboard-data'],
+                'rekap_absensi'       => ['rekap_absensi.php', 'Rekap Presensi', 'bi-clipboard-data'],
                 'rekap_blu'           => ['rekap_bulanan.php', 'Rekap Kehadiran BLU', 'bi-file-earmark-spreadsheet'],
                 'rekap_apel'          => ['rekap_apel_upacara.php', 'Rekap Apel & Upacara', 'bi-flag'],
                 'input_nilai_kinerja' => ['input_nilai_kinerja.php', 'Input Nilai Kinerja', 'bi-graph-up-arrow'],
@@ -480,7 +480,7 @@ foreach ($pgw_notif_items as $ni) {
     </a>
     <a href="riwayat_absensi.php" class="<?= ($pgw_page === 'riwayat_absensi.php') ? 'active' : ''; ?>">
         <i class="bi <?= ($pgw_page === 'riwayat_absensi.php') ? 'bi-calendar-check-fill' : 'bi-calendar-check'; ?>"></i>
-        <span>Absensi</span>
+        <span>Presensi</span>
     </a>
     <a href="apel_upacara.php" class="<?= ($pgw_page === 'apel_upacara.php') ? 'active' : ''; ?>">
         <i class="bi <?= ($pgw_page === 'apel_upacara.php') ? 'bi-flag-fill' : 'bi-flag'; ?>"></i>
@@ -534,24 +534,24 @@ foreach ($pgw_notif_items as $ni) {
             </div>
             <div class="modal-body small">
                 <div class="mb-3">
-                    <div class="fw-bold text-primary"><i class="bi bi-1-circle-fill me-1"></i>Absen Harian WFO (Beranda)</div>
-                    <div class="text-muted">Gunakan formulir utama di <strong>Beranda</strong> untuk absen Masuk &amp; Pulang <strong>WFO — Hadir di Kampus</strong> (kamera wajah + GPS kampus). Untuk pegawai <strong>Shift</strong>, jadwal shift dan absen pulang lintas hari terbaca otomatis.</div>
+                    <div class="fw-bold text-primary"><i class="bi bi-1-circle-fill me-1"></i>Presensi Harian WFO (Beranda)</div>
+                    <div class="text-muted">Gunakan formulir utama di <strong>Beranda</strong> untuk presensi Masuk &amp; Pulang <strong>WFO — Hadir di Kampus</strong> (kamera wajah + GPS kampus). Untuk pegawai <strong>Shift</strong>, jadwal shift dan presensi pulang lintas hari terbaca otomatis.</div>
                 </div>
                 <div class="mb-3">
                     <div class="fw-bold text-primary"><i class="bi bi-2-circle-fill me-1"></i>Pengajuan WFH/WFA, Cuti &amp; Dinas (Jauh-Jauh Hari)</div>
-                    <div class="text-muted">Buka menu <strong>Pengajuan WFH/Cuti</strong> di sidebar untuk mengajukan <em>WFH, WFA, Dinas Luar, Dinas Dalam, Izin, Sakit, atau Cuti</em> kapan saja beserta lampiran data dukung. Khusus <strong>WFH / WFA</strong>, setelah disetujui Admin Anda tetap melakukan Absen Masuk &amp; Pulang di Beranda, lalu mengisi <strong>Laporan Harian (Google Drive)</strong> di menu <em>Daftar Absensi</em> (tersedia opsi <strong>Simpan Draft</strong> &amp; <strong>Kirim &amp; Kunci Final</strong>).</div>
+                    <div class="text-muted">Buka menu <strong>Pengajuan WFH/Cuti</strong> di sidebar untuk mengajukan <em>WFH, WFA, Dinas Luar, Dinas Dalam, Izin, Sakit, atau Cuti</em> kapan saja beserta lampiran data dukung. Khusus <strong>WFH / WFA</strong>, setelah disetujui Admin Anda tetap melakukan Presensi Masuk &amp; Pulang di Beranda, lalu mengisi <strong>Laporan Harian (Google Drive)</strong> di menu <em>Daftar Presensi</em> (tersedia opsi <strong>Simpan Draft</strong> &amp; <strong>Kirim &amp; Kunci Final</strong>).</div>
                 </div>
                 <div class="mb-3">
-                    <div class="fw-bold text-primary"><i class="bi bi-3-circle-fill me-1"></i>Absen Apel Pagi &amp; Upacara</div>
+                    <div class="fw-bold text-primary"><i class="bi bi-3-circle-fill me-1"></i>Presensi Apel Pagi &amp; Upacara</div>
                     <div class="text-muted">Buka menu <strong>Apel &amp; Upacara</strong> lalu klik <strong>Scan QR Apel</strong> pada lokasi pelaksanaan (dilengkapi foto langsung di lapangan &amp; GPS kampus; tersedia opsi <em>Scan QR via Kamera Bawaan HP</em>), atau gunakan tombol <strong>Izin / Tugas</strong> jika berhalangan.</div>
                 </div>
                 <div class="mb-3">
-                    <div class="fw-bold text-primary"><i class="bi bi-4-circle-fill me-1"></i>Kendala / Lupa Absen (Sanggah)</div>
-                    <div class="text-muted">Untuk kendala absensi harian ajukan lewat menu <strong>Sanggah Absensi Harian</strong>. Untuk kendala/lupa absen Apel atau Upacara ajukan lewat <strong>Apel &amp; Upacara &rarr; Form Pengajuan Sanggah Apel / Upacara</strong> disertai bukti pendukung.</div>
+                    <div class="fw-bold text-primary"><i class="bi bi-4-circle-fill me-1"></i>Kendala / Lupa Presensi (Sanggah)</div>
+                    <div class="text-muted">Untuk kendala presensi harian ajukan lewat menu <strong>Sanggah Presensi Harian</strong>. Untuk kendala/lupa presensi Apel atau Upacara ajukan lewat <strong>Apel &amp; Upacara &rarr; Form Pengajuan Sanggah Apel / Upacara</strong> disertai bukti pendukung.</div>
                 </div>
                 <div class="mb-3">
                     <div class="fw-bold text-primary"><i class="bi bi-5-circle-fill me-1"></i>Cek Jam Kerja &amp; Rincian Remunerasi (P2)</div>
-                    <div class="text-muted">Buka menu <strong>Daftar Absensi</strong> untuk melihat rekap log kehadiran harian &amp; total jam kerja, serta menu <strong>Rincian Remunerasi (P2)</strong> untuk memantau nilai kinerja, unsur pengurang, dan capaian akhir P2 Anda.</div>
+                    <div class="text-muted">Buka menu <strong>Daftar Presensi</strong> untuk melihat rekap log kehadiran harian &amp; total jam kerja, serta menu <strong>Rincian Remunerasi (P2)</strong> untuk memantau nilai kinerja, unsur pengurang, dan capaian akhir P2 Anda.</div>
                 </div>
                 <div class="mb-0">
                     <div class="fw-bold text-primary"><i class="bi bi-6-circle-fill me-1"></i>Pengumuman &amp; Informasi Resmi</div>

@@ -116,7 +116,7 @@ $log_hari_ini = mysqli_query($koneksi, "SELECT a.*, p.nip, p.nama, p.tipe_kerja,
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
             <div>
                 <h4 class="fw-bold mb-0 text-dark">Dashboard Administrator</h4>
-                <small class="text-muted">SIAP (Sistem Informasi Administrasi Presensi Pegawai PKTJ) &mdash; <?= date('l, d F Y'); ?></small>
+                <small class="text-muted">SIAP (Sistem Informasi Administrasi Presensi) Pegawai PKTJ &mdash; <?= date('l, d F Y'); ?></small>
             </div>
             <div class="d-flex flex-wrap gap-2 align-items-center">
                 <?php if (getKodeRoleAktif($koneksi) === 'pimpinan'): ?>
@@ -208,7 +208,7 @@ $log_hari_ini = mysqli_query($koneksi, "SELECT a.*, p.nip, p.nama, p.tipe_kerja,
             bolehAksesMenu($koneksi, 'radar_anomali')
         );
         $pintasan_pantau = [
-            ['rekap_absensi', 'rekap_absensi.php', 'Rekap Absensi', 'bi-clipboard-data text-primary'],
+            ['rekap_absensi', 'rekap_absensi.php', 'Rekap Presensi', 'bi-clipboard-data text-primary'],
             ['rekap_blu', 'rekap_bulanan.php', 'Rekap BLU', 'bi-file-earmark-spreadsheet text-success'],
             ['remunerasi', 'remunerasi.php', 'Remunerasi (SKPK)', 'bi-cash-coin text-warning'],
             ['rekap_apel', 'rekap_apel_upacara.php', 'Apel &amp; Upacara', 'bi-flag text-info'],
@@ -254,7 +254,7 @@ $log_hari_ini = mysqli_query($koneksi, "SELECT a.*, p.nip, p.nama, p.tipe_kerja,
                             <?php if (bolehAksesMenu($koneksi, 'sanggah_absensi')): ?>
                             <div class="col-6 col-md-4">
                                 <a href="sanggah_absensi.php" class="text-decoration-none d-block p-2 rounded-3 border bg-light h-100">
-                                    <div class="small text-muted">Sanggah Absensi</div>
+                                    <div class="small text-muted">Sanggah Presensi</div>
                                     <div class="fw-bold fs-5 <?= $total_sanggah_pending > 0 ? 'text-warning' : 'text-success'; ?>"><?= $total_sanggah_pending; ?></div>
                                 </a>
                             </div>
@@ -317,7 +317,7 @@ $log_hari_ini = mysqli_query($koneksi, "SELECT a.*, p.nip, p.nama, p.tipe_kerja,
                     <div class="card-body py-2 px-3 small">
                         <ol class="mb-0 ps-3 lh-lg">
                             <li>Selesaikan <?= $tautanMenu('verifikasi_berkas', 'verifikasi_absensi.php', 'Verifikasi Berkas'); ?>, <?= $tautanMenu('verifikasi_wfh_wfa', 'verifikasi_wfh_wfa.php', 'WFH/WFA'); ?> &amp; <?= $tautanMenu('sanggah_absensi', 'sanggah_absensi.php', 'Sanggah'); ?>.</li>
-                            <li>Cek <?= $tautanMenu('rekap_absensi', 'rekap_absensi.php', 'Rekap Absensi'); ?> &amp; <?= $tautanMenu('rekap_blu', 'rekap_bulanan.php', 'Rekap BLU'); ?>.</li>
+                            <li>Cek <?= $tautanMenu('rekap_absensi', 'rekap_absensi.php', 'Rekap Presensi'); ?> &amp; <?= $tautanMenu('rekap_blu', 'rekap_bulanan.php', 'Rekap BLU'); ?>.</li>
                             <li>Tinjau <?= $tautanMenu('rekap_apel', 'rekap_apel_upacara.php', 'Apel &amp; Upacara'); ?> + <?= $tautanMenu('input_nilai_kinerja', 'input_nilai_kinerja.php', 'Nilai Kinerja'); ?>.</li>
                             <li>Hitung &amp; Arsipkan <?= $tautanMenu('remunerasi', 'remunerasi.php', 'Remunerasi (SKPK)'); ?>.</li>
                             <li>Cek kesiapan pemeriksaan di <?= $tautanMenu('statistik_absensi', 'statistik_absensi.php', 'Statistik &amp; Audit'); ?>.</li>

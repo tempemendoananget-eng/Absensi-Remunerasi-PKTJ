@@ -164,7 +164,7 @@ if (isset($_SESSION['flash_sukses_ma'])) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Master Absensi & Jam Kerja - SIAP PKTJ</title>
+    <title>Master Presensi &amp; Jam Kerja - SIAP PKTJ</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
 </head>
@@ -177,7 +177,7 @@ if (isset($_SESSION['flash_sukses_ma'])) {
         <div class="col-md-10 p-4">
             <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
                 <div>
-                    <h3 class="mb-0 fw-bold">Master Absensi &amp; Pengaturan Jam Kerja</h3>
+                    <h3 class="mb-0 fw-bold">Master Presensi &amp; Pengaturan Jam Kerja</h3>
                     <small class="text-muted">SIAP PKTJ &bull; Atur standar jam masuk, jam pulang, toleransi keterlambatan, &amp; shift lintas hari</small>
                 </div>
                 <a href="master_jadwal.php" class="btn btn-warning text-dark fw-bold btn-sm">

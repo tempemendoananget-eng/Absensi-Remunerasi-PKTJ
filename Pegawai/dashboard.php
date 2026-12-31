@@ -1172,7 +1172,7 @@ $peng_beranda = array_slice(array_values(array_filter($peng_beranda_all, fn($pb)
                                 <div class="mb-3">
                                     <label class="form-label fw-semibold d-flex justify-content-between align-items-center">
                                         <span>Status Kehadiran</span>
-                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle fw-normal">Absen Harian Kampus</span>
+                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle fw-normal">Presensi Harian Kampus</span>
                                     </label>
                                     <input type="hidden" name="status_kerja" id="status_kerja" value="WFO">
                                     <input type="text" class="form-control bg-light fw-semibold" value="WFO — Hadir di Kampus" readonly>
@@ -1643,7 +1643,7 @@ $peng_beranda = array_slice(array_values(array_filter($peng_beranda_all, fn($pb)
 
             <div class="card card-modern">
                 <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center rounded-top-4 border-bottom">
-                    <span class="fw-bold"><i class="bi bi-clock-history me-1 text-primary"></i>Riwayat Absensi Terakhir</span>
+                    <span class="fw-bold"><i class="bi bi-clock-history me-1 text-primary"></i>Riwayat Presensi Terakhir</span>
                     <div class="d-flex gap-1">
                         <a href="riwayat_absensi.php" class="btn btn-outline-primary btn-sm rounded-pill px-3">Lihat Semua</a>
                         <button type="button" class="btn btn-light btn-sm rounded-pill border px-2 d-md-none" data-bs-toggle="collapse" data-bs-target="#collapseRiwayatDash" aria-expanded="false">

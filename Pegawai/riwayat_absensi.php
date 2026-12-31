@@ -551,7 +551,7 @@ $persen_p2_bln = round($rem_detail['pot_terlambat'] + $rem_detail['pot_disiplin_
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= $halaman_remunerasi_only ? 'Rincian Remunerasi (SKPK / P2)' : 'Daftar Absensi Saya'; ?> - SIAP PKTJ</title>
+    <title><?= $halaman_remunerasi_only ? 'Rincian Remunerasi (SKPK / P2)' : 'Daftar Presensi Saya'; ?> - SIAP PKTJ</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
 </head>
 <body>
@@ -585,7 +585,7 @@ $persen_p2_bln = round($rem_detail['pot_terlambat'] + $rem_detail['pot_disiplin_
             <button type="submit" class="btn btn-primary btn-sm fw-bold px-3">Tampilkan</button>
             <?php if ($halaman_remunerasi_only): ?>
                 <a href="riwayat_absensi.php?bulan=<?= urlencode($bulan); ?>&tahun=<?= urlencode((string)$tahun); ?>" class="btn btn-outline-secondary btn-sm">
-                    <i class="bi bi-calendar-check me-1"></i>Daftar Absensi
+                    <i class="bi bi-calendar-check me-1"></i>Daftar Presensi
                 </a>
             <?php else: ?>
                 <a href="remunerasi.php?bulan=<?= urlencode($bulan); ?>&tahun=<?= urlencode((string)$tahun); ?>" class="btn btn-outline-primary btn-sm fw-semibold">
@@ -763,7 +763,7 @@ $persen_p2_bln = round($rem_detail['pot_terlambat'] + $rem_detail['pot_disiplin_
     <!-- Tabel Daftar Absensi Lengkap 1 Bulan -->
     <div class="card border-0 shadow-sm">
         <div class="card-header bg-white fw-bold">
-            Riwayat Absensi Bulan <?= $nama_bulan[$bulan] ?? $bulan; ?> <?= htmlspecialchars((string)$tahun); ?>
+            Riwayat Presensi Bulan <?= $nama_bulan[$bulan] ?? $bulan; ?> <?= htmlspecialchars((string)$tahun); ?>
         </div>
         <div class="card-body">
             <div class="table-responsive">

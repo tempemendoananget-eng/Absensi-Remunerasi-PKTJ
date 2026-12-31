@@ -812,7 +812,7 @@ $daftar_pegawai = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nama, p.nip, p.
     <meta charset="UTF-8">
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Rekap Absensi Pegawai - SIAP PKTJ</title>
+    <title>Rekap Presensi Pegawai - SIAP PKTJ</title>
     <?php if (!$is_excel) { ?>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <?php } else { ?>
@@ -923,7 +923,7 @@ $daftar_pegawai = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nama, p.nip, p.
         <div class="<?= $is_excel ? 'col-12' : 'col-md-10 p-4'; ?>" style="min-width: 0;">
             <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
                 <div>
-                    <h4 class="fw-bold mb-0">Rekapitulasi Absensi Pegawai</h4>
+                    <h4 class="fw-bold mb-0">Rekapitulasi Presensi Pegawai</h4>
                     <small class="text-muted">
                         Periode: <strong><?= $periode_teks; ?></strong> |
                         Pegawai: <strong><?= htmlspecialchars($nama_pegawai_terpilih); ?></strong> |

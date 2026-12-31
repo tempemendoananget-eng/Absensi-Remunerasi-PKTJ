@@ -309,6 +309,21 @@ if ($q_jad) {
     }
 }
 
+// Daftar jadwal untuk Form Sanggah: utamakan periode terpilih, jika kosong tampilkan jadwal 60 hari terakhir
+$jadwal_sanggah_opts = $jadwal_list;
+$sanggah_dari_periode_lain = false;
+if (empty($jadwal_sanggah_opts)) {
+    $q_jad_rec = @mysqli_query($koneksi, "SELECT * FROM jadwal_apel_upacara WHERE tanggal >= DATE_SUB('$tanggal_hari_ini', INTERVAL 60 DAY) ORDER BY tanggal DESC, id_jadwal DESC LIMIT 15");
+    if ($q_jad_rec) {
+        while ($rjr = mysqli_fetch_assoc($q_jad_rec)) {
+            $jadwal_sanggah_opts[] = $rjr;
+        }
+        if (!empty($jadwal_sanggah_opts)) {
+            $sanggah_dari_periode_lain = true;
+        }
+    }
+}
+
 // Cek jadwal Libur Shift pegawai pada tanggal-tanggal tersebut
 $map_libur_shift_pgw = [];
 $q_ls1 = @mysqli_query($koneksi, "SELECT tanggal FROM jadwal_shift_pegawai WHERE id_pegawai='$id_pegawai' AND is_libur=1 AND tanggal LIKE '$periode_esc%'");
@@ -634,21 +649,32 @@ if ($q_rsg) {
                     <i class="bi bi-exclamation-triangle-fill me-1"></i> Form Pengajuan Sanggah Apel / Upacara
                 </div>
                 <div class="card-body">
-                    <?php if (empty($jadwal_list)): ?>
-                        <div class="text-muted small">Belum ada jadwal Apel/Upacara pada periode <?= htmlspecialchars($periode); ?> untuk disanggah.</div>
-                    <?php elseif ($is_tubel): ?>
+                    <?php if ($is_tubel): ?>
                         <div class="alert alert-info small mb-0">Pegawai dengan status Tugas Belajar bebas dari kewajiban absensi Apel &amp; Upacara.</div>
                     <?php else: ?>
+                        <?php if (empty($jadwal_list) && $sanggah_dari_periode_lain): ?>
+                            <div class="alert alert-info py-2 px-3 small mb-3">
+                                <i class="bi bi-info-circle me-1"></i>Belum ada jadwal Apel/Upacara di periode <b><?= htmlspecialchars($periode); ?></b>. Menampilkan jadwal Apel/Upacara terbaru yang dapat disanggah:
+                            </div>
+                        <?php elseif (empty($jadwal_sanggah_opts)): ?>
+                            <div class="alert alert-light border py-2 px-3 small text-muted mb-3">
+                                <i class="bi bi-info-circle me-1"></i>Belum ada jadwal Apel/Upacara yang diterbitkan Admin pada periode <b><?= htmlspecialchars($periode); ?></b>. Pilihan jadwal akan otomatis terisi setelah Admin menjadwalkan Apel/Upacara.
+                            </div>
+                        <?php endif; ?>
                         <form method="POST" enctype="multipart/form-data">
                             <input type="hidden" name="periode" value="<?= htmlspecialchars($periode); ?>">
                             <div class="mb-3">
                                 <label class="form-label small fw-bold">Pilih Jadwal Apel / Upacara <span class="text-danger">*</span></label>
                                 <select name="id_jadwal_sanggah" id="selectJadwalSanggah" class="form-select form-select-sm" required>
-                                    <?php foreach ($jadwal_list as $j_opt): ?>
-                                        <option value="<?= (int)$j_opt['id_jadwal']; ?>">
-                                            <?= date('d/m/Y', strtotime($j_opt['tanggal'])); ?> &mdash; <?= htmlspecialchars($j_opt['jenis']); ?> (<?= htmlspecialchars($j_opt['keterangan'] ?: 'Jadwal'); ?>)
-                                        </option>
-                                    <?php endforeach; ?>
+                                    <?php if (empty($jadwal_sanggah_opts)): ?>
+                                        <option value="">-- Belum ada jadwal Apel / Upacara --</option>
+                                    <?php else: ?>
+                                        <?php foreach ($jadwal_sanggah_opts as $j_opt): ?>
+                                            <option value="<?= (int)$j_opt['id_jadwal']; ?>">
+                                                <?= date('d/m/Y', strtotime($j_opt['tanggal'])); ?> &mdash; <?= htmlspecialchars($j_opt['jenis']); ?> (<?= htmlspecialchars($j_opt['keterangan'] ?: 'Jadwal'); ?>)
+                                            </option>
+                                        <?php endforeach; ?>
+                                    <?php endif; ?>
                                 </select>
                             </div>
                             <div class="mb-3">

@@ -385,7 +385,9 @@ foreach ($jadwal_list as $j) {
     ];
 }
 
-$pot_persen = $is_tubel ? 0.00 : round(($jml_absen_apel * 0.50) + ($jml_absen_upacara * 1.00), 2);
+include_once '../config/tarif_potongan.php';
+$tarif_p2_ap = getTarifPotonganP2($koneksi);
+$pot_persen = $is_tubel ? 0.00 : round(($jml_absen_apel * $tarif_p2_ap['apel']) + ($jml_absen_upacara * $tarif_p2_ap['upacara']), 2);
 
 // Ambil Riwayat Sanggah Apel & Upacara Pegawai pada periode terpilih
 $riwayat_sanggah_au = [];

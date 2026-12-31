@@ -3,8 +3,14 @@ session_start();
 include '../config/koneksi.php';
 include '../config/akses_role.php';
 include '../config/apel_upacara_helper.php';
+include '../config/tarif_potongan.php';
 
 wajibAksesMenu($koneksi, 'remunerasi');
+$tarif_p2    = getTarifPotonganP2($koneksi);
+$trf_telat   = $tarif_p2['telat_jam'];
+$trf_tk      = $tarif_p2['tk_hari'];
+$trf_apel    = $tarif_p2['apel'];
+$trf_upacara = $tarif_p2['upacara'];
 $is_super_admin = isSuperAdmin($koneksi);
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$is_super_admin) {
     if (isset($_POST['ajax_simpan_baris']) || isset($_POST['ajax_simpan_remun'])) {
@@ -145,6 +151,30 @@ $cfg = ($q_cek_arsip and mysqli_num_rows($q_cek_arsip) > 0) ? mysqli_fetch_assoc
 ];
 $is_period_archived = (($cfg['status_arsip'] ?? 'Draft') === 'Diarsipkan');
 $is_archived = $is_period_archived || !$is_super_admin;
+
+// Simpan Pengaturan Tarif Potongan P2 (%) Dinamis (berlaku ke seluruh rekap & portal pegawai)
+if (isset($_POST['simpan_tarif_potongan'])) {
+    $new_trf_telat = min(100, max(0, (float)str_replace(',', '.', $_POST['tarif_pot_telat_jam'] ?? '0.50')));
+    $new_trf_tk    = min(100, max(0, (float)str_replace(',', '.', $_POST['tarif_pot_tk_hari'] ?? '4.50')));
+    $new_trf_apel  = min(100, max(0, (float)str_replace(',', '.', $_POST['tarif_pot_apel'] ?? '0.50')));
+    $new_trf_upc   = min(100, max(0, (float)str_replace(',', '.', $_POST['tarif_pot_upacara'] ?? '1.00')));
+
+    $cek_row_tf = mysqli_query($koneksi, "SELECT id FROM pengaturan WHERE id=1 LIMIT 1");
+    if ($cek_row_tf && mysqli_num_rows($cek_row_tf) > 0) {
+        mysqli_query($koneksi, "UPDATE pengaturan SET
+            tarif_pot_telat_jam='$new_trf_telat',
+            tarif_pot_tk_hari='$new_trf_tk',
+            tarif_pot_apel='$new_trf_apel',
+            tarif_pot_upacara='$new_trf_upc'
+            WHERE id=1");
+    } else {
+        mysqli_query($koneksi, "INSERT INTO pengaturan (id, tarif_pot_telat_jam, tarif_pot_tk_hari, tarif_pot_apel, tarif_pot_upacara)
+            VALUES (1, '$new_trf_telat', '$new_trf_tk', '$new_trf_apel', '$new_trf_upc')");
+    }
+    $_SESSION['flash_sukses'] = "Pengaturan tarif potongan P2 berhasil diperbarui (Telat/PC: <b>" . number_format($new_trf_telat, 2, ',', '.') . "%/jam</b>, TK: <b>" . number_format($new_trf_tk, 2, ',', '.') . "%/hr</b>, Apel: <b>" . number_format($new_trf_apel, 2, ',', '.') . "%</b>, Upacara: <b>" . number_format($new_trf_upc, 2, ',', '.') . "%</b>). Seluruh menu otomatis menyesuaikan.";
+    header("Location: remunerasi.php?periode=" . urlencode($periode));
+    exit;
+}
 
 // Simpan Settingan Bobot Pedoman per Status Pegawai (PNS = 100%, PPPK = 20%, dll.)
 if (isset($_POST['simpan_setting_bobot']) && !$is_archived) {
@@ -357,7 +387,7 @@ if (isset($_POST['import_csv_skpk']) && !$is_archived) {
                     $j_ap  = max(0, (int)($data[$idx_ap] ?? 0));
                     $j_up  = max(0, (int)($data[$idx_up] ?? 0));
                     $j_tot = $j_ap + $j_up;
-                    $p_au  = round(($j_ap * 0.50) + ($j_up * 1.00), 2);
+                    $p_au  = round(($j_ap * $trf_apel) + ($j_up * $trf_upacara), 2);
                     $b_ped = isset($data[$idx_bob]) && $data[$idx_bob] !== ''
                         ? min(100, max(0, (float)str_replace(',', '.', $data[$idx_bob])))
                         : $b_def;
@@ -436,7 +466,7 @@ if (isset($_POST['ajax_autosave_skpk']) && !$is_archived) {
     $j_ap  = max(0, (int)($_POST['absen_apel'] ?? 0));
     $j_up  = max(0, (int)($_POST['absen_upacara'] ?? 0));
     $j_tot = $j_ap + $j_up;
-    $p_au  = round(($j_ap * 0.50) + ($j_up * 1.00), 2);
+    $p_au  = round(($j_ap * $trf_apel) + ($j_up * $trf_upacara), 2);
     $b_ped = min(100, max(0, (float)($_POST['bobot_pedoman_periode'] ?? 100)));
 
     mysqli_query($koneksi, "INSERT INTO penilaian_remunerasi_pegawai 
@@ -471,7 +501,7 @@ if (isset($_POST['simpan_nilai_skpk']) && !$is_archived) {
         $j_ap  = max(0, (int)($apel_arr[$id_peg_raw] ?? 0));
         $j_up  = max(0, (int)($upc_arr[$id_peg_raw] ?? 0));
         $j_tot = $j_ap + $j_up;
-        $p_au  = round(($j_ap * 0.50) + ($j_up * 1.00), 2);
+        $p_au  = round(($j_ap * $trf_apel) + ($j_up * $trf_upacara), 2);
         $b_ped = min(100, max(0, (float)($bobot_arr[$id_peg_raw] ?? 100)));
 
         mysqli_query($koneksi, "INSERT INTO penilaian_remunerasi_pegawai 
@@ -661,7 +691,7 @@ if ($is_period_archived) {
             $tk = $is_tubel ? 0 : max(0, $hari_kerja_standar - ($h_total + $cuti + $sakit));
 
             $jam_terlambat = ($is_tubel || $detik_telat_pc <= 0) ? 0 : (int)ceil($detik_telat_pc / 3600);
-            $pot_terlambat = $is_tubel ? 0.00 : round(($jam_terlambat * 0.50) + ($tk * 4.50), 2);
+            $pot_terlambat = $is_tubel ? 0.00 : round(($jam_terlambat * $trf_telat) + ($tk * $trf_tk), 2);
 
             $saved = $nilai_map[$id_p] ?? null;
 
@@ -699,7 +729,7 @@ if ($is_period_archived) {
             $bobot_default_status = getBobotDefaultByStatus($st_kep, $bobot_def_pns, $bobot_def_cpns, $bobot_def_pppk, $bobot_def_blu);
             $nilai_kinerja     = $is_tubel ? 100.00 : ($saved ? (float)$saved['nilai_kinerja'] : 0.00);
             $pot_disiplin_cuti = $is_tubel ? 0.00   : ($saved ? (float)$saved['pot_disiplin_cuti'] : 0.00);
-            $pot_apel_upacara  = $is_tubel ? 0.00   : round(($absen_apel * 0.50) + ($absen_upacara * 1.00), 2);
+            $pot_apel_upacara  = $is_tubel ? 0.00   : round(($absen_apel * $trf_apel) + ($absen_upacara * $trf_upacara), 2);
             $bobot_pedoman     = $is_tubel ? 100.00 : (($saved && $saved['bobot_pedoman_periode'] !== null) ? (float)$saved['bobot_pedoman_periode'] : $bobot_default_status);
 
             $total_pengurang   = $pot_terlambat + $pot_disiplin_cuti + $pot_apel_upacara;
@@ -1083,6 +1113,44 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                         </div>
                     </div>
                 </div>
+                <!-- Langkah 5: Pengaturan Tarif Potongan P2 (%) Dinamis -->
+                <div class="col-12">
+                    <div class="card border-0 shadow-sm rounded-3 border-start border-4 border-danger">
+                        <div class="card-header bg-white fw-bold d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
+                            <span class="d-flex align-items-center gap-2">
+                                <span class="step-badge bg-danger text-white">5</span>
+                                <span>Pengaturan Tarif Potongan P2 (%) — Berlaku Otomatis ke Seluruh Menu</span>
+                            </span>
+                            <small class="text-muted fw-normal">Arsip SKPK bulan lalu yang sudah dikunci tidak ikut berubah</small>
+                        </div>
+                        <div class="card-body py-2 px-3">
+                            <form method="POST" class="row g-2 align-items-end">
+                                <input type="hidden" name="periode" value="<?= htmlspecialchars($periode); ?>">
+                                <div class="col-6 col-md-3 col-xl-2">
+                                    <label class="form-label small fw-bold mb-0">Telat / Pulang Cepat (%/jam)</label>
+                                    <input type="number" step="0.01" min="0" max="100" name="tarif_pot_telat_jam" class="form-control form-control-sm text-center fw-bold" value="<?= number_format($trf_telat, 2, '.', ''); ?>" required>
+                                </div>
+                                <div class="col-6 col-md-3 col-xl-2">
+                                    <label class="form-label small fw-bold mb-0 text-danger">Tanpa Keterangan / TK (%/hr)</label>
+                                    <input type="number" step="0.01" min="0" max="100" name="tarif_pot_tk_hari" class="form-control form-control-sm text-center fw-bold border-danger" value="<?= number_format($trf_tk, 2, '.', ''); ?>" required>
+                                </div>
+                                <div class="col-6 col-md-3 col-xl-2">
+                                    <label class="form-label small fw-bold mb-0">Tidak Ikut Apel (%)</label>
+                                    <input type="number" step="0.01" min="0" max="100" name="tarif_pot_apel" class="form-control form-control-sm text-center fw-bold" value="<?= number_format($trf_apel, 2, '.', ''); ?>" required>
+                                </div>
+                                <div class="col-6 col-md-3 col-xl-2">
+                                    <label class="form-label small fw-bold mb-0">Tidak Ikut Upacara (%)</label>
+                                    <input type="number" step="0.01" min="0" max="100" name="tarif_pot_upacara" class="form-control form-control-sm text-center fw-bold" value="<?= number_format($trf_upacara, 2, '.', ''); ?>" required>
+                                </div>
+                                <div class="col-12 col-xl-4">
+                                    <button type="submit" name="simpan_tarif_potongan" class="btn btn-danger btn-sm w-100 fw-bold">
+                                        <i class="bi bi-save me-1"></i>Simpan Tarif Potongan P2
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
             </div>
             </div>
             <?php } ?>
@@ -1356,7 +1424,7 @@ function hitungUlangBaris(tr) {
     const jUpc   = inpUpc ? (parseInt(inpUpc.value, 10) || 0) : 0;
     const bPed   = inpBobot ? (parseFloat(inpBobot.value) || 0) : 100;
 
-    const potAu  = (jApel * 0.50) + (jUpc * 1.00);
+    const potAu  = (jApel * <?= json_encode($trf_apel); ?>) + (jUpc * <?= json_encode($trf_upacara); ?>);
     if (lblPotAu) {
         lblPotAu.textContent = formatIdNumber(potAu) + '%';
     }

@@ -342,8 +342,10 @@ function sinkronApelPegawaiKeRemunerasi($koneksi, int $id_pegawai, string $perio
         }
     }
 
+    include_once __DIR__ . '/tarif_potongan.php';
+    $trf_au = getTarifPotonganP2($koneksi);
     $total_gab = $absen_apel + $absen_upacara;
-    $total_pot = $is_tubel ? 0.00 : round(($absen_apel * 0.50) + ($absen_upacara * 1.00), 2);
+    $total_pot = $is_tubel ? 0.00 : round(($absen_apel * $trf_au['apel']) + ($absen_upacara * $trf_au['upacara']), 2);
 
     mysqli_query($koneksi, "INSERT INTO penilaian_remunerasi_pegawai
         (periode, id_pegawai, absen_apel, absen_upacara, absen_apel_upacara, pot_apel_upacara)

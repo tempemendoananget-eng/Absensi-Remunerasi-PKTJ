@@ -2,6 +2,10 @@
 session_start();
 include '../config/koneksi.php';
 include '../config/akses_role.php';
+include '../config/tarif_potongan.php';
+$tarif_p2_blu  = getTarifPotonganP2($koneksi);
+$trf_telat_blu = $tarif_p2_blu['telat_jam'];
+$trf_tk_blu    = $tarif_p2_blu['tk_hari'];
 
 wajibAksesMenu($koneksi, 'rekap_blu');
 date_default_timezone_set('Asia/Jakarta');
@@ -506,8 +510,8 @@ $q_pegawai = mysqli_query($koneksi, "SELECT p.*, j.nama_jabatan, j.kelas_jabatan
 
                                 // Rumus Resmi: 0,5% setiap 1 jam (atau bagian dari jam) terlambat/pulang cepat (setelah toleransi) + 4,5% setiap hari TK
                                 $jam_telat_pc_bulat = ($detik_telat_pc > 0) ? (int)ceil($detik_telat_pc / 3600) : 0;
-                                $potongan_jam       = $is_tubel ? 0.0 : ($jam_telat_pc_bulat * 0.50);
-                                $potongan_tk        = $is_tubel ? 0.0 : ($tk * 4.50);
+                                $potongan_jam       = $is_tubel ? 0.0 : ($jam_telat_pc_bulat * $trf_telat_blu);
+                                $potongan_tk        = $is_tubel ? 0.0 : ($tk * $trf_tk_blu);
                                 $persen_p2          = $potongan_jam + $potongan_tk;
 
                                 $cls_p2     = ($persen_p2 >= 5) ? 'bg-hijau-p2' : '';

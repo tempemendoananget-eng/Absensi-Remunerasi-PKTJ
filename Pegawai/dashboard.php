@@ -803,8 +803,10 @@ $d_tk = max(0, $hari_std_d - ($d_hadir + $d_isc));
 $d_tot_kurang = $d_detik_telat + ($d_tk * $detik_per_hari_d);
 $d_detik_hadir = max(0, $detik_std_d - $d_tot_kurang);
 $d_persen_hadir = ($detik_std_d > 0) ? ($d_detik_hadir / $detik_std_d) * 100 : 0;
+include_once '../config/tarif_potongan.php';
+$tarif_p2_dash = getTarifPotonganP2($koneksi);
 $d_jam_telat = ($d_detik_telat > 0) ? (int)ceil($d_detik_telat / 3600) : 0;
-$d_persen_p2 = ($d_jam_telat * 0.50) + ($d_tk * 4.50);
+$d_persen_p2 = ($d_jam_telat * $tarif_p2_dash['telat_jam']) + ($d_tk * $tarif_p2_dash['tk_hari']);
 
 function fmtDurasiDash($detik) {
     $detik = max(0, (int) round($detik));

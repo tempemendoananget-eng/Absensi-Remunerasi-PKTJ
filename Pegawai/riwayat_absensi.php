@@ -515,12 +515,14 @@ if (!$rem_is_archived) {
         $au_absen_upacara = $is_tubel_riw ? 0 : (int)($saved_prp['absen_upacara'] ?? 0);
     }
 
+    include_once '../config/tarif_potongan.php';
+    $tarif_p2_riw      = getTarifPotonganP2($koneksi);
     $jam_telat_riw     = ($is_tubel_riw || $stat['detik_telat_pc'] <= 0) ? 0 : (int)ceil($stat['detik_telat_pc'] / 3600);
-    $pot_telat_riw     = $is_tubel_riw ? 0.00 : round($jam_telat_riw * 0.50, 2);
-    $pot_tk_riw        = $is_tubel_riw ? 0.00 : round($tk_bln * 4.50, 2);
+    $pot_telat_riw     = $is_tubel_riw ? 0.00 : round($jam_telat_riw * $tarif_p2_riw['telat_jam'], 2);
+    $pot_tk_riw        = $is_tubel_riw ? 0.00 : round($tk_bln * $tarif_p2_riw['tk_hari'], 2);
     $nilai_kinerja_riw = $is_tubel_riw ? 100.00 : ($saved_prp ? (float)$saved_prp['nilai_kinerja'] : 0.00);
     $pot_disiplin_riw  = $is_tubel_riw ? 0.00 : ($saved_prp ? (float)$saved_prp['pot_disiplin_cuti'] : 0.00);
-    $pot_apel_riw      = $is_tubel_riw ? 0.00 : round(($au_absen_apel * 0.50) + ($au_absen_upacara * 1.00), 2);
+    $pot_apel_riw      = $is_tubel_riw ? 0.00 : round(($au_absen_apel * $tarif_p2_riw['apel']) + ($au_absen_upacara * $tarif_p2_riw['upacara']), 2);
 
     $sk_up = strtoupper(trim($st_kep_riw));
     $bobot_def_st = ($sk_up === 'CPNS') ? $bobot_def_cpns : (($sk_up === 'PPPK') ? $bobot_def_pppk : ((in_array($sk_up, ['BLU', 'NON-ASN', 'KONTRAK'])) ? $bobot_def_blu : $bobot_def_pns));

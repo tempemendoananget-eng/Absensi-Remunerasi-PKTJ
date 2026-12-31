@@ -3,6 +3,10 @@ session_start();
 include '../config/koneksi.php';
 include '../config/akses_role.php';
 include '../config/apel_upacara_helper.php';
+include '../config/tarif_potongan.php';
+$tarif_p2_au = getTarifPotonganP2($koneksi);
+$trf_apel_au = $tarif_p2_au['apel'];
+$trf_upc_au  = $tarif_p2_au['upacara'];
 
 wajibAksesMenu($koneksi, 'rekap_apel');
 $is_super_admin = isSuperAdmin($koneksi);
@@ -690,8 +694,8 @@ foreach ($pegawai_list as $p) {
         ];
     }
 
-    $pot_apel    = round($absen_apel * 0.50, 2);
-    $pot_upacara = round($absen_upacara * 1.00, 2);
+    $pot_apel    = round($absen_apel * $trf_apel_au, 2);
+    $pot_upacara = round($absen_upacara * $trf_upc_au, 2);
     $total_pot   = round($pot_apel + $pot_upacara, 2);
 
     $rekap_matriks[] = [

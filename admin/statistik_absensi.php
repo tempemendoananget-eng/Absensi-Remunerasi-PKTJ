@@ -2,6 +2,10 @@
 session_start();
 include '../config/koneksi.php';
 include '../config/akses_role.php';
+include '../config/tarif_potongan.php';
+$tarif_p2_st  = getTarifPotonganP2($koneksi);
+$trf_telat_st = $tarif_p2_st['telat_jam'];
+$trf_tk_st    = $tarif_p2_st['tk_hari'];
 
 wajibAksesMenu($koneksi, 'statistik_absensi');
 date_default_timezone_set('Asia/Jakarta');
@@ -337,7 +341,7 @@ foreach ($pegawai_list as $pid => $p) {
         }
         $detik_t_b = $b_telat + $b_pc;
         $jam_t_b = ($detik_t_b > 0) ? (int)ceil($detik_t_b / 3600) : 0;
-        $p2_b    = $is_tubel ? 0.0 : (($jam_t_b * 0.50) + ($b_tk * 4.50) + (float)($rem_b['pot_apel_upacara'] ?? 0));
+        $p2_b    = $is_tubel ? 0.0 : (($jam_t_b * $trf_telat_st) + ($b_tk * $trf_tk_st) + (float)($rem_b['pot_apel_upacara'] ?? 0));
         if ($hk_b > 0) {
             $p_sum_persen_p2 += $p2_b;
             $p_cnt_bln_p2++;

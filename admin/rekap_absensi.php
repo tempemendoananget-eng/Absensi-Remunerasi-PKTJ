@@ -2,6 +2,10 @@
 session_start();
 include '../config/koneksi.php';
 include '../config/akses_role.php';
+include '../config/tarif_potongan.php';
+$tarif_p2_rk = getTarifPotonganP2($koneksi);
+$trf_telat_rk = $tarif_p2_rk['telat_jam'];
+$trf_tk_rk    = $tarif_p2_rk['tk_hari'];
 
 wajibAksesMenu($koneksi, 'rekap_absensi');
 $is_super_admin = isSuperAdmin($koneksi);
@@ -1442,8 +1446,8 @@ $daftar_pegawai = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nama, p.nip, p.
                             $persen_hadir_p = ($total_detik_standar > 0) ? ($detik_hadir_p / $total_detik_standar) * 100 : 0;
 
                             $jam_telat_p1 = ($detik_telat_pc_peg > 0) ? (int)ceil($detik_telat_pc_peg / 3600) : 0;
-                            $pot_jam_p1   = $is_tubel_sel ? 0.0 : ($jam_telat_p1 * 0.50);
-                            $pot_tk_p1    = $is_tubel_sel ? 0.0 : ($tk_blu_p * 4.50);
+                            $pot_jam_p1   = $is_tubel_sel ? 0.0 : ($jam_telat_p1 * $trf_telat_rk);
+                            $pot_tk_p1    = $is_tubel_sel ? 0.0 : ($tk_blu_p * $trf_tk_rk);
                             $persen_p2_p  = $pot_jam_p1 + $pot_tk_p1;
                             ?>
                             </tbody>
@@ -1737,8 +1741,8 @@ $daftar_pegawai = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nama, p.nip, p.
                                     $persen_kehadiran   = ($total_detik_standar > 0) ? ($detik_kehadiran / $total_detik_standar) * 100 : 0;
 
                                     $jam_telat_bulat = ($detik_telat_pc > 0) ? (int)ceil($detik_telat_pc / 3600) : 0;
-                                    $pot_jam         = $is_tubel ? 0.0 : ($jam_telat_bulat * 0.50);
-                                    $pot_tk          = $is_tubel ? 0.0 : ($tk_blu * 4.50);
+                                    $pot_jam         = $is_tubel ? 0.0 : ($jam_telat_bulat * $trf_telat_rk);
+                                    $pot_tk          = $is_tubel ? 0.0 : ($tk_blu * $trf_tk_rk);
                                     $persen_p2       = $pot_jam + $pot_tk;
 
                                     $cls_p2     = ($persen_p2 >= 5) ? 'bg-hijau-p2' : '';

@@ -76,9 +76,13 @@ mysqli_query($koneksi, "CREATE TABLE IF NOT EXISTS `hari_libur` (
 )");
 
 // Filter Unit Aktif: ALL (Semua), Pusbangkar, atau Poliklinik
+$unit_kunci_role = function_exists('getUnitShiftKhususRole') ? getUnitShiftKhususRole($koneksi) : null;
 $unit_pilih = $_GET['unit'] ?? ($_POST['unit_aktif'] ?? 'Pusbangkar');
 if (!in_array($unit_pilih, ['ALL', 'Pusbangkar', 'Poliklinik'], true)) {
     $unit_pilih = 'Pusbangkar';
+}
+if ($unit_kunci_role !== null) {
+    $unit_pilih = $unit_kunci_role;
 }
 
 $bulan_pilih = $_GET['bulan'] ?? ($_POST['bulan_aktif'] ?? date('Y-m'));
@@ -489,24 +493,30 @@ $nama_hari_id = ['Sun' => 'Min', 'Mon' => 'Sen', 'Tue' => 'Sel', 'Wed' => 'Rab',
             <div class="card border-0 shadow-sm mb-3">
                 <div class="card-body py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
                     <ul class="nav nav-pills nav-unit-tabs gap-2">
+                        <?php if ($unit_kunci_role === null || $unit_kunci_role === 'Pusbangkar'): ?>
                         <li class="nav-item">
                             <a class="nav-link <?= ($unit_pilih === 'Pusbangkar') ? 'active' : ''; ?>" href="master_jadwal.php?bulan=<?= urlencode($bulan_pilih); ?>&unit=Pusbangkar">
                                 <i class="bi bi-building me-1"></i> Jadwal Pusbangkar
                                 <span class="badge <?= ($unit_pilih === 'Pusbangkar') ? 'bg-light text-primary' : 'bg-secondary'; ?> ms-1"><?= $jml_pusbangkar; ?></span>
                             </a>
                         </li>
+                        <?php endif; ?>
+                        <?php if ($unit_kunci_role === null || $unit_kunci_role === 'Poliklinik'): ?>
                         <li class="nav-item">
                             <a class="nav-link <?= ($unit_pilih === 'Poliklinik') ? 'active' : ''; ?>" href="master_jadwal.php?bulan=<?= urlencode($bulan_pilih); ?>&unit=Poliklinik">
                                 <i class="bi bi-hospital me-1"></i> Jadwal Poliklinik
                                 <span class="badge <?= ($unit_pilih === 'Poliklinik') ? 'bg-light text-primary' : 'bg-secondary'; ?> ms-1"><?= $jml_poliklinik; ?></span>
                             </a>
                         </li>
+                        <?php endif; ?>
+                        <?php if ($unit_kunci_role === null): ?>
                         <li class="nav-item">
                             <a class="nav-link <?= ($unit_pilih === 'ALL') ? 'active' : ''; ?>" href="master_jadwal.php?bulan=<?= urlencode($bulan_pilih); ?>&unit=ALL">
                                 <i class="bi bi-people me-1"></i> Semua Shift
                                 <span class="badge <?= ($unit_pilih === 'ALL') ? 'bg-light text-primary' : 'bg-secondary'; ?> ms-1"><?= count($pegawai_shift_all); ?></span>
                             </a>
                         </li>
+                        <?php endif; ?>
                     </ul>
                     <small class="text-muted">
                         Tip perbaikan cepat: Klik badge <strong>Pusbangkar / Poliklinik</strong> untuk pindah unit, atau klik <strong>&times;</strong> untuk mengeluarkan dari Shift.

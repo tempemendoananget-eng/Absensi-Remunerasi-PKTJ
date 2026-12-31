@@ -111,6 +111,9 @@ if (isset($_POST['proses_tukar'])) {
     }
 }
 
+$unit_kunci_ts = function_exists('getUnitShiftKhususRole') ? getUnitShiftKhususRole($koneksi) : null;
+$where_unit_ts = ($unit_kunci_ts !== null) ? "WHERE p1.unit_shift = '" . mysqli_real_escape_string($koneksi, $unit_kunci_ts) . "'" : "";
+
 $daftar_pengajuan = mysqli_query($koneksi, "SELECT t.*, p1.nama AS nama_pengaju, p1.nip AS nip_pengaju,
                                             p2.nama AS nama_pengganti, p2.nip AS nip_pengganti,
                                             jk1.nama_jadwal AS shift_p1_baru, jk2.nama_jadwal AS shift_p2_baru
@@ -119,6 +122,7 @@ $daftar_pengajuan = mysqli_query($koneksi, "SELECT t.*, p1.nama AS nama_pengaju,
                                             JOIN pegawai p2 ON t.id_pengganti = p2.id_pegawai
                                             LEFT JOIN jam_kerja jk1 ON t.id_jam_pengaju_baru = jk1.id_jam
                                             LEFT JOIN jam_kerja jk2 ON t.id_jam_pengganti_baru = jk2.id_jam
+                                            $where_unit_ts
                                             ORDER BY FIELD(t.status, 'Menunggu', 'Disetujui', 'Ditolak'), t.created_at DESC");
 ?>
 <!DOCTYPE html>

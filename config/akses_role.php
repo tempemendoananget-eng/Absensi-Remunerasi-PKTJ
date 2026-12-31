@@ -30,7 +30,19 @@ if (isset($koneksi)) {
         [
             'admin_unit',
             'Admin Poliklinik & Pusbangkar',
-            'Mengelola dan memantau pengaturan jadwal kerja, plotting shift, serta persetujuan tukar shift.',
+            'Mengelola dan memantau pengaturan jadwal kerja, plotting shift, serta persetujuan tukar shift kedua unit.',
+            'jadwal_shift,tukar_shift'
+        ],
+        [
+            'admin_poliklinik',
+            'Admin Poliklinik',
+            'Khusus mengelola jadwal shift dan persetujuan tukar shift unit Poliklinik.',
+            'jadwal_shift,tukar_shift'
+        ],
+        [
+            'admin_pusbangkar',
+            'Admin Pusbangkar',
+            'Khusus mengelola jadwal shift dan persetujuan tukar shift unit Pusbangkar.',
             'jadwal_shift,tukar_shift'
         ],
         [
@@ -149,6 +161,13 @@ function getNamaRoleAktif($koneksi) {
     return ($kode === 'super_admin') ? 'Super Admin' : ucwords(str_replace('_', ' ', $kode));
 }
 
+function getUnitShiftKhususRole($koneksi) {
+    $kode = getKodeRoleAktif($koneksi);
+    if ($kode === 'admin_poliklinik') return 'Poliklinik';
+    if ($kode === 'admin_pusbangkar') return 'Pusbangkar';
+    return null;
+}
+
 function getMenuDiizinkan($koneksi) {
     $kode = getKodeRoleAktif($koneksi);
     if ($kode === 'super_admin') {
@@ -158,7 +177,7 @@ function getMenuDiizinkan($koneksi) {
     $q = mysqli_query($koneksi, "SELECT daftar_menu FROM master_roles WHERE kode_role='$kode_esc' LIMIT 1");
     if ($q and $r = mysqli_fetch_assoc($q)) {
         $menus = array_values(array_filter(array_map('trim', explode(',', $r['daftar_menu']))));
-        if ($kode === 'admin_unit') {
+        if (in_array($kode, ['admin_unit', 'admin_poliklinik', 'admin_pusbangkar'], true)) {
             $menus = array_values(array_filter($menus, fn($m) => $m !== 'dashboard'));
         }
         return $menus;
@@ -213,7 +232,7 @@ function wajibAksesMenu($koneksi, $kode_menu) {
     $role_ses = $_SESSION['role'] ?? '';
     $kode_role = getKodeRoleAktif($koneksi);
 
-    $is_panel_admin = ($role_ses === 'admin' or in_array($kode_role, ['super_admin', 'admin_unit', 'pimpinan']));
+    $is_panel_admin = ($role_ses === 'admin' or in_array($kode_role, ['super_admin', 'admin_unit', 'admin_poliklinik', 'admin_pusbangkar', 'pimpinan']));
     if (!$is_panel_admin or !bolehAksesMenu($koneksi, $kode_menu)) {
         header("Location: ../auth/login.php?akses_ditolak=1");
         exit;

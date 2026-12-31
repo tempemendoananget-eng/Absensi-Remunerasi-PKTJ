@@ -411,7 +411,7 @@ foreach ($pgw_notif_items as $ni) {
         </button>
         <?php
         $pgw_kode_role = isset($koneksi) ? getKodeRoleAktif($koneksi) : ($_SESSION['kode_role'] ?? 'pegawai');
-        if (in_array($pgw_kode_role, ['super_admin', 'admin_unit', 'pimpinan'], true)):
+        if (in_array($pgw_kode_role, ['super_admin', 'admin_unit', 'admin_poliklinik', 'admin_pusbangkar', 'pimpinan'], true)):
             $pgw_nama_role = isset($koneksi) ? getNamaRoleAktif($koneksi) : ucwords(str_replace('_', ' ', $pgw_kode_role));
             $pgw_menu_izin = isset($koneksi) ? getMenuDiizinkan($koneksi) : ['dashboard'];
             $peta_menu_kewenangan = [

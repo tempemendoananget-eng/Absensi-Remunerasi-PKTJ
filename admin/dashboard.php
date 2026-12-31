@@ -3,7 +3,7 @@ session_start();
 include '../config/koneksi.php';
 include '../config/akses_role.php';
 
-if (!bolehAksesMenu($koneksi, 'dashboard') && in_array(getKodeRoleAktif($koneksi), ['admin_unit', 'pimpinan'], true)) {
+if (!bolehAksesMenu($koneksi, 'dashboard') && in_array(getKodeRoleAktif($koneksi), ['admin_unit', 'admin_poliklinik', 'admin_pusbangkar', 'pimpinan'], true)) {
     header("Location: " . getHalamanUtamaAdmin($koneksi));
     exit;
 }

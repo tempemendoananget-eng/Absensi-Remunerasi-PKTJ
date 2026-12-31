@@ -107,7 +107,7 @@ if (isset($_POST['ubah_role_pegawai'])) {
     $id_peg_role = (int)($_POST['id_pegawai_role'] ?? 0);
     $role_baru   = trim($_POST['kode_role_pegawai'] ?? 'pegawai');
     $id_unit_kl  = (int)($_POST['id_unit_kelola'] ?? 0);
-    if (!in_array($role_baru, ['pegawai', 'super_admin', 'admin_unit', 'pimpinan'], true)) {
+    if (!in_array($role_baru, ['pegawai', 'super_admin', 'admin_poliklinik', 'admin_pusbangkar', 'admin_unit', 'pimpinan'], true)) {
         $role_baru = 'pegawai';
     }
 
@@ -126,10 +126,12 @@ if (isset($_POST['ubah_role_pegawai'])) {
             $_SESSION['kode_role'] = $role_baru;
         }
         $nama_r_lbl = [
-            'pegawai'     => 'Pegawai Biasa',
-            'super_admin' => 'Super Admin',
-            'admin_unit'  => 'Admin Poliklinik & Pusbangkar',
-            'pimpinan'    => 'Pimpinan'
+            'pegawai'          => 'Pegawai Biasa',
+            'super_admin'      => 'Super Admin',
+            'admin_poliklinik' => 'Admin Poliklinik',
+            'admin_pusbangkar' => 'Admin Pusbangkar',
+            'admin_unit'       => 'Admin Poliklinik & Pusbangkar',
+            'pimpinan'         => 'Pimpinan'
         ][$role_baru] ?? $role_baru;
         $pesan_sukses = "Status akses pegawai berhasil diubah menjadi '$nama_r_lbl'. Pegawai tetap dapat login menggunakan NIP & password-nya.";
     }
@@ -141,7 +143,7 @@ $q_peg_roles_all = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nip, p.nama, j
     FROM pegawai p
     LEFT JOIN jabatan j ON p.id_jabatan = j.id_jabatan
     LEFT JOIN user_roles ur ON p.id_pegawai = ur.id_pegawai
-    ORDER BY FIELD(COALESCE(ur.kode_role, 'pegawai'), 'super_admin', 'admin_unit', 'pimpinan', 'pegawai'), p.nama ASC");
+    ORDER BY FIELD(COALESCE(ur.kode_role, 'pegawai'), 'super_admin', 'admin_poliklinik', 'admin_pusbangkar', 'admin_unit', 'pimpinan', 'pegawai'), p.nama ASC");
 $peg_roles_list = [];
 $peg_admin_khusus = [];
 if ($q_peg_roles_all) {
@@ -154,7 +156,7 @@ if ($q_peg_roles_all) {
 }
 
 $katalog_menu = getKatalogMenuAdmin();
-$q_roles      = mysqli_query($koneksi, "SELECT * FROM master_roles WHERE kode_role != 'pegawai' ORDER BY FIELD(kode_role, 'super_admin', 'admin_unit', 'pimpinan')");
+$q_roles      = mysqli_query($koneksi, "SELECT * FROM master_roles WHERE kode_role != 'pegawai' ORDER BY FIELD(kode_role, 'super_admin', 'admin_poliklinik', 'admin_pusbangkar', 'admin_unit', 'pimpinan')");
 $roles_list   = [];
 if ($q_roles) {
     while ($r = mysqli_fetch_assoc($q_roles)) {
@@ -166,7 +168,7 @@ $q_admins = mysqli_query($koneksi, "
     SELECT a.*, mr.nama_role 
     FROM admin a 
     LEFT JOIN master_roles mr ON a.kode_role = mr.kode_role 
-    ORDER BY FIELD(a.kode_role, 'super_admin', 'admin_unit', 'pimpinan'), a.nama ASC
+    ORDER BY FIELD(a.kode_role, 'super_admin', 'admin_poliklinik', 'admin_pusbangkar', 'admin_unit', 'pimpinan'), a.nama ASC
 ");
 ?>
 <!DOCTYPE html>
@@ -232,7 +234,9 @@ $q_admins = mysqli_query($koneksi, "
                             <label class="form-label small fw-semibold mb-1">Ubah Menjadi Role</label>
                             <select name="kode_role_pegawai" id="rolePegSelectAdd" class="form-select form-select-sm" onchange="document.getElementById('wrapUnitPimpinanAdd').style.display=(this.value==='pimpinan'?'':'none')" required>
                                 <option value="super_admin">Super Admin (Akses Penuh)</option>
-                                <option value="admin_unit">Admin Poliklinik &amp; Pusbangkar</option>
+                                <option value="admin_poliklinik">Admin Poliklinik (Khusus Shift Poliklinik)</option>
+                                <option value="admin_pusbangkar">Admin Pusbangkar (Khusus Shift Pusbangkar)</option>
+                                <option value="admin_unit">Admin Poliklinik &amp; Pusbangkar (Keduanya)</option>
                                 <option value="pimpinan">Pimpinan</option>
                                 <option value="pegawai">Pegawai Biasa (Hapus Akses Admin)</option>
                             </select>
@@ -286,6 +290,8 @@ $q_admins = mysqli_query($koneksi, "
                                             <td>
                                                 <select name="kode_role_pegawai" class="form-select form-select-sm">
                                                     <option value="super_admin" <?= $pak['kode_role_aktif'] === 'super_admin' ? 'selected' : ''; ?>>Super Admin</option>
+                                                    <option value="admin_poliklinik" <?= $pak['kode_role_aktif'] === 'admin_poliklinik' ? 'selected' : ''; ?>>Admin Poliklinik</option>
+                                                    <option value="admin_pusbangkar" <?= $pak['kode_role_aktif'] === 'admin_pusbangkar' ? 'selected' : ''; ?>>Admin Pusbangkar</option>
                                                     <option value="admin_unit" <?= $pak['kode_role_aktif'] === 'admin_unit' ? 'selected' : ''; ?>>Admin Poliklinik &amp; Pusbangkar</option>
                                                     <option value="pimpinan" <?= $pak['kode_role_aktif'] === 'pimpinan' ? 'selected' : ''; ?>>Pimpinan</option>
                                                     <option value="pegawai">Kembalikan ke Pegawai Biasa</option>

@@ -1065,6 +1065,9 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                             <small class="text-muted">Klik kotak di bawah untuk langsung menyaring daftar pegawai sesuai status wajahnya</small>
                         </div>
                         <div class="d-flex flex-wrap gap-2">
+                            <button type="button" id="btnResetSemuaPegawai" onclick="resetSemuaFilterPegawai()" class="btn btn-outline-primary btn-sm fw-semibold">
+                                <i class="bi bi-people-fill me-1"></i>Tampilkan Semua Pegawai (<?= $total_peg_w; ?>)
+                            </button>
                             <a href="data_pegawai.php?export_rekap_wajah=1&filter_wajah=Belum" class="btn btn-outline-danger btn-sm fw-semibold">
                                 <i class="bi bi-file-earmark-excel me-1"></i>Excel Belum Mengajukan (<?= $rekap_wajah['Belum']; ?>)
                             </a>
@@ -1076,7 +1079,7 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
 
                     <div class="row g-2 mb-2">
                         <div class="col-6 col-lg-3">
-                            <button type="button" onclick="pilihFilterWajah('SUDAH')" class="w-100 text-start border rounded-3 p-2 px-3 bg-primary-subtle border-primary-subtle" style="cursor:pointer;">
+                            <button type="button" data-wajah-card="SUDAH" onclick="pilihFilterWajah('SUDAH')" class="w-100 text-start border rounded-3 p-2 px-3 bg-primary-subtle border-primary-subtle" style="cursor:pointer;">
                                 <div class="small text-primary-emphasis fw-semibold">Sudah Mengajukan</div>
                                 <div class="d-flex align-items-baseline justify-content-between">
                                     <span class="fs-4 fw-bold text-primary"><?= $rekap_wajah['sudah']; ?></span>
@@ -1086,7 +1089,7 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                             </button>
                         </div>
                         <div class="col-6 col-lg-3">
-                            <button type="button" onclick="pilihFilterWajah('Disetujui')" class="w-100 text-start border rounded-3 p-2 px-3 bg-success-subtle border-success-subtle" style="cursor:pointer;">
+                            <button type="button" data-wajah-card="Disetujui" onclick="pilihFilterWajah('Disetujui')" class="w-100 text-start border rounded-3 p-2 px-3 bg-success-subtle border-success-subtle" style="cursor:pointer;">
                                 <div class="small text-success-emphasis fw-semibold">Sudah Disetujui (ACC)</div>
                                 <div class="d-flex align-items-baseline justify-content-between">
                                     <span class="fs-4 fw-bold text-success"><?= $rekap_wajah['Disetujui']; ?></span>
@@ -1096,7 +1099,7 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                             </button>
                         </div>
                         <div class="col-6 col-lg-3">
-                            <button type="button" onclick="pilihFilterWajah('Menunggu')" class="w-100 text-start border rounded-3 p-2 px-3 bg-warning-subtle border-warning-subtle" style="cursor:pointer;">
+                            <button type="button" data-wajah-card="MENUNGGU_DITOLAK" onclick="pilihFilterWajah('MENUNGGU_DITOLAK')" class="w-100 text-start border rounded-3 p-2 px-3 bg-warning-subtle border-warning-subtle" style="cursor:pointer;">
                                 <div class="small text-warning-emphasis fw-semibold">Menunggu ACC / Ditolak</div>
                                 <div class="d-flex align-items-baseline justify-content-between">
                                     <span class="fs-4 fw-bold text-warning-emphasis"><?= $rekap_wajah['Menunggu']; ?></span>
@@ -1110,7 +1113,7 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                             </button>
                         </div>
                         <div class="col-6 col-lg-3">
-                            <button type="button" onclick="pilihFilterWajah('Belum')" class="w-100 text-start border rounded-3 p-2 px-3 bg-danger-subtle border-danger-subtle" style="cursor:pointer;">
+                            <button type="button" data-wajah-card="Belum" onclick="pilihFilterWajah('Belum')" class="w-100 text-start border rounded-3 p-2 px-3 bg-danger-subtle border-danger-subtle" style="cursor:pointer;">
                                 <div class="small text-danger-emphasis fw-semibold">Belum Mengajukan</div>
                                 <div class="d-flex align-items-baseline justify-content-between">
                                     <span class="fs-4 fw-bold text-danger"><?= $rekap_wajah['Belum']; ?></span>
@@ -1147,10 +1150,11 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                                 <option value="BLU">BLU / Non-ASN (<?= $jml_status['BLU']; ?>)</option>
                                 <option value="TUBEL">Tugas Belajar (<?= $jml_tubel; ?>)</option>
                             </select>
-                            <select id="filterWajahPegInput" class="form-select form-select-sm" style="width: 195px;" onchange="filterTabelPegawai()">
+                            <select id="filterWajahPegInput" class="form-select form-select-sm" style="width: 215px;" onchange="filterTabelPegawai()">
                                 <option value="ALL">Semua Status Wajah</option>
                                 <option value="SUDAH">Sudah Mengajukan (<?= $rekap_wajah['sudah']; ?>)</option>
                                 <option value="Disetujui">✓ Sudah Disetujui (<?= $rekap_wajah['Disetujui']; ?>)</option>
+                                <option value="MENUNGGU_DITOLAK">⏳ Menunggu / Ditolak (<?= $rekap_wajah['Menunggu'] + $rekap_wajah['Ditolak']; ?>)</option>
                                 <option value="Menunggu">⏳ Menunggu Verifikasi (<?= $rekap_wajah['Menunggu']; ?>)</option>
                                 <option value="Ditolak">✕ Ditolak / Scan Ulang (<?= $rekap_wajah['Ditolak']; ?>)</option>
                                 <option value="Belum">Belum Mengajukan (<?= $rekap_wajah['Belum']; ?>)</option>
@@ -1160,12 +1164,15 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                                 <option value="Reguler">Jam Normal (Reguler)</option>
                                 <option value="Shift">Pegawai Shift</option>
                             </select>
-                            <input type="text" id="cariPegawaiInput" class="form-control form-control-sm" style="width: 230px;" placeholder="Cari Nama / NIP / Jabatan..." oninput="filterTabelPegawai()">
+                            <input type="text" id="cariPegawaiInput" class="form-control form-control-sm" style="width: 210px;" placeholder="Cari Nama / NIP / Jabatan..." oninput="filterTabelPegawai()">
+                            <button type="button" id="btnResetFilterTabel" class="btn btn-outline-secondary btn-sm fw-semibold d-none" onclick="resetSemuaFilterPegawai()" title="Tampilkan semua pegawai">
+                                <i class="bi bi-arrow-counterclockwise me-1"></i>Tampilkan Semua
+                            </button>
                         </div>
                     </div>
                     <div class="d-flex flex-wrap align-items-center gap-1 pt-1 border-top" style="font-size: 12px;">
                         <span class="text-muted fw-semibold me-1">Rincian Status:</span>
-                        <button type="button" class="badge rounded-pill bg-dark-subtle text-dark border border-dark-subtle" style="cursor:pointer;" onclick="pilihFilterStatusBadge('ALL')">Semua: <?= count($pegawai_rows); ?></button>
+                        <button type="button" class="badge rounded-pill bg-dark-subtle text-dark border border-dark-subtle" style="cursor:pointer;" onclick="resetSemuaFilterPegawai()">Semua: <?= count($pegawai_rows); ?></button>
                         <button type="button" class="badge rounded-pill bg-dark text-white border-0" style="cursor:pointer;" onclick="pilihFilterStatusBadge('PNS')">PNS: <?= $jml_status['PNS']; ?></button>
                         <button type="button" class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle" style="cursor:pointer;" onclick="pilihFilterStatusBadge('CPNS')">CPNS: <?= $jml_status['CPNS']; ?></button>
                         <button type="button" class="badge rounded-pill bg-success-subtle text-success border border-success-subtle" style="cursor:pointer;" onclick="pilihFilterStatusBadge('PPPK')">PPPK: <?= $jml_status['PPPK']; ?></button>
@@ -1529,6 +1536,18 @@ function pilihFilterStatusBadge(statusVal) {
     }
 }
 
+function resetSemuaFilterPegawai() {
+    const selStatus = document.getElementById('filterStatusPegInput');
+    const selWajah  = document.getElementById('filterWajahPegInput');
+    const selTipe   = document.getElementById('filterTipeKerjaInput');
+    const inpCari   = document.getElementById('cariPegawaiInput');
+    if (selStatus) selStatus.value = 'ALL';
+    if (selWajah)  selWajah.value  = 'ALL';
+    if (selTipe)   selTipe.value   = 'ALL';
+    if (inpCari)   inpCari.value   = '';
+    filterTabelPegawai();
+}
+
 function pilihFilterWajah(wajahVal) {
     const sel = document.getElementById('filterWajahPegInput');
     if (sel) {
@@ -1543,6 +1562,19 @@ function filterTabelPegawai() {
     const tipeFilter = document.getElementById('filterTipeKerjaInput')?.value || 'ALL';
     const statusFilter = document.getElementById('filterStatusPegInput')?.value || 'ALL';
     const wajahFilter = document.getElementById('filterWajahPegInput')?.value || 'ALL';
+
+    const adaFilterAktif = (q !== '' || tipeFilter !== 'ALL' || statusFilter !== 'ALL' || wajahFilter !== 'ALL');
+    const btnResetTabel = document.getElementById('btnResetFilterTabel');
+    if (btnResetTabel) btnResetTabel.classList.toggle('d-none', !adaFilterAktif);
+    const btnResetAtas = document.getElementById('btnResetSemuaPegawai');
+    if (btnResetAtas) {
+        btnResetAtas.classList.toggle('btn-primary', adaFilterAktif);
+        btnResetAtas.classList.toggle('btn-outline-primary', !adaFilterAktif);
+    }
+    document.querySelectorAll('[data-wajah-card]').forEach(btn => {
+        const aktif = (btn.getAttribute('data-wajah-card') === wajahFilter);
+        btn.style.boxShadow = aktif ? '0 0 0 2.5px #0f4c81' : '';
+    });
 
     document.querySelectorAll('.baris-pegawai').forEach(tr => {
         const cocokTeks = tr.textContent.toLowerCase().includes(q);
@@ -1564,6 +1596,8 @@ function filterTabelPegawai() {
         let cocokWajah = true;
         if (wajahFilter === 'SUDAH') {
             cocokWajah = (wajahBaris !== 'Belum');
+        } else if (wajahFilter === 'MENUNGGU_DITOLAK') {
+            cocokWajah = (wajahBaris === 'Menunggu' || wajahBaris === 'Ditolak');
         } else if (wajahFilter !== 'ALL') {
             cocokWajah = (wajahBaris === wajahFilter);
         }

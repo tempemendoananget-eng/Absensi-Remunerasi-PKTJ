@@ -211,8 +211,26 @@ if (isset($_POST['login'])) {
     <meta property="og:type" content="website">
     <meta property="og:title" content="Login - SIAP (Sistem Informasi Administrasi Presensi Pegawai PKTJ)">
     <meta property="og:description" content="Portal Login SIAP PKTJ — Sistem Informasi Administrasi Presensi Pegawai Politeknik Keselamatan Transportasi Jalan Tegal.">
+    <meta property="og:image" content="https://siap.pktj.ac.id/favicon.png">
     <meta property="og:url" content="https://siap.pktj.ac.id/auth/login.php">
     <title>Login - SIAP (Sistem Informasi Administrasi Presensi Pegawai PKTJ)</title>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "SIAP PKTJ — Sistem Informasi Administrasi Presensi Pegawai PKTJ",
+      "alternateName": "SIAP PKTJ",
+      "url": "https://siap.pktj.ac.id/",
+      "publisher": {
+        "@type": "Organization",
+        "name": "Politeknik Keselamatan Transportasi Jalan (PKTJ) Tegal",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://siap.pktj.ac.id/favicon.png"
+        }
+      }
+    }
+    </script>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
         *, *::before, *::after {

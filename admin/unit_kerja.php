@@ -162,7 +162,7 @@ if ($q_peg_all) {
             <div class="row g-3">
                 <!-- Kiri: Kelola Struktur Pohon Unit -->
                 <div class="col-lg-5">
-                    <div class="card border-0 shadow-sm mb-3">
+                    <div id="cardFormUnit" class="card border-0 shadow-sm mb-3">
                         <div class="card-header bg-white fw-bold py-2">
                             <span id="judulFormUnit">Tambah Unit / Bagian / Tim Baru</span>
                         </div>
@@ -233,7 +233,7 @@ if ($q_peg_all) {
                                             </td>
                                             <td class="text-end pe-3 text-nowrap">
                                                 <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" style="font-size:11.5px;"
-                                                    onclick='editUnit(<?= $uid; ?>, <?= json_encode($ut["nama_unit"]); ?>, <?= (int)($ut["parent_id"] ?? 0); ?>)'>Edit</button>
+                                                    onclick='editUnit(<?= $uid; ?>, <?= json_encode($ut["nama_unit"], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>, <?= (int)($ut["parent_id"] ?? 0); ?>)'>Edit</button>
                                                 <?php if ($uid > 1): ?>
                                                     <a href="unit_kerja.php?hapus_unit=<?= $uid; ?>" class="btn btn-outline-danger btn-sm py-0 px-2" style="font-size:11.5px;"
                                                        onclick="return confirm('Hapus unit ini? Pegawai di dalamnya akan dikosongkan unitnya.');">Hapus</a>
@@ -332,12 +332,19 @@ if ($q_peg_all) {
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <script>
 function editUnit(id, nama, parentId) {
-    document.getElementById('judulFormUnit').textContent = 'Edit Unit Kerja';
+    document.getElementById('judulFormUnit').textContent = 'Edit Unit Kerja: ' + nama;
     document.getElementById('inp_id_unit').value = id;
-    document.getElementById('inp_nama_unit').value = nama;
+    var inpNama = document.getElementById('inp_nama_unit');
+    inpNama.value = nama;
     document.getElementById('inp_parent_id').value = parentId || 1;
     document.getElementById('inp_parent_id').disabled = (id === 1);
     document.getElementById('btnBatalEditUnit').classList.remove('d-none');
+    var card = document.getElementById('cardFormUnit');
+    if (card) {
+        card.classList.add('border', 'border-primary', 'border-2');
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    setTimeout(function() { inpNama.focus(); inpNama.select(); }, 350);
 }
 function resetFormUnit() {
     document.getElementById('judulFormUnit').textContent = 'Tambah Unit / Bagian / Tim Baru';
@@ -346,6 +353,8 @@ function resetFormUnit() {
     document.getElementById('inp_parent_id').value = 1;
     document.getElementById('inp_parent_id').disabled = false;
     document.getElementById('btnBatalEditUnit').classList.add('d-none');
+    var card = document.getElementById('cardFormUnit');
+    if (card) card.classList.remove('border', 'border-primary', 'border-2');
 }
 function filterPegUnit() {
     var fUnit = document.getElementById('filterUnitPeg').value;

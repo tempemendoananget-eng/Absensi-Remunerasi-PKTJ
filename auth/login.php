@@ -202,6 +202,9 @@ if (isset($_POST['login'])) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
     <meta name="theme-color" content="#0f294a">
+    <link rel="manifest" href="../manifest.json">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="SIAP PKTJ">
     <meta name="description" content="Portal Login SIAP (Sistem Informasi Administrasi Presensi) Pegawai Politeknik Keselamatan Transportasi Jalan (PKTJ) Tegal.">
     <meta name="robots" content="index, follow">
     <link rel="canonical" href="https://siap.pktj.ac.id/auth/login.php">

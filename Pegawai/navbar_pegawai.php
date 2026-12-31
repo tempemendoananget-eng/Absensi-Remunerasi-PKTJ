@@ -35,6 +35,10 @@ foreach ($pgw_notif_items as $ni) {
 <?php $ikon_siap_pgw_v = @filemtime(__DIR__ . '/../assets/img/ikon_siap_pktj.png') ?: 1; ?>
 <link rel="icon" type="image/png" href="../assets/img/ikon_siap_pktj.png?v=<?= $ikon_siap_pgw_v; ?>">
 <link rel="apple-touch-icon" href="../assets/img/ikon_siap_pktj.png?v=<?= $ikon_siap_pgw_v; ?>">
+<link rel="manifest" href="../manifest.json">
+<meta name="theme-color" content="#0f4c81">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SIAP PKTJ">
 <style>
     @keyframes siapFloatPgw {
         0%, 100% { transform: translateY(0px); }
@@ -409,6 +413,9 @@ foreach ($pgw_notif_items as $ni) {
         <button type="button" class="pgw-nav-item" data-bs-toggle="modal" data-bs-target="#modalPanduanPortal" onclick="if (window.innerWidth < 768) togglePgwSidebarMobile();">
             <i class="bi bi-question-circle"></i><span>Panduan</span>
         </button>
+        <button type="button" id="btnMenuPasangPwa" class="pgw-nav-item" onclick="if (window.innerWidth < 768) togglePgwSidebarMobile(); pasangAplikasiSiap();">
+            <i class="bi bi-phone-fill"></i><span>Pasang di Layar HP</span>
+        </button>
         <?php
         $pgw_kode_role = isset($koneksi) ? getKodeRoleAktif($koneksi) : ($_SESSION['kode_role'] ?? 'pegawai');
         if (in_array($pgw_kode_role, ['super_admin', 'admin_unit', 'admin_poliklinik', 'admin_pusbangkar', 'pimpinan'], true)):
@@ -569,7 +576,96 @@ foreach ($pgw_notif_items as $ni) {
     </div>
 </div>
 
+<!-- Modal Panduan Pasang di Layar Utama HP (PWA) -->
+<div class="modal fade" id="modalPanduanPwa" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-primary text-white">
+                <h6 class="modal-title fw-bold"><i class="bi bi-phone-fill me-2"></i>Pasang SIAP PKTJ di Layar Utama HP</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body small">
+                <p class="text-muted mb-3">Memasang ikon <strong>SIAP PKTJ</strong> di layar utama HP membuat presensi jauh lebih cepat (1 ketuk seperti aplikasi) dan menghindari kendala GPS/kamera dari browser dalam WhatsApp.</p>
+                <div class="p-3 bg-light rounded-3 border mb-2">
+                    <div class="fw-bold text-dark mb-1"><i class="bi bi-android2 text-success me-1"></i>HP Android (Google Chrome)</div>
+                    <ol class="mb-0 ps-3 text-muted">
+                        <li>Buka <strong>siap.pktj.ac.id</strong> di aplikasi <strong>Google Chrome</strong> (jangan dari dalam WhatsApp).</li>
+                        <li>Ketuk ikon titik tiga (<strong>⋮</strong>) di pojok kanan atas Chrome.</li>
+                        <li>Pilih <strong>Instal aplikasi</strong> atau <strong>Tambahkan ke layar utama</strong> → ketuk <strong>Instal / Tambah</strong>.</li>
+                    </ol>
+                </div>
+                <div class="p-3 bg-light rounded-3 border">
+                    <div class="fw-bold text-dark mb-1"><i class="bi bi-apple text-dark me-1"></i>iPhone / iPad (Safari)</div>
+                    <ol class="mb-0 ps-3 text-muted">
+                        <li>Buka <strong>siap.pktj.ac.id</strong> di browser <strong>Safari</strong>.</li>
+                        <li>Ketuk ikon <strong>Bagikan / Share</strong> (kotak dengan panah ke atas) di bagian bawah.</li>
+                        <li>Gulir ke bawah lalu pilih <strong>Tambahkan ke Layar Utama (Add to Home Screen)</strong> → ketuk <strong>Tambah</strong>.</li>
+                    </ol>
+                </div>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-primary btn-sm px-4 fw-semibold" data-bs-dismiss="modal">Mengerti</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script>
+var siapDeferredPrompt = null;
+var siapIsStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function() {
+        navigator.serviceWorker.register('../sw.js').catch(function() {});
+    });
+}
+window.addEventListener('beforeinstallprompt', function(e) {
+    e.preventDefault();
+    siapDeferredPrompt = e;
+    var bnr = document.getElementById('bannerPasangPwa');
+    if (bnr && !siapIsStandalone && !localStorage.getItem('siap_pwa_dismiss_ts')) {
+        bnr.classList.remove('d-none');
+    }
+});
+window.addEventListener('appinstalled', function() {
+    siapDeferredPrompt = null;
+    var bnr = document.getElementById('bannerPasangPwa');
+    if (bnr) bnr.classList.add('d-none');
+    var btnMenu = document.getElementById('btnMenuPasangPwa');
+    if (btnMenu) btnMenu.classList.add('d-none');
+});
+document.addEventListener('DOMContentLoaded', function() {
+    if (siapIsStandalone) {
+        var bnr = document.getElementById('bannerPasangPwa');
+        if (bnr) bnr.classList.add('d-none');
+        var btnMenu = document.getElementById('btnMenuPasangPwa');
+        if (btnMenu) btnMenu.classList.add('d-none');
+    } else {
+        var disTs = parseInt(localStorage.getItem('siap_pwa_dismiss_ts') || '0', 10);
+        var bnr = document.getElementById('bannerPasangPwa');
+        if (bnr && (!disTs || (Date.now() - disTs) > 7 * 86400 * 1000)) {
+            bnr.classList.remove('d-none');
+        }
+    }
+});
+function tutupBannerPwa() {
+    localStorage.setItem('siap_pwa_dismiss_ts', String(Date.now()));
+    var bnr = document.getElementById('bannerPasangPwa');
+    if (bnr) bnr.classList.add('d-none');
+}
+function pasangAplikasiSiap() {
+    if (siapDeferredPrompt) {
+        siapDeferredPrompt.prompt();
+        siapDeferredPrompt.userChoice.then(function() {
+            siapDeferredPrompt = null;
+        });
+    } else {
+        var elM = document.getElementById('modalPanduanPwa');
+        if (elM && typeof bootstrap !== 'undefined') {
+            new bootstrap.Modal(elM).show();
+        }
+    }
+}
 function togglePgwSidebarMobile() {
     var drawer = document.getElementById('pgwSidebarDrawer');
     var backdrop = document.getElementById('pgwSidebarBackdrop');

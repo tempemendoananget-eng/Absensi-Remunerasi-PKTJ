@@ -1015,6 +1015,89 @@ $peng_beranda = array_slice(array_values(array_filter($peng_beranda_all, fn($pb)
         </div>
     </div>
     <?php endif; ?>
+    <!-- Banner Ringkas Pasang SIAP PKTJ di Layar Utama HP (PWA) -->
+    <div id="bannerPasangPwa" class="d-none card border-0 shadow-sm mb-3 rounded-4" style="background: linear-gradient(135deg, #0f4c81 0%, #1d6fa5 100%); color: #fff;">
+        <div class="card-body py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2">
+                <img src="../assets/img/ikon_siap_pktj.png?v=<?= $ikon_siap_pgw_v ?? 1; ?>" alt="SIAP PKTJ" style="width: 34px; height: 34px; border-radius: 9px; background:#fff; padding:2px; object-fit:contain;">
+                <div class="lh-sm">
+                    <div class="fw-bold small">Pasang SIAP PKTJ di Layar Utama HP</div>
+                    <div class="opacity-75" style="font-size: 11px;">Buka 1 ketuk seperti aplikasi &amp; hindari kendala GPS dari WhatsApp</div>
+                </div>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <button type="button" onclick="pasangAplikasiSiap()" class="btn btn-light btn-sm fw-bold text-primary px-3 py-1 rounded-pill" style="font-size: 11.5px;">
+                    <i class="bi bi-download me-1"></i>Pasang
+                </button>
+                <button type="button" onclick="tutupBannerPwa()" class="btn-close btn-close-white btn-sm" aria-label="Tutup"></button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Kartu Status Presensi Hari Ini (Ringkas & Jelas di Atas Beranda) -->
+    <?php
+    $st_hari_kerja_raw = strtoupper(trim($absen_hari_ini['status_kerja'] ?? ($absen_hari_ini['status'] ?? '')));
+    $sv_hari_ini_raw   = trim($absen_hari_ini['status_verif'] ?? 'Disetujui');
+    $jm_hari_ini_val   = !empty($absen_hari_ini['jam_masuk']) ? substr($absen_hari_ini['jam_masuk'], 0, 5) : '';
+    $jp_hari_ini_val   = !empty($absen_hari_ini[$col_pulang]) ? substr($absen_hari_ini[$col_pulang], 0, 5) : '';
+    $is_libur_today    = (($aturan_hari_ini['status_hari'] ?? 'Kerja') === 'Libur');
+
+    if ($absen_hari_ini && in_array($st_hari_kerja_raw, ['CUTI', 'DINAS LUAR', 'DINAS DALAM', 'IZIN', 'SAKIT'], true)) {
+        $st_card_border = ($sv_hari_ini_raw === 'Menunggu') ? 'border-warning' : 'border-info';
+        $st_card_ico    = ($sv_hari_ini_raw === 'Menunggu') ? 'bi-hourglass-split text-warning' : 'bi-briefcase-fill text-info';
+        $st_card_title  = 'Status Hari Ini: ' . htmlspecialchars($absen_hari_ini['status_kerja'] ?? $absen_hari_ini['status']);
+        $st_card_sub    = ($sv_hari_ini_raw === 'Menunggu') ? 'Menunggu verifikasi Admin' : 'Sudah disetujui Admin — tidak perlu presensi harian ulang';
+        $st_card_badge  = ($sv_hari_ini_raw === 'Menunggu') ? '<span class="badge bg-warning text-dark">Menunggu ACC</span>' : '<span class="badge bg-info text-dark">Disetujui ✓</span>';
+    } elseif ($absen_hari_ini && in_array($st_hari_kerja_raw, ['WFH', 'WFA'], true) && $sv_hari_ini_raw === 'Menunggu') {
+        $st_card_border = 'border-warning';
+        $st_card_ico    = 'bi-hourglass-split text-warning';
+        $st_card_title  = 'Pengajuan ' . htmlspecialchars($st_hari_kerja_raw) . ' Hari Ini Menunggu ACC';
+        $st_card_sub    = 'Presensi masuk & pulang ' . htmlspecialchars($st_hari_kerja_raw) . ' aktif setelah disetujui Admin';
+        $st_card_badge  = '<span class="badge bg-warning text-dark">Menunggu ACC</span>';
+    } elseif ($jm_hari_ini_val !== '' && $jp_hari_ini_val !== '') {
+        $st_card_border = 'border-success';
+        $st_card_ico    = 'bi-check-circle-fill text-success';
+        $st_card_title  = 'Presensi Hari Ini Lengkap ✓';
+        $st_card_sub    = "Masuk: <b>{$jm_hari_ini_val}</b> &bull; Pulang: <b>{$jp_hari_ini_val}</b> &bull; Mode: <b>" . htmlspecialchars($absen_hari_ini['status_kerja'] ?? 'WFO') . "</b>";
+        $st_card_badge  = '<span class="badge bg-success">Selesai</span>';
+    } elseif ($jm_hari_ini_val !== '') {
+        $st_card_border = 'border-primary';
+        $st_card_ico    = 'bi-clock-fill text-primary';
+        $st_card_title  = 'Sudah Presensi Masuk (' . $jm_hari_ini_val . ')';
+        $st_card_sub    = 'Mode: <b>' . htmlspecialchars($absen_hari_ini['status_kerja'] ?? 'WFO') . '</b> &bull; Jangan lupa presensi pulang setelah jam kerja selesai';
+        $st_card_badge  = '<span class="badge bg-primary">Belum Pulang</span>';
+    } elseif ($is_libur_today) {
+        $st_card_border = 'border-secondary';
+        $st_card_ico    = 'bi-calendar-heart text-secondary';
+        $st_card_title  = 'Hari Ini: ' . htmlspecialchars($aturan_hari_ini['nama_jadwal'] ?? 'Hari Libur');
+        $st_card_sub    = 'Tidak ada kewajiban presensi WFO pada hari libur';
+        $st_card_badge  = '<span class="badge bg-secondary">Libur</span>';
+    } else {
+        $st_card_border = 'border-warning';
+        $st_card_ico    = 'bi-exclamation-circle-fill text-warning';
+        $st_card_title  = 'Belum Presensi Masuk Hari Ini';
+        $jm_jdw_s = !empty($aturan_hari_ini['jam_masuk']) ? substr($aturan_hari_ini['jam_masuk'], 0, 5) : '07:30';
+        $jp_jdw_s = !empty($aturan_hari_ini['jam_pulang']) ? substr($aturan_hari_ini['jam_pulang'], 0, 5) : '16:00';
+        $st_card_sub    = 'Jadwal: <b>' . htmlspecialchars($aturan_hari_ini['nama_jadwal'] ?? 'Reguler') . "</b> ({$jm_jdw_s} – {$jp_jdw_s})";
+        $st_card_badge  = '<span class="badge bg-warning text-dark">Belum Masuk</span>';
+    }
+    ?>
+    <div class="card border-0 shadow-sm mb-3 rounded-4 border-start border-4 <?= $st_card_border; ?>">
+        <div class="card-body py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2">
+                <i class="bi <?= $st_card_ico; ?> fs-4 flex-shrink-0"></i>
+                <div class="lh-sm">
+                    <div class="fw-bold text-dark small"><?= $st_card_title; ?></div>
+                    <div class="text-muted" style="font-size: 11.5px;"><?= $st_card_sub; ?></div>
+                </div>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <span class="text-muted d-none d-sm-inline" style="font-size: 11px;"><?= date('d/m/Y'); ?></span>
+                <?= $st_card_badge; ?>
+            </div>
+        </div>
+    </div>
+
     <div class="row justify-content-center g-4">
         <div class="col-lg-6">
             <?php

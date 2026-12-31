@@ -2,10 +2,23 @@
 // Mengatur zona waktu sesuai WIB
 date_default_timezone_set('Asia/Jakarta');
 
+$is_prod_env = false;
 if (php_sapi_name() !== 'cli') {
+    @header_remove('X-Powered-By');
     $host_req = $_SERVER['HTTP_HOST'] ?? '';
-    if ($host_req !== '' && !in_array($host_req, ['localhost', '127.0.0.1'], true) && strpos($host_req, 'localhost:') !== 0) {
+    $is_https_req = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+    $is_prod_env = ($host_req !== '' && !in_array($host_req, ['localhost', '127.0.0.1'], true) && strpos($host_req, 'localhost:') !== 0);
+    if ($is_prod_env) {
         @ini_set('display_errors', '0');
+    }
+    if (session_status() === PHP_SESSION_NONE) {
+        @ini_set('session.cookie_httponly', '1');
+        @ini_set('session.use_strict_mode', '1');
+        @ini_set('session.cookie_samesite', 'Lax');
+        if ($is_https_req) {
+            @ini_set('session.cookie_secure', '1');
+        }
     }
 }
 
@@ -14,9 +27,13 @@ $user = "root";
 $pass = "";
 $db   = "db_absensi_remunerasi";
 
-$koneksi = mysqli_connect($host, $user, $pass, $db);
+$koneksi = @mysqli_connect($host, $user, $pass, $db);
 
 if (!$koneksi) {
+    if ($is_prod_env) {
+        http_response_code(503);
+        die("Sistem sedang mengalami gangguan koneksi database. Silakan coba beberapa saat lagi.");
+    }
     die("Koneksi database gagal: " . mysqli_connect_error());
 }
 

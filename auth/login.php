@@ -1,8 +1,24 @@
 <?php
 ob_start();
+$is_https_login = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+    || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+@ini_set('session.cookie_httponly', '1');
+@ini_set('session.use_strict_mode', '1');
+@ini_set('session.cookie_samesite', 'Lax');
+if ($is_https_login) {
+    @ini_set('session.cookie_secure', '1');
+}
 session_start();
 include '../config/koneksi.php';
 include '../config/akses_role.php';
+
+// Pastikan tabel pembatasan percobaan login berbasis IP tersedia (tahan hapus cookie)
+@mysqli_query($koneksi, "CREATE TABLE IF NOT EXISTS `login_attempts` (
+    `attempt_key` VARCHAR(64) PRIMARY KEY,
+    `fail_count` INT NOT NULL DEFAULT 0,
+    `lock_until` INT NOT NULL DEFAULT 0,
+    `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+)");
 
 // Ambil pengaturan logo & background login dari database
 $bg_file   = "";
@@ -19,28 +35,63 @@ if ($q_set and mysqli_num_rows($q_set) > 0) {
 }
 
 if (isset($_POST['login'])) {
-    $now_ts = time();
-    $lock_until = (int)($_SESSION['login_lock_until'] ?? 0);
+    $now_ts       = time();
+    $username_raw = trim((string)($_POST['username'] ?? ''));
+    $password     = trim((string)($_POST['password'] ?? ''));
+    $client_ip    = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+    $attempt_key  = hash('sha256', $client_ip . '|' . strtolower($username_raw));
+
+    // Cek kunci rate-limit dari DB (IP + Username) dan dari sesi
+    $db_lock_until = 0;
+    $db_fail_count = 0;
+    if ($st_rl = @mysqli_prepare($koneksi, "SELECT fail_count, lock_until FROM login_attempts WHERE attempt_key = ? LIMIT 1")) {
+        mysqli_stmt_bind_param($st_rl, 's', $attempt_key);
+        mysqli_stmt_execute($st_rl);
+        $res_rl = mysqli_stmt_get_result($st_rl);
+        if ($res_rl && $row_rl = mysqli_fetch_assoc($res_rl)) {
+            $db_fail_count = (int)$row_rl['fail_count'];
+            $db_lock_until = (int)$row_rl['lock_until'];
+        }
+        mysqli_stmt_close($st_rl);
+    }
+
+    $lock_until = max((int)($_SESSION['login_lock_until'] ?? 0), $db_lock_until);
     if ($lock_until > $now_ts) {
         $sisa_detik = $lock_until - $now_ts;
         $sisa_menit = (int)ceil($sisa_detik / 60);
         $error = "Terlalu banyak percobaan login gagal. Silakan coba lagi dalam $sisa_menit menit.";
     } else {
-    $username = mysqli_real_escape_string($koneksi, trim($_POST['username']));
-    $password = trim($_POST['password']);
+    // 1. Cek ke tabel ADMIN terlebih dahulu (Prepared Statement — aman dari SQL Injection)
+    $adm = null;
+    if ($st_adm = @mysqli_prepare($koneksi, "SELECT * FROM admin WHERE username = ? LIMIT 1")) {
+        mysqli_stmt_bind_param($st_adm, 's', $username_raw);
+        mysqli_stmt_execute($st_adm);
+        $res_adm = mysqli_stmt_get_result($st_adm);
+        if ($res_adm && mysqli_num_rows($res_adm) > 0) {
+            $adm = mysqli_fetch_assoc($res_adm);
+        }
+        mysqli_stmt_close($st_adm);
+    }
 
-    // 1. Cek ke tabel ADMIN terlebih dahulu (Super Admin, Admin Unit, Pimpinan)
-    $q_adm = @mysqli_query($koneksi, "SELECT * FROM admin WHERE username='$username' LIMIT 1");
-    if ($q_adm and mysqli_num_rows($q_adm) > 0) {
-        $adm = mysqli_fetch_assoc($q_adm);
+    if ($adm !== null) {
         $db_pass = trim($adm['password']);
 
         if (password_verify($password, $db_pass) or md5($password) === $db_pass or $password === $db_pass) {
             if (!password_verify($password, $db_pass)) {
-                $new_hash_adm = mysqli_real_escape_string($koneksi, password_hash($password, PASSWORD_DEFAULT));
-                @mysqli_query($koneksi, "UPDATE admin SET password='$new_hash_adm' WHERE id_admin='" . (int)$adm['id_admin'] . "'");
+                $new_hash_adm = password_hash($password, PASSWORD_DEFAULT);
+                $id_adm_int   = (int)$adm['id_admin'];
+                if ($st_up = @mysqli_prepare($koneksi, "UPDATE admin SET password = ? WHERE id_admin = ?")) {
+                    mysqli_stmt_bind_param($st_up, 'si', $new_hash_adm, $id_adm_int);
+                    mysqli_stmt_execute($st_up);
+                    mysqli_stmt_close($st_up);
+                }
             }
             unset($_SESSION['login_fail_count'], $_SESSION['login_lock_until']);
+            if ($st_cl = @mysqli_prepare($koneksi, "DELETE FROM login_attempts WHERE attempt_key = ?")) {
+                mysqli_stmt_bind_param($st_cl, 's', $attempt_key);
+                mysqli_stmt_execute($st_cl);
+                mysqli_stmt_close($st_cl);
+            }
             @session_regenerate_id(true);
             $_SESSION['id_admin']  = $adm['id_admin'];
             $_SESSION['nip']       = $adm['username'];
@@ -57,10 +108,19 @@ if (isset($_POST['login'])) {
             $error = "Password salah!";
         }
     } else {
-        // 2. Cek ke tabel PEGAWAI (Murni Pegawai)
-        $query = mysqli_query($koneksi, "SELECT * FROM pegawai WHERE nip='$username' LIMIT 1");
-        if ($query and mysqli_num_rows($query) > 0) {
-            $data = mysqli_fetch_assoc($query);
+        // 2. Cek ke tabel PEGAWAI (Prepared Statement — aman dari SQL Injection)
+        $data = null;
+        if ($st_peg = @mysqli_prepare($koneksi, "SELECT * FROM pegawai WHERE nip = ? LIMIT 1")) {
+            mysqli_stmt_bind_param($st_peg, 's', $username_raw);
+            mysqli_stmt_execute($st_peg);
+            $res_peg = mysqli_stmt_get_result($st_peg);
+            if ($res_peg && mysqli_num_rows($res_peg) > 0) {
+                $data = mysqli_fetch_assoc($res_peg);
+            }
+            mysqli_stmt_close($st_peg);
+        }
+
+        if ($data !== null) {
             $db_pass = trim($data['password']);
 
             if (password_verify($password, $db_pass) or md5($password) === $db_pass or $password === $db_pass) {
@@ -73,10 +133,19 @@ if (isset($_POST['login'])) {
                 } else {
                     $id_peg_login = (int)$data['id_pegawai'];
                     if (!password_verify($password, $db_pass)) {
-                        $new_hash_peg = mysqli_real_escape_string($koneksi, password_hash($password, PASSWORD_DEFAULT));
-                        @mysqli_query($koneksi, "UPDATE pegawai SET password='$new_hash_peg' WHERE id_pegawai='$id_peg_login'");
+                        $new_hash_peg = password_hash($password, PASSWORD_DEFAULT);
+                        if ($st_upp = @mysqli_prepare($koneksi, "UPDATE pegawai SET password = ? WHERE id_pegawai = ?")) {
+                            mysqli_stmt_bind_param($st_upp, 'si', $new_hash_peg, $id_peg_login);
+                            mysqli_stmt_execute($st_upp);
+                            mysqli_stmt_close($st_upp);
+                        }
                     }
                     unset($_SESSION['login_fail_count'], $_SESSION['login_lock_until']);
+                    if ($st_cl = @mysqli_prepare($koneksi, "DELETE FROM login_attempts WHERE attempt_key = ?")) {
+                        mysqli_stmt_bind_param($st_cl, 's', $attempt_key);
+                        mysqli_stmt_execute($st_cl);
+                        mysqli_stmt_close($st_cl);
+                    }
                     @session_regenerate_id(true);
                     $kode_role_peg = 'pegawai';
                     $q_ur = @mysqli_query($koneksi, "SELECT kode_role FROM user_roles WHERE id_pegawai='$id_peg_login' LIMIT 1");
@@ -106,12 +175,22 @@ if (isset($_POST['login'])) {
         }
     }
     if (isset($error) && $error !== '') {
-        $fails = (int)($_SESSION['login_fail_count'] ?? 0) + 1;
-        $_SESSION['login_fail_count'] = $fails;
+        $fails = max((int)($_SESSION['login_fail_count'] ?? 0), $db_fail_count) + 1;
+        $new_lock = 0;
         if ($fails >= 5) {
-            $_SESSION['login_lock_until'] = time() + 300;
+            $new_lock = time() + 300;
+            $_SESSION['login_lock_until'] = $new_lock;
             $_SESSION['login_fail_count'] = 0;
+            $fails_db = 0;
             $error .= " Akun dikunci sementara selama 5 menit.";
+        } else {
+            $_SESSION['login_fail_count'] = $fails;
+            $fails_db = $fails;
+        }
+        if ($st_sv = @mysqli_prepare($koneksi, "INSERT INTO login_attempts (attempt_key, fail_count, lock_until) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE fail_count = VALUES(fail_count), lock_until = VALUES(lock_until)")) {
+            mysqli_stmt_bind_param($st_sv, 'sii', $attempt_key, $fails_db, $new_lock);
+            mysqli_stmt_execute($st_sv);
+            mysqli_stmt_close($st_sv);
         }
     }
     }

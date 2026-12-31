@@ -16,14 +16,16 @@ $tanggal    = date('Y-m-d');
 $q_peg = mysqli_query($koneksi, "SELECT p.*, j.nama_jabatan FROM pegawai p LEFT JOIN jabatan j ON p.id_jabatan = j.id_jabatan WHERE p.id_pegawai='$id_pegawai' LIMIT 1");
 $pegawai = ($q_peg && mysqli_num_rows($q_peg) > 0) ? mysqli_fetch_assoc($q_peg) : [];
 
-$pesan_sukses = $_GET['sukses'] ?? '';
+$pesan_sukses = $_SESSION['flash_pg_ok'] ?? '';
+unset($_SESSION['flash_pg_ok']);
 $pesan_error  = '';
 
 // Proses kirim pengajuan baru
 if (isset($_POST['kirim_pengajuan'])) {
     $res = prosesPengajuanKetidakhadiran($koneksi, $id_pegawai, $_POST, $_FILES);
     if ($res['ok']) {
-        header("Location: pengajuan.php?sukses=" . urlencode($res['msg']));
+        $_SESSION['flash_pg_ok'] = $res['msg'];
+        header("Location: pengajuan.php");
         exit;
     } else {
         $pesan_error = $res['msg'];
@@ -43,7 +45,8 @@ if (isset($_POST['batal_pengajuan'])) {
             $r_del = mysqli_fetch_assoc($q_cek_del);
             if (($r_del['status_verif'] ?? 'Menunggu') === 'Menunggu') {
                 mysqli_query($koneksi, "DELETE FROM absensi WHERE id_absensi='$id_ab_del' AND id_pegawai='$id_pegawai' LIMIT 1");
-                header("Location: pengajuan.php?sukses=" . urlencode("Pengajuan <b>" . htmlspecialchars($r_del['status_kerja']) . "</b> tanggal <b>" . date('d/m/Y', strtotime($r_del['tanggal'])) . "</b> berhasil dibatalkan."));
+                $_SESSION['flash_pg_ok'] = "Pengajuan <b>" . htmlspecialchars($r_del['status_kerja']) . "</b> tanggal <b>" . date('d/m/Y', strtotime($r_del['tanggal'])) . "</b> berhasil dibatalkan.";
+                header("Location: pengajuan.php");
                 exit;
             } else {
                 $pesan_error = "Pengajuan yang sudah diproses Admin tidak dapat dibatalkan.";

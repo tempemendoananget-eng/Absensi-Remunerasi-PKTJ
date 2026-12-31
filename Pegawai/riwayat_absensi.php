@@ -569,7 +569,10 @@ $persen_p2_bln = round($rem_detail['pot_terlambat'] + $rem_detail['pot_disiplin_
                 <?php endforeach; ?>
             </select>
             <select name="tahun" class="form-select form-select-sm" style="width:auto;">
-                <?php for ($y = date('Y'); $y >= date('Y') - 2; $y--): ?>
+                <?php
+                $thn_maks = max((int)date('Y') + 2, (int)$tahun);
+                $thn_min  = min(2024, (int)date('Y') - 2, (int)$tahun);
+                for ($y = $thn_maks; $y >= $thn_min; $y--): ?>
                     <option value="<?= $y; ?>" <?= $tahun == $y ? 'selected' : ''; ?>><?= $y; ?></option>
                 <?php endfor; ?>
             </select>

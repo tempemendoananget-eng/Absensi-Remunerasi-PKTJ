@@ -535,7 +535,7 @@ foreach ($pgw_notif_items as $ni) {
             <div class="modal-body small">
                 <div class="mb-3">
                     <div class="fw-bold text-primary"><i class="bi bi-1-circle-fill me-1"></i>Absen Harian WFO (Beranda)</div>
-                    <div class="text-muted">Gunakan formulir utama di <strong>Beranda</strong> untuk absen Masuk &amp; Pulang <strong>WFO — Hadir di Kampus</strong> (kamera wajah + GPS/WiFi kampus). Untuk pegawai <strong>Shift</strong>, jadwal shift dan absen pulang lintas hari terbaca otomatis.</div>
+                    <div class="text-muted">Gunakan formulir utama di <strong>Beranda</strong> untuk absen Masuk &amp; Pulang <strong>WFO — Hadir di Kampus</strong> (kamera wajah + GPS kampus). Untuk pegawai <strong>Shift</strong>, jadwal shift dan absen pulang lintas hari terbaca otomatis.</div>
                 </div>
                 <div class="mb-3">
                     <div class="fw-bold text-primary"><i class="bi bi-2-circle-fill me-1"></i>Pengajuan WFH/WFA, Cuti &amp; Dinas (Jauh-Jauh Hari)</div>

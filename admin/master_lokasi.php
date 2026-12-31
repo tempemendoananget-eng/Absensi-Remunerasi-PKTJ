@@ -10,17 +10,15 @@ $set_keamanan = getPengaturanKeamananAbsen($koneksi);
 $ip_admin_now = getClientIPAbsen();
 
 if (isset($_POST['simpan_keamanan_absen'])) {
-    $wajib_wifi = isset($_POST['wajib_wifi_wfo']) ? 1 : 0;
     $deteksi_gps = isset($_POST['deteksi_anomali_gps']) ? 1 : 0;
     $maks_akun  = (int)($_POST['maks_akun_per_perangkat'] ?? 2);
     if (!in_array($maks_akun, [0, 1, 2, 3], true)) $maks_akun = 2;
-    $daftar_ip = mysqli_real_escape_string($koneksi, trim($_POST['daftar_ip_kantor'] ?? ''));
 
     mysqli_query($koneksi, "UPDATE pengaturan_keamanan_absen
-        SET wajib_wifi_wfo='$wajib_wifi', daftar_ip_kantor='$daftar_ip', deteksi_anomali_gps='$deteksi_gps', maks_akun_per_perangkat='$maks_akun'
+        SET wajib_wifi_wfo=0, daftar_ip_kantor='', deteksi_anomali_gps='$deteksi_gps', maks_akun_per_perangkat='$maks_akun'
         WHERE id=1");
     $set_keamanan = getPengaturanKeamananAbsen($koneksi);
-    $sukses = "Pengaturan keamanan Anti-Fake GPS, Whitelist IP WiFi Kantor, &amp; Batas Akun per Perangkat berhasil disimpan!";
+    $sukses = "Pengaturan keamanan Anti-Fake GPS &amp; Batas Akun per Perangkat berhasil disimpan!";
 }
 
 // Deteksi otomatis semua nama kolom aktual di tabel lokasi_absen
@@ -60,14 +58,13 @@ if (isset($_POST['tambah'])) {
     $latitude    = mysqli_real_escape_string($koneksi, $_POST['latitude']);
     $longitude   = mysqli_real_escape_string($koneksi, $_POST['longitude']);
     $radius      = (int)$_POST['radius'];
-    $ip_wifi     = mysqli_real_escape_string($koneksi, trim($_POST['ip_wifi'] ?? ''));
 
     if ($col_alamat !== '') {
-        $q = mysqli_query($koneksi, "INSERT INTO lokasi_absen (`$col_nama`, `$col_alamat`, `$col_lat`, `$col_lng`, `$col_rad`, `ip_wifi`) 
-                                     VALUES ('$nama_lokasi', '$alamat', '$latitude', '$longitude', '$radius', '$ip_wifi')");
+        $q = mysqli_query($koneksi, "INSERT INTO lokasi_absen (`$col_nama`, `$col_alamat`, `$col_lat`, `$col_lng`, `$col_rad`) 
+                                     VALUES ('$nama_lokasi', '$alamat', '$latitude', '$longitude', '$radius')");
     } else {
-        $q = mysqli_query($koneksi, "INSERT INTO lokasi_absen (`$col_nama`, `$col_lat`, `$col_lng`, `$col_rad`, `ip_wifi`) 
-                                     VALUES ('$nama_lokasi', '$latitude', '$longitude', '$radius', '$ip_wifi')");
+        $q = mysqli_query($koneksi, "INSERT INTO lokasi_absen (`$col_nama`, `$col_lat`, `$col_lng`, `$col_rad`) 
+                                     VALUES ('$nama_lokasi', '$latitude', '$longitude', '$radius')");
     }
 
     if ($q) {
@@ -85,7 +82,6 @@ if (isset($_POST['edit'])) {
     $latitude    = mysqli_real_escape_string($koneksi, $_POST['latitude']);
     $longitude   = mysqli_real_escape_string($koneksi, $_POST['longitude']);
     $radius      = (int)$_POST['radius'];
-    $ip_wifi     = mysqli_real_escape_string($koneksi, trim($_POST['ip_wifi'] ?? ''));
 
     $set_alamat = ($col_alamat !== '') ? "`$col_alamat`='$alamat'," : "";
     $q = mysqli_query($koneksi, "UPDATE lokasi_absen SET 
@@ -93,8 +89,7 @@ if (isset($_POST['edit'])) {
                                  $set_alamat
                                  `$col_lat`='$latitude',
                                  `$col_lng`='$longitude',
-                                 `$col_rad`='$radius',
-                                 `ip_wifi`='$ip_wifi'
+                                 `$col_rad`='$radius'
                                  WHERE `$col_id`='$id_lokasi'");
     if ($q) {
         $sukses = "Data titik lokasi berhasil diperbarui!";
@@ -154,44 +149,32 @@ $data_lokasi = mysqli_query($koneksi, "SELECT * FROM lokasi_absen ORDER BY `$col
                 </div>
             <?php endif; ?>
 
-            <!-- Panel Keamanan Anti-Fake GPS & Whitelist IP WiFi Kantor -->
+            <!-- Panel Keamanan Anti-Fake GPS & Batas Akun per Perangkat -->
             <div class="card border-0 shadow-sm mb-4 border-start border-4 border-danger">
                 <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
                     <div>
-                        <h6 class="fw-bold mb-0 text-danger"><i class="bi bi-shield-lock-fill me-1"></i>Keamanan Anti-Fake GPS &amp; Whitelist IP WiFi Kantor</h6>
+                        <h6 class="fw-bold mb-0 text-danger"><i class="bi bi-shield-lock-fill me-1"></i>Keamanan Anti-Fake GPS &amp; Batas Akun per Perangkat</h6>
                         <small class="text-muted">Lindungi absensi WFO dari pemalsuan GPS dan catat indikasi anomali koordinat/perangkat untuk bahan audit.</small>
                     </div>
-                    <span class="badge bg-light text-dark border">IP Anda saat ini: <strong><?= htmlspecialchars($ip_admin_now ?: '-'); ?></strong></span>
                 </div>
                 <div class="card-body">
                     <form method="POST" class="row g-3 align-items-end">
-                        <div class="col-md-6">
-                            <label class="form-label small fw-bold mb-1">Daftar IP Publik / Subnet WiFi Kantor (Pisahkan dengan koma atau baris baru)</label>
-                            <div class="input-group input-group-sm">
-                                <input type="text" name="daftar_ip_kantor" id="daftarIpKantor" class="form-control" value="<?= htmlspecialchars($set_keamanan['daftar_ip_kantor']); ?>" placeholder="Contoh: 103.xx.xx.xx, 192.168.1.*, 10.10.0.0/24">
-                                <button type="button" class="btn btn-outline-primary" onclick="tambahIpSekarang()">+ IP Saat Ini</button>
-                            </div>
-                            <small class="text-muted" style="font-size:11px;">Mendukung IP tunggal, wildcard (<code>192.168.1.*</code>), atau CIDR (<code>10.0.0.0/24</code>). Kosongkan jika semua IP diizinkan.</small>
-                        </div>
-                        <div class="col-md-4">
-                            <div class="form-check form-switch mb-2">
-                                <input class="form-check-input" type="checkbox" id="wajibWifiWfo" name="wajib_wifi_wfo" value="1" <?= $set_keamanan['wajib_wifi_wfo'] ? 'checked' : ''; ?>>
-                                <label class="form-check-label small fw-semibold" for="wajibWifiWfo">Wajib WiFi Kantor untuk Absen WFO</label>
-                            </div>
-                            <div class="form-check form-switch mb-2">
+                        <div class="col-md-5">
+                            <div class="form-check form-switch mb-1">
                                 <input class="form-check-input" type="checkbox" id="deteksiGps" name="deteksi_anomali_gps" value="1" <?= $set_keamanan['deteksi_anomali_gps'] ? 'checked' : ''; ?>>
                                 <label class="form-check-label small fw-semibold" for="deteksiGps">Deteksi Anomali GPS &amp; Titip Absen</label>
                             </div>
-                            <div class="mt-2">
-                                <label class="form-label small fw-semibold mb-1" for="maksAkunPerangkat">Batas Akun per Perangkat / IP (per Hari)</label>
-                                <select name="maks_akun_per_perangkat" id="maksAkunPerangkat" class="form-select form-select-sm">
-                                    <?php $mk_now = (int)($set_keamanan['maks_akun_per_perangkat'] ?? 2); ?>
-                                    <option value="1" <?= $mk_now === 1 ? 'selected' : ''; ?>>1 Akun (Ketat — 1 HP hanya 1 Pegawai)</option>
-                                    <option value="2" <?= $mk_now === 2 ? 'selected' : ''; ?>>2 Akun (Disarankan — boleh bantu darurat)</option>
-                                    <option value="3" <?= $mk_now === 3 ? 'selected' : ''; ?>>3 Akun (Longgar — PC/HP bersama)</option>
-                                    <option value="0" <?= $mk_now === 0 ? 'selected' : ''; ?>>Tanpa Batas (Hanya catat di Radar Anomali)</option>
-                                </select>
-                            </div>
+                            <small class="text-muted" style="font-size:11px;">Mencatat indikasi Fake GPS, lonjakan jarak tidak wajar, atau penggunaan perangkat bersama di Radar Anomali.</small>
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label small fw-semibold mb-1" for="maksAkunPerangkat">Batas Akun per Perangkat (per Hari)</label>
+                            <select name="maks_akun_per_perangkat" id="maksAkunPerangkat" class="form-select form-select-sm">
+                                <?php $mk_now = (int)($set_keamanan['maks_akun_per_perangkat'] ?? 2); ?>
+                                <option value="1" <?= $mk_now === 1 ? 'selected' : ''; ?>>1 Akun (Ketat — 1 HP hanya 1 Pegawai)</option>
+                                <option value="2" <?= $mk_now === 2 ? 'selected' : ''; ?>>2 Akun (Disarankan — boleh bantu darurat)</option>
+                                <option value="3" <?= $mk_now === 3 ? 'selected' : ''; ?>>3 Akun (Longgar — PC/HP bersama)</option>
+                                <option value="0" <?= $mk_now === 0 ? 'selected' : ''; ?>>Tanpa Batas (Hanya catat di Radar Anomali)</option>
+                            </select>
                         </div>
                         <div class="col-md-2">
                             <button type="submit" name="simpan_keamanan_absen" class="btn btn-danger btn-sm w-100 fw-bold">
@@ -201,16 +184,6 @@ $data_lokasi = mysqli_query($koneksi, "SELECT * FROM lokasi_absen ORDER BY `$col
                     </form>
                 </div>
             </div>
-            <script>
-            function tambahIpSekarang() {
-                var inp = document.getElementById('daftarIpKantor');
-                var ipNow = <?= json_encode($ip_admin_now); ?>;
-                if (!inp || !ipNow) return;
-                var cur = inp.value.trim();
-                if (cur === '') inp.value = ipNow;
-                else if (cur.indexOf(ipNow) === -1) inp.value = cur + ', ' + ipNow;
-            }
-            </script>
 
             <div class="row g-4 mb-4">
                 <!-- Form Tambah Titik Lokasi -->
@@ -255,19 +228,13 @@ $data_lokasi = mysqli_query($koneksi, "SELECT * FROM lokasi_absen ORDER BY `$col
                                     </div>
                                 </div>
 
-                                <div class="mb-3">
+                                <div class="mb-4">
                                     <label class="form-label fw-semibold small">Radius Toleransi (Meter)</label>
                                     <div class="input-group">
                                         <input type="number" id="radius_tambah" name="radius" class="form-control" value="100" min="5" max="5000" required oninput="updateRadiusPeta()">
                                         <span class="input-group-text">meter</span>
                                     </div>
                                     <div class="form-text">Jarak maksimal pegawai dapat melakukan absen dari titik pusat (lingkaran biru di peta).</div>
-                                </div>
-
-                                <div class="mb-4">
-                                    <label class="form-label fw-semibold small">IP / Subnet WiFi Kampus Ini (Opsional)</label>
-                                    <input type="text" name="ip_wifi" class="form-control form-control-sm" placeholder="Contoh: 103.xx.xx.xx atau 192.168.10.*">
-                                    <div class="form-text" style="font-size: 11px;">Isi IP WiFi khusus kampus ini (jika kosong, mengikuti IP global di atas).</div>
                                 </div>
 
                                 <button type="submit" name="tambah" class="btn btn-primary w-100 fw-bold">Simpan Lokasi</button>
@@ -309,7 +276,6 @@ $data_lokasi = mysqli_query($koneksi, "SELECT * FROM lokasi_absen ORDER BY `$col
                                     <th>Keterangan / Alamat</th>
                                     <th>Koordinat (Lat, Lng)</th>
                                     <th>Radius</th>
-                                    <th>IP WiFi Kampus</th>
                                     <th class="text-end pe-3">Aksi</th>
                                 </tr>
                             </thead>
@@ -323,7 +289,6 @@ $data_lokasi = mysqli_query($koneksi, "SELECT * FROM lokasi_absen ORDER BY `$col
                                         $val_lat    = $row[$col_lat] ?? '0';
                                         $val_lng    = $row[$col_lng] ?? '0';
                                         $val_rad     = (int)($row[$col_rad] ?? 100);
-                                        $val_ip_wifi = trim($row['ip_wifi'] ?? '');
                                 ?>
                                 <tr>
                                     <td class="ps-3"><?= $no++; ?></td>
@@ -334,7 +299,6 @@ $data_lokasi = mysqli_query($koneksi, "SELECT * FROM lokasi_absen ORDER BY `$col
                                         <a href="https://www.google.com/maps?q=<?= urlencode($val_lat . ',' . $val_lng); ?>" target="_blank" class="ms-1 text-decoration-none" title="Buka di Google Maps">↗</a>
                                     </td>
                                     <td><span class="badge bg-info text-dark"><?= $val_rad; ?> meter</span></td>
-                                    <td><small><?= $val_ip_wifi !== '' ? '<code>' . htmlspecialchars($val_ip_wifi) . '</code>' : '<span class="text-muted">Ikut Global</span>'; ?></small></td>
                                     <td class="text-end pe-3 text-nowrap">
                                         <button type="button" class="btn btn-outline-primary btn-sm" onclick="lihatDiPeta(<?= (float)$val_lat; ?>, <?= (float)$val_lng; ?>, <?= $val_rad; ?>)">
                                             Cek Peta
@@ -382,17 +346,12 @@ $data_lokasi = mysqli_query($koneksi, "SELECT * FROM lokasi_absen ORDER BY `$col
                                                             <input type="text" id="lng_edit_<?= $val_id; ?>" name="longitude" class="form-control form-control-sm" value="<?= htmlspecialchars($val_lng); ?>" oninput="sinkronPetaEdit(<?= $val_id; ?>)" required>
                                                         </div>
                                                     </div>
-                                                    <div class="mb-3">
+                                                    <div class="mb-0">
                                                         <label class="form-label fw-semibold">Radius Toleransi (Meter)</label>
                                                         <div class="input-group">
                                                             <input type="number" id="rad_edit_<?= $val_id; ?>" name="radius" class="form-control" value="<?= $val_rad; ?>" min="5" max="5000" oninput="sinkronPetaEdit(<?= $val_id; ?>)" required>
                                                             <span class="input-group-text">meter</span>
                                                         </div>
-                                                    </div>
-                                                    <div class="mb-0">
-                                                        <label class="form-label fw-semibold">IP / Subnet WiFi Kampus Ini (Opsional)</label>
-                                                        <input type="text" name="ip_wifi" class="form-control form-control-sm" value="<?= htmlspecialchars($val_ip_wifi); ?>" placeholder="Contoh: 103.xx.xx.xx, 192.168.10.*">
-                                                        <div class="form-text" style="font-size:11px;">Jika diisi, absen WFO di kampus ini hanya diizinkan dari IP WiFi tersebut.</div>
                                                     </div>
                                                 </div>
                                                 <div class="modal-footer">

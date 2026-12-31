@@ -743,7 +743,7 @@ $nama_role_tampil = isset($koneksi) ? getNamaRoleAktif($koneksi) : 'Super Admin'
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body small">
-                <div class="mb-2"><strong>1. Pengaturan Awal:</strong> Atur jam kerja Normal/Ramadhan/Shift di <em>Master Absensi</em>, plotting shift &amp; tanggal merah di <em>Master Jadwal</em>, serta titik GPS &amp; IP WiFi di <em>Master Lokasi</em>.</div>
+                <div class="mb-2"><strong>1. Pengaturan Awal:</strong> Atur jam kerja Normal/Ramadhan/Shift di <em>Master Absensi</em>, plotting shift &amp; tanggal merah di <em>Master Jadwal</em>, serta titik koordinat &amp; radius GPS di <em>Master Lokasi</em>.</div>
                 <div class="mb-2"><strong>2. Operasional Harian:</strong> Proses antrean <em>Tukar Shift</em>, <em>Pengaturan Sanggah</em>, <em>Sanggah Apel &amp; Upacara</em>, <em>Verifikasi Cuti &amp; Dinas</em>, <em>Verifikasi WFH / WFA</em>, <em>WFA / WFH Massal</em> (khusus Reguler), serta <em>Pengumuman &amp; Info</em> pegawai secara berkala.</div>
                 <div class="mb-2"><strong>3. Apel Pagi &amp; Upacara:</strong> Atur mode (<em>Web &amp; Finger</em> / <em>Web</em> / <em>Finger</em>), lokasi kampus wajib, tampilkan <em>QR Dinamis</em>, dan verifikasi sanggah di <em>Sanggah Apel &amp; Upacara</em>.</div>
                 <div class="mb-2"><strong>4. Tutup Buku Bulanan:</strong> Periksa <em>Rekap Absensi</em> &amp; <em>Rekap BLU</em>, input nilai di <em>Input Nilai Kinerja</em>, lalu hitung &amp; arsipkan <em>Remunerasi (SKPK)</em>.</div>

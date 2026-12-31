@@ -292,14 +292,6 @@ if (isset($_POST['absen_masuk'])) {
         $ql = mysqli_query($koneksi, "SELECT * FROM lokasi_absen WHERE `$lok_col_id`='$id_lok'");
         if ($ql and mysqli_num_rows($ql) > 0) {
             $lok = mysqli_fetch_assoc($ql);
-            $ip_wifi_kampus = trim($lok['ip_wifi'] ?? '');
-            $is_ip_kantor_now = cekIpUntukLokasi($ip_user_absen, $ip_wifi_kampus, $set_keamanan_pgw['daftar_ip_kantor']);
-            if ($set_keamanan_pgw['wajib_wifi_wfo'] === 1 and ($ip_wifi_kampus !== '' || $set_keamanan_pgw['daftar_ip_kantor'] !== '') and !$is_ip_kantor_now) {
-                $valid = false;
-                $nm_kps = htmlspecialchars($lok[$lok_col_nama] ?? 'Kampus');
-                $error = "Absen WFO di <b>{$nm_kps}</b> ditolak! Anda wajib terhubung ke jaringan WiFi kampus tersebut (IP Anda: <b>" . htmlspecialchars($ip_user_absen) . "</b>).";
-            }
-
             $lk  = (float) ($lok[$lok_col_lat] ?? 0);
             $lg  = (float) ($lok[$lok_col_lng] ?? 0);
             $rad = (int) ($lok[$lok_col_rad] ?? 100);
@@ -659,14 +651,6 @@ if (isset($_POST['absen_pulang'])) {
 
             if ($ql_p && mysqli_num_rows($ql_p) > 0) {
                 $lok_p = mysqli_fetch_assoc($ql_p);
-                $ip_wifi_p = trim($lok_p['ip_wifi'] ?? '');
-                if ($set_keam_p['wajib_wifi_wfo'] === 1 && ($ip_wifi_p !== '' || $set_keam_p['daftar_ip_kantor'] !== '')) {
-                    if (!cekIpUntukLokasi($ip_plg_now, $ip_wifi_p, $set_keam_p['daftar_ip_kantor'])) {
-                        $valid_plg = false;
-                        $nm_kp = htmlspecialchars($lok_p[$lok_col_nama] ?? 'Kampus');
-                        $error = "Absen pulang WFO di <b>{$nm_kp}</b> ditolak! Hubungkan perangkat ke WiFi kampus (IP Anda: <b>" . htmlspecialchars($ip_plg_now) . "</b>).";
-                    }
-                }
                 $lk_p  = (float)($lok_p[$lok_col_lat] ?? 0);
                 $lg_p  = (float)($lok_p[$lok_col_lng] ?? 0);
                 $rad_p = (int)($lok_p[$lok_col_rad] ?? 100);
@@ -1837,8 +1821,18 @@ function cekJarakGPS() {
     let html = (jarak <= rad)
         ? `<span class="text-success fw-bold">Jarak Anda: ${jarak} m (Dalam Radius ${rad} m)</span>${akrTxt}`
         : `<span class="text-danger fw-bold">Jarak Anda: ${jarak} m (Di luar radius ${rad} m)</span>${akrTxt}`;
-    if (jarak > rad && akr > 100) {
-        html += `<div class="text-warning-emphasis mt-1" style="font-size:11.5px;"><i class="bi bi-exclamation-triangle-fill me-1"></i>Sinyal GPS HP belum presisi (±${Math.round(akr)} m). Pastikan izin lokasi Chrome diset ke <b>Lokasi Tepat (Precise)</b>, aktifkan WiFi, atau mendekat ke jendela lalu klik <b>Refresh GPS</b>.</div>`;
+    if (jarak > rad) {
+        const mapsUrl = `https://www.google.com/maps?q=${encodeURIComponent(lat.toFixed(6) + ',' + lng.toFixed(6))}`;
+        const infoAkr = (akr >= 50)
+            ? `Sinyal GPS HP belum presisi (<b>±${Math.round(akr)} m</b>). `
+            : '';
+        html += `<div class="mt-2 p-2 rounded-3 bg-warning-subtle border border-warning-subtle text-dark" style="font-size:11.5px; line-height:1.45;">
+            <div class="fw-bold text-warning-emphasis mb-1"><i class="bi bi-exclamation-triangle-fill me-1"></i>Tips Jika Anda Sudah di Area Kampus:</div>
+            <div>${infoAkr}1) <b>Jangan buka dari WhatsApp</b> — klik titik tiga (<b>⋮</b>) kanan atas lalu pilih <b>Buka di Chrome</b>.</div>
+            <div>2) Pastikan izin lokasi Chrome memakai <b>Lokasi Tepat (Precise)</b>, bukan <i>Perkiraan</i>.</div>
+            <div>3) Jika di dalam gedung tertutup, buka <b>Google Maps</b> 5 detik atau mendekat ke jendela/pintu, lalu klik <b>Refresh GPS</b>.</div>
+            <div class="mt-1"><a href="${mapsUrl}" target="_blank" rel="noopener noreferrer" class="fw-semibold text-primary text-decoration-none"><i class="bi bi-geo-alt-fill me-1"></i>Cek Posisi GPS HP di Google Maps &rarr;</a></div>
+        </div>`;
     }
     info.innerHTML = html;
 }

@@ -213,12 +213,6 @@ if (isset($_POST['simpan_absen_apel'])) {
                     $pesan_error = "Pilih titik lokasi kampus pelaksanaan apel terlebih dahulu.";
                 } else {
                     $lok_sel = $lokasi_by_id[$id_lok_post];
-                    $ip_now  = getClientIPAbsen();
-                    if ($set_keamanan_au['wajib_wifi_wfo'] === 1 && ($lok_sel['ip_wifi'] !== '' || $set_keamanan_au['daftar_ip_kantor'] !== '')) {
-                        if (!cekIpUntukLokasi($ip_now, $lok_sel['ip_wifi'], $set_keamanan_au['daftar_ip_kantor'])) {
-                            $pesan_error = "Absen Apel/Upacara di <b>" . htmlspecialchars($lok_sel['nama']) . "</b> ditolak! Hubungkan perangkat ke WiFi kampus tersebut (IP Anda: " . htmlspecialchars($ip_now) . ").";
-                        }
-                    }
                     if ($pesan_error === '' && $lok_sel['lat'] != 0 && $lok_sel['lng'] != 0) {
                         if ($lat_post == 0 || $lng_post == 0) {
                             $pesan_error = "Koordinat GPS belum terbaca! Aktifkan izin lokasi lalu klik <b>Refresh GPS</b>.";
@@ -462,7 +456,7 @@ if ($q_rsg) {
             <?php if ($metode_global === 'Finger'): ?>
                 <span class="ms-1">Kehadiran dinilai otomatis dari mesin Finger sebelum batas jam jadwal.</span>
             <?php else: ?>
-                <span class="ms-1">Absen <strong>Hadir</strong> wajib melalui <strong>Scan QR Code</strong> di lokasi pukul <strong><?= substr($jam_buka_web, 0, 5); ?></strong> s.d. batas jam jadwal memakai <strong>Kamera Langsung<?= $wajib_lokasi_web ? ' + GPS/WiFi Kampus' : ''; ?></strong>.
+                <span class="ms-1">Absen <strong>Hadir</strong> wajib melalui <strong>Scan QR Code</strong> di lokasi pukul <strong><?= substr($jam_buka_web, 0, 5); ?></strong> s.d. batas jam jadwal memakai <strong>Kamera Langsung<?= $wajib_lokasi_web ? ' + GPS Kampus' : ''; ?></strong>.
                 <?php if ($id_lokasi_wajib > 0 && isset($lokasi_by_id[$id_lokasi_wajib])): ?>
                     Lokasi wajib: <span class="badge bg-primary"><?= htmlspecialchars($lokasi_by_id[$id_lokasi_wajib]['nama']); ?></span>
                 <?php endif; ?>

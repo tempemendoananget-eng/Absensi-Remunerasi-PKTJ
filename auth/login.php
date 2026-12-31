@@ -286,11 +286,18 @@ if (isset($_POST['login'])) {
             line-height: 1.2;
         }
         .login-subtitle {
-            font-size: 13px;
+            font-size: 12.5px;
             font-weight: 700;
             color: #0056b3;
-            line-height: 1.35;
-            margin-top: 2px;
+            line-height: 1.42;
+            margin-top: 4px;
+        }
+        .login-subtitle-sub {
+            display: inline-block;
+            font-size: 12px;
+            font-weight: 600;
+            color: #475569;
+            letter-spacing: 0.25px;
         }
 
         .form-label-bold {
@@ -519,7 +526,7 @@ if (isset($_POST['login'])) {
     
     <div class="text-center mb-3">
         <div class="login-title">Login <span style="color: #0056b3;">SIAP</span></div>
-        <div class="login-subtitle">(Sistem Informasi Administrasi Presensi Pegawai PKTJ)</div>
+        <div class="login-subtitle">Sistem Informasi Administrasi Presensi<br><span class="login-subtitle-sub">Pegawai PKTJ</span></div>
     </div>
 
     <?php if (isset($_GET['akses_ditolak'])): ?>

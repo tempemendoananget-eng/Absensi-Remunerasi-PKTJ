@@ -139,9 +139,9 @@ $q_abs = mysqli_query($koneksi, "SELECT a.* $sel_jk
 
 $absensi_by_tgl = [];
 $stat = [
-    'hadir' => 0, 'tepat' => 0, 'telat' => 0, 'izin_sakit' => 0,
+    'hadir' => 0, 'tepat' => 0, 'telat' => 0, 'hari_pc' => 0, 'izin_sakit' => 0,
     'wfo' => 0, 'wfh' => 0, 'wfa' => 0, 'dd' => 0, 'dl' => 0, 'cuti' => 0, 'sakit' => 0, 'izin' => 0,
-    'detik_telat_pc' => 0, 'detik_kerja_aktual' => 0
+    'detik_telat' => 0, 'detik_pc' => 0, 'detik_telat_pc' => 0, 'detik_kerja_aktual' => 0
 ];
 if ($q_abs) {
     while ($r = mysqli_fetch_assoc($q_abs)) {
@@ -205,11 +205,16 @@ if ($q_abs) {
 
             $batas_m_riw = strtotime($jm_target) + $tol_r_sec;
             if (!empty($r['jam_masuk']) and strtotime($r['jam_masuk']) > $batas_m_riw) {
-                $stat['detik_telat_pc'] += (strtotime($r['jam_masuk']) - $batas_m_riw);
+                $dt_t = (strtotime($r['jam_masuk']) - $batas_m_riw);
+                $stat['detik_telat'] += $dt_t;
+                $stat['detik_telat_pc'] += $dt_t;
             }
             $jp_r_val = !empty($r[$col_pulang]) ? $r[$col_pulang] : ($r['jam_keluar'] ?? '');
             if (!empty($jp_r_val) and strtotime($jp_r_val) < strtotime($jp_target)) {
-                $stat['detik_telat_pc'] += (strtotime($jp_target) - strtotime($jp_r_val));
+                $dt_p = (strtotime($jp_target) - strtotime($jp_r_val));
+                $stat['detik_pc'] += $dt_p;
+                $stat['detik_telat_pc'] += $dt_p;
+                $stat['hari_pc']++;
             }
             if (!empty($r['jam_masuk']) and !empty($r[$col_pulang])) {
                 $t_in  = strtotime('2000-01-01 ' . $r['jam_masuk']);
@@ -591,36 +596,31 @@ $persen_p2_bln = round($rem_detail['pot_terlambat'] + $rem_detail['pot_disiplin_
     </div>
 
     <?php if (!$halaman_remunerasi_only): ?>
-    <!-- Ringkasan Kehadiran & Jam Kerja Bulanan -->
+    <!-- Ringkasan Kehadiran Bulanan (Terlambat & Pulang Cepat Dipisah) -->
     <div class="row g-3 mb-3">
         <div class="<?= $izin_tampil_p2 ? 'col-6 col-lg-3' : 'col-6 col-md-4'; ?>">
-            <div class="card card-modern h-100 border-start border-4 border-primary">
+            <div class="card card-modern h-100 border-start border-4 border-danger">
                 <div class="card-body p-3">
-                    <div class="text-muted small fw-semibold"><i class="bi bi-clock-history me-1 text-primary"></i>Jam Kehadiran</div>
-                    <h4 class="fw-bold mb-1 mt-1 text-primary"><?= formatDurasiPortal($detik_kehadiran_bln); ?></h4>
-                    <div class="small text-muted">
-                        Dari <?= formatDurasiPortal($total_detik_std_bln); ?>
-                        <span class="badge <?= $persen_hadir_bln < 85 ? 'bg-warning text-dark' : 'bg-success-subtle text-success'; ?> ms-1">
-                            <?= number_format($persen_hadir_bln, 1, ',', '.'); ?>%
-                        </span>
-                    </div>
+                    <div class="text-muted small fw-semibold"><i class="bi bi-clock-history me-1 text-danger"></i>Terlambat</div>
+                    <h4 class="fw-bold mb-1 mt-1 text-danger"><?= formatDurasiPortal($stat['detik_telat']); ?></h4>
+                    <div class="small text-muted">Terlambat: <b><?= $stat['telat']; ?></b> hari</div>
                 </div>
             </div>
         </div>
         <div class="<?= $izin_tampil_p2 ? 'col-6 col-lg-3' : 'col-6 col-md-4'; ?>">
-            <div class="card card-modern h-100 border-start border-4 border-danger">
+            <div class="card card-modern h-100 border-start border-4 border-warning">
                 <div class="card-body p-3">
-                    <div class="text-muted small fw-semibold"><i class="bi bi-exclamation-triangle me-1 text-danger"></i>Telat &amp; Pulang Cepat</div>
-                    <h4 class="fw-bold mb-1 mt-1 text-danger"><?= formatDurasiPortal($stat['detik_telat_pc']); ?></h4>
-                    <div class="small text-muted">Terlambat: <b><?= $stat['telat']; ?></b> hari</div>
+                    <div class="text-muted small fw-semibold"><i class="bi bi-box-arrow-right me-1 text-warning-emphasis"></i>Pulang Cepat</div>
+                    <h4 class="fw-bold mb-1 mt-1 text-warning-emphasis"><?= formatDurasiPortal($stat['detik_pc']); ?></h4>
+                    <div class="small text-muted">Pulang cepat: <b><?= $stat['hari_pc']; ?></b> hari</div>
                 </div>
             </div>
         </div>
         <?php if ($izin_tampil_p2): ?>
         <div class="col-6 col-lg-3">
-            <div class="card card-modern h-100 border-start border-4 border-warning">
+            <div class="card card-modern h-100 border-start border-4 border-primary">
                 <div class="card-body p-3">
-                    <div class="text-muted small fw-semibold"><i class="bi bi-percent me-1 text-warning"></i>Pengurang P2</div>
+                    <div class="text-muted small fw-semibold"><i class="bi bi-percent me-1 text-primary"></i>Pengurang P2</div>
                     <h4 class="fw-bold mb-1 mt-1 <?= $persen_p2_bln >= 5 ? 'text-danger' : 'text-dark'; ?>"><?= number_format($persen_p2_bln, 2, ',', '.'); ?>%</h4>
                     <div class="small text-muted">TK: <b class="text-danger"><?= $tk_bln; ?></b> hari</div>
                 </div>

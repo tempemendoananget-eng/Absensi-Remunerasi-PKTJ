@@ -769,7 +769,7 @@ for ($ds = 1; $ds <= $jml_hari_bln; $ds++) {
 $detik_per_hari_d = ($kat_dash_std === 'Ramadhan') ? 23400 : 27000;
 $detik_std_d = $hari_std_d * $detik_per_hari_d;
 
-$d_hadir = 0; $d_telat = 0; $d_isc = 0; $d_detik_telat = 0;
+$d_hadir = 0; $d_telat = 0; $d_hari_pc = 0; $d_isc = 0; $d_detik_telat_m = 0; $d_detik_pc_m = 0; $d_detik_telat = 0;
 $q_bln_ini = mysqli_query($koneksi, "SELECT * FROM absensi WHERE id_pegawai='$id_pegawai' AND tanggal LIKE '$bln_ini_ym%' AND tanggal <= '$tanggal' AND NOT (COALESCE(status_kerja, status, '') IN ('Cuti','Dinas Luar','Dinas Dalam','Izin','Sakit','WFH','WFA') AND status_verif IN ('Menunggu','Ditolak'))");
 if ($q_bln_ini) {
     while ($ab = mysqli_fetch_assoc($q_bln_ini)) {
@@ -785,10 +785,16 @@ if ($q_bln_ini) {
             $jmt = ($h_ab == 5) ? $jm_jum_d : $jm_std_d;
             $jpt = ($h_ab == 5) ? $jp_jum_d : $jp_std_d;
             if (!empty($ab['jam_masuk']) and strtotime($ab['jam_masuk']) > strtotime($jmt)) {
-                $d_detik_telat += (strtotime($ab['jam_masuk']) - strtotime($jmt));
+                $dt_tm = (strtotime($ab['jam_masuk']) - strtotime($jmt));
+                $d_detik_telat_m += $dt_tm;
+                $d_detik_telat += $dt_tm;
             }
-            if (!empty($ab['jam_keluar']) and strtotime($ab['jam_keluar']) < strtotime($jpt)) {
-                $d_detik_telat += (strtotime($jpt) - strtotime($ab['jam_keluar']));
+            $jp_ab_d = !empty($ab[$col_pulang]) ? $ab[$col_pulang] : ($ab['jam_keluar'] ?? '');
+            if (!empty($jp_ab_d) and strtotime($jp_ab_d) < strtotime($jpt)) {
+                $dt_pm = (strtotime($jpt) - strtotime($jp_ab_d));
+                $d_detik_pc_m += $dt_pm;
+                $d_detik_telat += $dt_pm;
+                $d_hari_pc++;
             }
         }
     }
@@ -1529,16 +1535,16 @@ $peng_beranda = array_slice(array_values(array_filter($peng_beranda_all, fn($pb)
                     <div class="row g-2 text-center">
                         <div class="col-6">
                             <div class="p-2 bg-light rounded-3 border h-100">
-                                <small class="text-muted d-block">Jam Kehadiran</small>
-                                <div class="fw-bold text-primary fs-5"><?= fmtDurasiDash($d_detik_hadir); ?></div>
-                                <small class="text-muted"><?= number_format($d_persen_hadir, 1, ',', '.'); ?>% dari <?= fmtDurasiDash($detik_std_d); ?></small>
+                                <small class="text-muted d-block">Terlambat</small>
+                                <div class="fw-bold text-danger fs-5"><?= fmtDurasiDash($d_detik_telat_m); ?></div>
+                                <small class="text-muted"><?= $d_telat; ?> hari terlambat</small>
                             </div>
                         </div>
                         <div class="col-6">
                             <div class="p-2 bg-light rounded-3 border h-100">
-                                <small class="text-muted d-block">Telat &amp; Pulang Cepat</small>
-                                <div class="fw-bold text-danger fs-5"><?= fmtDurasiDash($d_detik_telat); ?></div>
-                                <small class="text-muted"><?= $d_telat; ?> hari terlambat</small>
+                                <small class="text-muted d-block">Pulang Cepat</small>
+                                <div class="fw-bold text-warning-emphasis fs-5"><?= fmtDurasiDash($d_detik_pc_m); ?></div>
+                                <small class="text-muted"><?= $d_hari_pc; ?> hari pulang cepat</small>
                             </div>
                         </div>
                         <div class="<?= $izin_tampil_p2 ? 'col-4' : 'col-6'; ?>">

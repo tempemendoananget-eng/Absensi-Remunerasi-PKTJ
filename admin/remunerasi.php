@@ -73,7 +73,7 @@ mysqli_query($koneksi, "CREATE TABLE IF NOT EXISTS `penilaian_remunerasi_pegawai
     `id_nilai` INT AUTO_INCREMENT PRIMARY KEY,
     `periode` VARCHAR(7) NOT NULL,
     `id_pegawai` INT NOT NULL,
-    `nilai_kinerja` DECIMAL(6,2) NOT NULL DEFAULT 100.00,
+    `nilai_kinerja` DECIMAL(6,2) NOT NULL DEFAULT 0.00,
     `pot_disiplin_cuti` DECIMAL(6,2) NOT NULL DEFAULT 0.00,
     `absen_apel` INT NOT NULL DEFAULT 0,
     `absen_upacara` INT NOT NULL DEFAULT 0,
@@ -96,7 +96,7 @@ mysqli_query($koneksi, "CREATE TABLE IF NOT EXISTS `arsip_remunerasi` (
     `nama_pegawai` VARCHAR(150) NOT NULL,
     `nama_jabatan` VARCHAR(150) NOT NULL,
     `kelas_jabatan` VARCHAR(50) DEFAULT NULL,
-    `nilai_kinerja` DECIMAL(6,2) NOT NULL DEFAULT 100.00,
+    `nilai_kinerja` DECIMAL(6,2) NOT NULL DEFAULT 0.00,
     `jam_terlambat` INT NOT NULL DEFAULT 0,
     `pot_terlambat` DECIMAL(6,2) NOT NULL DEFAULT 0.00,
     `pot_disiplin_cuti` DECIMAL(6,2) NOT NULL DEFAULT 0.00,
@@ -285,7 +285,7 @@ if (isset($_GET['download_template_csv'])) {
                 $rt['nip'],
                 $rt['nama'],
                 $st_kep,
-                $rt['nilai_kinerja'] ?? '100.00',
+                $rt['nilai_kinerja'] ?? '0.00',
                 $rt['pot_disiplin_cuti'] ?? '0.00',
                 $rt['absen_apel'] ?? '0',
                 $rt['absen_upacara'] ?? '0',
@@ -431,7 +431,7 @@ if (isset($_POST['ajax_autosave_skpk']) && !$is_archived) {
         exit;
     }
     $max_plafon = (($_POST['kategori'] ?? 'Tendik') === 'Dosen') ? 200.00 : 150.00;
-    $n_kin = min($max_plafon, max(0, (float)($_POST['nilai_kinerja'] ?? 100)));
+    $n_kin = min($max_plafon, max(0, (float)($_POST['nilai_kinerja'] ?? 0)));
     $p_dis = min(100, max(0, (float)($_POST['pot_disiplin_cuti'] ?? 0)));
     $j_ap  = max(0, (int)($_POST['absen_apel'] ?? 0));
     $j_up  = max(0, (int)($_POST['absen_upacara'] ?? 0));
@@ -697,7 +697,7 @@ if ($is_period_archived) {
             }
 
             $bobot_default_status = getBobotDefaultByStatus($st_kep, $bobot_def_pns, $bobot_def_cpns, $bobot_def_pppk, $bobot_def_blu);
-            $nilai_kinerja     = $is_tubel ? 100.00 : ($saved ? (float)$saved['nilai_kinerja'] : 100.00);
+            $nilai_kinerja     = $is_tubel ? 100.00 : ($saved ? (float)$saved['nilai_kinerja'] : 0.00);
             $pot_disiplin_cuti = $is_tubel ? 0.00   : ($saved ? (float)$saved['pot_disiplin_cuti'] : 0.00);
             $pot_apel_upacara  = $is_tubel ? 0.00   : round(($absen_apel * 0.50) + ($absen_upacara * 1.00), 2);
             $bobot_pedoman     = $is_tubel ? 100.00 : (($saved && $saved['bobot_pedoman_periode'] !== null) ? (float)$saved['bobot_pedoman_periode'] : $bobot_default_status);
@@ -1142,7 +1142,7 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                                     <button type="button" class="btn btn-outline-warning text-dark btn-sm fw-semibold" onclick="terapkanBobotStatusLive()">
                                         Terapkan Bobot PNS (<?= number_format($bobot_def_pns, 0); ?>%) / PPPK (<?= number_format($bobot_def_pppk, 0); ?>%)
                                     </button>
-                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="setSemuaKinerja100()">Set Semua Kinerja 100%</button>
+                                    <button type="button" class="btn btn-outline-danger btn-sm" onclick="resetSemuaKinerjaNol()">Reset Kinerja ke 0%</button>
                                     <button type="submit" name="simpan_nilai_skpk" class="btn btn-primary btn-sm fw-bold px-3">Simpan Semua Perubahan</button>
                                 </div>
                             <?php } ?>
@@ -1370,18 +1370,19 @@ function hitungUlangBaris(tr) {
     }
 }
 
-function setSemuaKinerja100() {
+function resetSemuaKinerjaNol() {
+    if (!confirm('Ubah seluruh nilai kinerja pada periode ini menjadi 0,00% (kecuali Tugas Belajar)?')) return;
     document.querySelectorAll('.baris-pegawai').forEach((tr) => {
         const inpKin = tr.querySelector('.inp-kinerja');
-        if (inpKin) {
-            inpKin.value = '100.00';
+        if (inpKin && !inpKin.readOnly && !inpKin.disabled) {
+            inpKin.value = '0.00';
             hitungUlangBaris(tr);
         }
     });
     const badge = document.getElementById('statusAutoSaveSkpk');
     if (badge) {
         badge.className = 'badge bg-warning-subtle text-warning-emphasis border border-warning-subtle py-2 px-2';
-        badge.innerHTML = '<i class="bi bi-exclamation-circle me-1"></i>Klik Simpan Semua Perubahan untuk simpan massal';
+        badge.innerHTML = '<i class="bi bi-exclamation-circle me-1"></i>Klik Simpan Semua Perubahan untuk menyimpan 0%';
     }
 }
 

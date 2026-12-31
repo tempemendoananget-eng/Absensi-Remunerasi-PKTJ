@@ -512,7 +512,7 @@ if (!$rem_is_archived) {
     $jam_telat_riw     = ($is_tubel_riw || $stat['detik_telat_pc'] <= 0) ? 0 : (int)ceil($stat['detik_telat_pc'] / 3600);
     $pot_telat_riw     = $is_tubel_riw ? 0.00 : round($jam_telat_riw * 0.50, 2);
     $pot_tk_riw        = $is_tubel_riw ? 0.00 : round($tk_bln * 4.50, 2);
-    $nilai_kinerja_riw = $is_tubel_riw ? 100.00 : ($saved_prp ? (float)$saved_prp['nilai_kinerja'] : 100.00);
+    $nilai_kinerja_riw = $is_tubel_riw ? 100.00 : ($saved_prp ? (float)$saved_prp['nilai_kinerja'] : 0.00);
     $pot_disiplin_riw  = $is_tubel_riw ? 0.00 : ($saved_prp ? (float)$saved_prp['pot_disiplin_cuti'] : 0.00);
     $pot_apel_riw      = $is_tubel_riw ? 0.00 : round(($au_absen_apel * 0.50) + ($au_absen_upacara * 1.00), 2);
 

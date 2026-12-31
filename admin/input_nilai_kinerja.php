@@ -127,7 +127,7 @@ mysqli_query($koneksi, "CREATE TABLE IF NOT EXISTS `penilaian_remunerasi_pegawai
     `id_nilai` INT AUTO_INCREMENT PRIMARY KEY,
     `periode` VARCHAR(7) NOT NULL,
     `id_pegawai` INT NOT NULL,
-    `nilai_kinerja` DECIMAL(6,2) NOT NULL DEFAULT 100.00,
+    `nilai_kinerja` DECIMAL(6,2) NOT NULL DEFAULT 0.00,
     `pot_disiplin_cuti` DECIMAL(6,2) NOT NULL DEFAULT 0.00,
     `absen_apel` INT NOT NULL DEFAULT 0,
     `absen_upacara` INT NOT NULL DEFAULT 0,
@@ -189,7 +189,7 @@ if (isset($_GET['download_template_kinerja'])) {
         $no_t = 1;
         while ($rt = mysqli_fetch_assoc($q_tpl)) {
             $tubel = ((int)($rt['is_tugas_belajar'] ?? 0) === 1);
-            $nk = $tubel ? 100.00 : (float)($rt['nilai_kinerja'] ?? 100.00);
+            $nk = $tubel ? 100.00 : (float)($rt['nilai_kinerja'] ?? 0.00);
             $pd = $tubel ? 0.00 : (float)($rt['pot_disiplin_cuti'] ?? 0.00);
             $bp = $tubel ? 100.00 : (float)($rt['bobot_pedoman_periode'] ?? ($rt['bobot_pedoman'] ?? 100.00));
             $cat = $tubel ? 'Tugas Belajar S-2/S-3 (Otomatis 100%)' : ($rt['catatan'] ?? '');
@@ -482,7 +482,7 @@ if ($q_list) {
         $is_katim = ((int)($row['is_ketua_tim'] ?? 0) === 1);
         $kelas = $is_tubel ? '7' : ($is_katim ? '12' : ($row['kelas_jabatan'] ?? '-'));
 
-        $nk = $is_tubel ? 100.00 : (float)($row['nilai_kinerja'] ?? 100.00);
+        $nk = $is_tubel ? 100.00 : (float)($row['nilai_kinerja'] ?? 0.00);
         $pd = $is_tubel ? 0.00   : (float)($row['pot_disiplin_cuti'] ?? 0.00);
         $bp = $is_tubel ? 100.00 : (($row['bobot_pedoman_periode'] !== null) ? (float)$row['bobot_pedoman_periode'] : (float)($row['bobot_pedoman'] ?? 100.00));
 
@@ -674,7 +674,7 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                                 <span id="statusAutoSaveKinerja" class="badge bg-success-subtle text-success border border-success-subtle py-2 px-2">
                                     <i class="bi bi-cloud-check me-1"></i>Auto-Save Aktif
                                 </span>
-                                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="setSemuaNilai100()">Set Semua 100%</button>
+                                <button type="button" class="btn btn-outline-danger btn-sm" onclick="resetSemuaNilaiNol()">Reset Kinerja ke 0%</button>
                                 <button type="submit" name="simpan_nilai_kinerja" class="btn btn-primary btn-sm fw-bold px-3">
                                     Simpan &amp; Sinkronkan ke Remunerasi
                                 </button>
@@ -801,14 +801,17 @@ function filterTabelKinerja() {
 document.getElementById('cariPegawaiKinerja')?.addEventListener('input', filterTabelKinerja);
 document.getElementById('filterKategoriKinerja')?.addEventListener('change', filterTabelKinerja);
 
-function setSemuaNilai100() {
+function resetSemuaNilaiNol() {
+    if (!confirm('Ubah seluruh nilai kinerja pada periode ini menjadi 0,00% (kecuali Tugas Belajar)?')) return;
     document.querySelectorAll('.inp-nk').forEach(inp => {
-        inp.value = '100.00';
+        if (!inp.readOnly && !inp.disabled) {
+            inp.value = '0.00';
+        }
     });
     const badge = document.getElementById('statusAutoSaveKinerja');
     if (badge) {
         badge.className = 'badge bg-warning-subtle text-warning-emphasis border border-warning-subtle py-2 px-2';
-        badge.innerHTML = '<i class="bi bi-exclamation-circle me-1"></i>Klik Simpan untuk terapkan massal';
+        badge.innerHTML = '<i class="bi bi-exclamation-circle me-1"></i>Klik Simpan untuk menyimpan nilai 0%';
     }
 }
 

@@ -202,17 +202,17 @@ if (isset($_POST['login'])) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
     <meta name="theme-color" content="#0f294a">
-    <meta name="description" content="Portal Login SIAP PKTJ — Sistem Informasi Absensi Pegawai dan Remunerasi Politeknik Keselamatan Transportasi Jalan (PKTJ) Tegal.">
+    <meta name="description" content="Portal Login SIAP PKTJ — Sistem Informasi Administrasi Presensi Pegawai Politeknik Keselamatan Transportasi Jalan (PKTJ) Tegal.">
     <meta name="robots" content="index, follow">
     <link rel="canonical" href="https://siap.pktj.ac.id/auth/login.php">
     <link rel="icon" type="image/png" href="https://siap.pktj.ac.id/favicon.png">
     <link rel="shortcut icon" type="image/png" href="https://siap.pktj.ac.id/favicon.png">
     <link rel="apple-touch-icon" href="https://siap.pktj.ac.id/favicon.png">
     <meta property="og:type" content="website">
-    <meta property="og:title" content="Login - SIAP (Sistem Absensi Pegawai PKTJ)">
-    <meta property="og:description" content="Portal Login SIAP PKTJ — Sistem Informasi Absensi Pegawai dan Remunerasi Politeknik Keselamatan Transportasi Jalan Tegal.">
+    <meta property="og:title" content="Login - SIAP (Sistem Informasi Administrasi Presensi Pegawai PKTJ)">
+    <meta property="og:description" content="Portal Login SIAP PKTJ — Sistem Informasi Administrasi Presensi Pegawai Politeknik Keselamatan Transportasi Jalan Tegal.">
     <meta property="og:url" content="https://siap.pktj.ac.id/auth/login.php">
-    <title>Login - SIAP (Sistem Absensi Pegawai PKTJ)</title>
+    <title>Login - SIAP (Sistem Informasi Administrasi Presensi Pegawai PKTJ)</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
         *, *::before, *::after {
@@ -519,7 +519,7 @@ if (isset($_POST['login'])) {
     
     <div class="text-center mb-3">
         <div class="login-title">Login <span style="color: #0056b3;">SIAP</span></div>
-        <div class="login-subtitle">(Sistem Absensi Pegawai PKTJ)</div>
+        <div class="login-subtitle">(Sistem Informasi Administrasi Presensi Pegawai PKTJ)</div>
     </div>
 
     <?php if (isset($_GET['akses_ditolak'])): ?>

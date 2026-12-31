@@ -116,7 +116,7 @@ $log_hari_ini = mysqli_query($koneksi, "SELECT a.*, p.nip, p.nama, p.tipe_kerja,
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
             <div>
                 <h4 class="fw-bold mb-0 text-dark">Dashboard Administrator</h4>
-                <small class="text-muted">SIAP (Sistem Absensi Pegawai PKTJ) &mdash; <?= date('l, d F Y'); ?></small>
+                <small class="text-muted">SIAP (Sistem Informasi Administrasi Presensi Pegawai PKTJ) &mdash; <?= date('l, d F Y'); ?></small>
             </div>
             <div class="d-flex flex-wrap gap-2 align-items-center">
                 <?php if (getKodeRoleAktif($koneksi) === 'pimpinan'): ?>

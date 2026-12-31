@@ -4,7 +4,6 @@ include '../config/koneksi.php';
 include '../config/akses_role.php';
 
 wajibAksesMenu($koneksi, 'unit_kerja');
-include_once '../config/sk13_unit_sync.php';
 $is_super_admin = isSuperAdmin($koneksi);
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$is_super_admin) {
     wajibSuperAdminAksi($koneksi, "unit_kerja.php");
@@ -13,14 +12,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$is_super_admin) {
 $pesan_sukses = $_SESSION['flash_sukses'] ?? '';
 $pesan_error  = $_SESSION['flash_error'] ?? '';
 unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
-
-// 0. Sinkronkan ulang sesuai SK-PKTJ 13 Tahun 2026
-if (isset($_POST['sinkron_sk13'])) {
-    $res_sk = terapkanStrukturSK13($koneksi, true);
-    $_SESSION['flash_sukses'] = "Struktur unit kerja, penempatan pegawai (<b>{$res_sk['pegawai']}</b> diperbarui), dan lingkup Pimpinan (<b>{$res_sk['pimpinan']}</b> diperbarui) berhasil disinkronkan sesuai <b>SK-PKTJ 13 Tahun 2026</b>.";
-    header("Location: unit_kerja.php");
-    exit;
-}
 
 // 1. Tambah / Edit Unit Kerja
 if (isset($_POST['simpan_unit'])) {
@@ -103,12 +94,23 @@ foreach ($unit_tree as $ut) {
     $map_unit_nama[(int)$ut['id_unit']] = $ut['nama_unit'];
 }
 
-// Hitung jumlah pegawai langsung di tiap unit
+// Hitung jumlah pegawai langsung di tiap unit & daftar Pimpinan aktif per unit
 $cnt_peg_unit = [];
 $qc = @mysqli_query($koneksi, "SELECT COALESCE(id_unit, 0) AS uid, COUNT(*) AS jml FROM pegawai GROUP BY COALESCE(id_unit, 0)");
 if ($qc) {
     while ($rc = mysqli_fetch_assoc($qc)) {
         $cnt_peg_unit[(int)$rc['uid']] = (int)$rc['jml'];
+    }
+}
+$pimpinan_per_unit = [];
+$qp_u = @mysqli_query($koneksi, "SELECT COALESCE(ur.id_unit_kelola, 1) AS uid, p.nama
+    FROM user_roles ur
+    INNER JOIN pegawai p ON ur.id_pegawai = p.id_pegawai
+    WHERE ur.kode_role = 'pimpinan'
+    ORDER BY p.nama ASC");
+if ($qp_u) {
+    while ($rpu = mysqli_fetch_assoc($qp_u)) {
+        $pimpinan_per_unit[(int)$rpu['uid']][] = $rpu['nama'];
     }
 }
 
@@ -144,11 +146,6 @@ if ($q_peg_all) {
                     <small class="text-muted">Atur hierarki Bagian / Tim (Direktur &rarr; Kabag Umum &amp; Kabag Akademik &rarr; Ketua Tim) agar Pimpinan hanya melihat bawahannya</small>
                 </div>
                 <div class="d-flex flex-wrap gap-2">
-                    <form method="POST" class="m-0" onsubmit="return confirm('Terapkan/sinkronkan ulang seluruh struktur 23 unit, penempatan 155 pegawai, dan akun Pimpinan sesuai SK-PKTJ 13 Tahun 2026?');">
-                        <button type="submit" name="sinkron_sk13" class="btn btn-success btn-sm fw-bold">
-                            <i class="bi bi-arrow-repeat me-1"></i>Sinkronkan SK-PKTJ 13/2026
-                        </button>
-                    </form>
                     <a href="manajemen_role.php" class="btn btn-outline-primary btn-sm fw-semibold">
                         <i class="bi bi-shield-lock me-1"></i>Atur Lingkup Pimpinan &rarr;
                     </a>
@@ -224,6 +221,11 @@ if ($q_peg_all) {
                                                     <span class="<?= $ut['depth'] === 0 ? 'fw-bold text-primary' : ($ut['depth'] === 1 ? 'fw-bold' : ''); ?>">
                                                         <?= htmlspecialchars($ut['nama_unit']); ?>
                                                     </span>
+                                                    <?php if (!empty($pimpinan_per_unit[$uid])): ?>
+                                                        <div class="text-muted" style="font-size: 11px;">
+                                                            <i class="bi bi-person-badge text-primary me-1"></i><?= htmlspecialchars(implode(', ', $pimpinan_per_unit[$uid])); ?>
+                                                        </div>
+                                                    <?php endif; ?>
                                                 </div>
                                             </td>
                                             <td class="text-center">

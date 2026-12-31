@@ -37,7 +37,7 @@ function sinkronRekapApelPegawaiKeSKPK($koneksi, int $id_pegawai, string $period
         `id_nilai` INT AUTO_INCREMENT PRIMARY KEY,
         `periode` VARCHAR(7) NOT NULL,
         `id_pegawai` INT NOT NULL,
-        `nilai_kinerja` DECIMAL(6,2) NOT NULL DEFAULT 100.00,
+        `nilai_kinerja` DECIMAL(6,2) NOT NULL DEFAULT 0.00,
         `pot_disiplin_cuti` DECIMAL(6,2) NOT NULL DEFAULT 0.00,
         `absen_apel` INT NOT NULL DEFAULT 0,
         `absen_upacara` INT NOT NULL DEFAULT 0,
@@ -179,10 +179,35 @@ if (isset($_POST['aksi_sanggah_au'])) {
     exit;
 }
 
+// Cek antrean Sanggah Apel & Upacara yang menunggu di seluruh periode (agar sanggah lintas bulan langsung terlihat)
+$pending_sg_au_per = [];
+$q_pend_sg_all = @mysqli_query($koneksi, "SELECT j.periode, COUNT(*) AS jml
+    FROM sanggah_apel_upacara s
+    INNER JOIN pegawai p ON s.id_pegawai = p.id_pegawai
+    INNER JOIN jadwal_apel_upacara j ON s.id_jadwal = j.id_jadwal
+    WHERE s.status = 'Menunggu'
+    GROUP BY j.periode
+    ORDER BY j.periode DESC");
+if ($q_pend_sg_all) {
+    while ($rpsa = mysqli_fetch_assoc($q_pend_sg_all)) {
+        if (!empty($rpsa['periode'])) {
+            $pending_sg_au_per[$rpsa['periode']] = (int)$rpsa['jml'];
+        }
+    }
+}
+if (!isset($_GET['periode']) && !isset($_POST['periode']) && empty($pending_sg_au_per[$periode]) && !empty($pending_sg_au_per)) {
+    $per_first_sg = array_key_first($pending_sg_au_per);
+    if (preg_match('/^\d{4}-\d{2}$/', $per_first_sg)) {
+        $periode = $per_first_sg;
+        $periode_esc = mysqli_real_escape_string($koneksi, $periode);
+    }
+}
+
 // Ringkasan jumlah sanggah periode terpilih
 $cnt_all = 0; $cnt_wait = 0; $cnt_acc = 0; $cnt_rej = 0;
 $q_stat = mysqli_query($koneksi, "SELECT s.status
     FROM sanggah_apel_upacara s
+    INNER JOIN pegawai p ON s.id_pegawai = p.id_pegawai
     INNER JOIN jadwal_apel_upacara j ON s.id_jadwal = j.id_jadwal
     WHERE j.periode = '$periode_esc'");
 if ($q_stat) {
@@ -246,6 +271,22 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
             <?php endif; ?>
             <?php if ($flash_error !== ''): ?>
                 <div class="alert alert-danger alert-dismissible fade show"><?= $flash_error; ?><button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+            <?php endif; ?>
+
+            <?php
+            $pend_sg_lain = array_filter($pending_sg_au_per, fn($jml, $per) => $per !== $periode && $jml > 0, ARRAY_FILTER_USE_BOTH);
+            if (!empty($pend_sg_lain)): ?>
+                <div class="alert alert-warning py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div class="small">
+                        <i class="bi bi-bell-fill text-warning-emphasis me-1"></i>
+                        <strong>Ada pengajuan Sanggah Apel &amp; Upacara menunggu verifikasi di periode lain:</strong>
+                        <?php foreach ($pend_sg_lain as $per_p => $jml_p): ?>
+                            <a href="sanggah_apel_upacara.php?periode=<?= urlencode($per_p); ?>&status=Menunggu" class="btn btn-warning btn-sm py-0 px-2 fw-bold ms-1">
+                                <?= htmlspecialchars($per_p); ?> (<?= $jml_p; ?>) &rarr;
+                            </a>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
             <?php endif; ?>
 
             <!-- Ringkasan & Filter -->

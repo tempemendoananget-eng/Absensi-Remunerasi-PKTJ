@@ -1763,6 +1763,7 @@ function hitungJarakJS(lat1, lon1, lat2, lon2) {
 function cekJarakGPS() {
     const lat = parseFloat(document.getElementById('lat_user')?.value || 0);
     const lng = parseFloat(document.getElementById('lng_user')?.value || 0);
+    const akr = parseFloat(document.getElementById('akurasi_gps')?.value || 0);
     const sel = document.getElementById('id_lokasi');
     const info = document.getElementById('info_jarak');
     if (!sel || !info) return;
@@ -1778,10 +1779,28 @@ function cekJarakGPS() {
         return;
     }
     const jarak = hitungJarakJS(lat, lng, lk, lg);
-    if (jarak <= rad) {
-        info.innerHTML = `<span class="text-success fw-bold">Jarak Anda: ${jarak} m (Dalam Radius ${rad} m)</span>`;
-    } else {
-        info.innerHTML = `<span class="text-danger fw-bold">Jarak Anda: ${jarak} m (Di luar radius ${rad} m)</span>`;
+    const akrTxt = (akr > 0) ? ` <span class="text-muted fw-normal">(Akurasi GPS: ±${Math.round(akr)} m)</span>` : '';
+    let html = (jarak <= rad)
+        ? `<span class="text-success fw-bold">Jarak Anda: ${jarak} m (Dalam Radius ${rad} m)</span>${akrTxt}`
+        : `<span class="text-danger fw-bold">Jarak Anda: ${jarak} m (Di luar radius ${rad} m)</span>${akrTxt}`;
+    if (jarak > rad && akr > 100) {
+        html += `<div class="text-warning-emphasis mt-1" style="font-size:11.5px;"><i class="bi bi-exclamation-triangle-fill me-1"></i>Sinyal GPS HP belum presisi (±${Math.round(akr)} m). Pastikan izin lokasi Chrome diset ke <b>Lokasi Tepat (Precise)</b>, aktifkan WiFi, atau mendekat ke jendela lalu klik <b>Refresh GPS</b>.</div>`;
+    }
+    info.innerHTML = html;
+}
+
+let gpsWatchId = null;
+let gpsBestAcc = Infinity;
+let gpsStopTimer = null;
+
+function hentikanWatchGPS() {
+    if (gpsWatchId !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(gpsWatchId);
+        gpsWatchId = null;
+    }
+    if (gpsStopTimer !== null) {
+        clearTimeout(gpsStopTimer);
+        gpsStopTimer = null;
     }
 }
 
@@ -1791,23 +1810,50 @@ function ambilGPS() {
         if (st) { st.textContent = 'Browser tidak mendukung GPS'; st.className = 'text-danger'; }
         return;
     }
-    if (st) { st.textContent = 'Mencari koordinat...'; st.className = 'text-warning'; }
-    navigator.geolocation.getCurrentPosition(
+    hentikanWatchGPS();
+    gpsBestAcc = Infinity;
+    if (st) { st.textContent = 'Mengunci GPS presisi...'; st.className = 'text-warning'; }
+
+    gpsWatchId = navigator.geolocation.watchPosition(
         (pos) => {
-            document.getElementById('lat_user').value = pos.coords.latitude;
-            document.getElementById('lng_user').value = pos.coords.longitude;
-            var akInp = document.getElementById('akurasi_gps');
-            if (akInp && typeof pos.coords.accuracy === 'number') {
-                akInp.value = pos.coords.accuracy.toFixed(2);
+            const acc = (typeof pos.coords.accuracy === 'number') ? pos.coords.accuracy : 9999;
+            // Ambil pembacaan pertama atau yang akurasinya lebih presisi
+            if (acc <= gpsBestAcc || gpsBestAcc === Infinity) {
+                gpsBestAcc = acc;
+                document.getElementById('lat_user').value = pos.coords.latitude;
+                document.getElementById('lng_user').value = pos.coords.longitude;
+                var akInp = document.getElementById('akurasi_gps');
+                if (akInp && typeof pos.coords.accuracy === 'number') {
+                    akInp.value = pos.coords.accuracy.toFixed(2);
+                }
+                if (st) {
+                    st.textContent = (acc <= 100) ? 'GPS Aktif (Presisi)' : 'GPS Aktif (Akurasi Lemah)';
+                    st.className = (acc <= 100) ? 'text-success' : 'text-warning';
+                }
+                cekJarakGPS();
             }
-            if (st) { st.textContent = 'GPS Aktif'; st.className = 'text-success'; }
-            cekJarakGPS();
+            if (acc <= 25) {
+                hentikanWatchGPS();
+            }
         },
         () => {
-            if (st) { st.textContent = 'Izin GPS ditolak / tidak aktif'; st.className = 'text-danger'; }
+            hentikanWatchGPS();
+            if (gpsBestAcc === Infinity && st) {
+                st.textContent = 'Izin GPS ditolak / tidak aktif';
+                st.className = 'text-danger';
+            }
         },
-        { enableHighAccuracy: true, timeout: 10000 }
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 12000 }
     );
+
+    // Hentikan watch otomatis setelah 10 detik agar hemat baterai
+    gpsStopTimer = setTimeout(() => {
+        hentikanWatchGPS();
+        if (gpsBestAcc < Infinity && st && gpsBestAcc <= 100) {
+            st.textContent = 'GPS Aktif';
+            st.className = 'text-success';
+        }
+    }, 10000);
 }
 
 // Atur tampilan form berdasarkan Status Kehadiran (WFO, WFH, WFA, Dinas Luar, Dinas Dalam, Izin, Sakit, Cuti)

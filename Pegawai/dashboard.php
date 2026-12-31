@@ -922,6 +922,60 @@ $peng_beranda = array_slice(array_values(array_filter($peng_beranda_all, fn($pb)
 ?>
 
 <div class="container pb-5">
+    <?php
+    $notif_belum_baca = array_values(array_filter($pgw_notif_items ?? [], fn($ni) => (int)($ni['is_read'] ?? 0) === 0));
+    if (!empty($notif_belum_baca)):
+        $notif_beranda_tampil = array_slice($notif_belum_baca, 0, 5);
+        $has_success_notif = false;
+        $has_danger_notif  = false;
+        foreach ($notif_beranda_tampil as $nb) {
+            if (($nb['tipe'] ?? '') === 'success') $has_success_notif = true;
+            if (($nb['tipe'] ?? '') === 'danger')  $has_danger_notif  = true;
+        }
+        $border_nb = $has_danger_notif ? 'border-danger' : ($has_success_notif ? 'border-success' : 'border-warning');
+        $title_cls = $has_danger_notif ? 'text-danger' : ($has_success_notif ? 'text-success' : 'text-warning-emphasis');
+    ?>
+    <div id="kartuNotifVerifBeranda" class="card border-0 shadow-sm mb-3 rounded-4 border-start border-4 <?= $border_nb; ?>">
+        <div class="card-body py-3 px-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <span class="fw-bold <?= $title_cls; ?>" style="font-size: 14px;">
+                    <i class="bi bi-patch-check-fill me-1"></i>Pemberitahuan Status &amp; Verifikasi Admin
+                    <span class="badge bg-danger rounded-pill ms-1"><?= count($notif_belum_baca); ?> Baru</span>
+                </span>
+                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 fw-semibold" style="font-size: 11px;" onclick="tandaiSemuaNotifDibaca()">
+                    <i class="bi bi-check2-all me-1"></i>Tandai Semua Dibaca
+                </button>
+            </div>
+            <?php foreach ($notif_beranda_tampil as $nb):
+                $nb_id   = (int)$nb['id_notif'];
+                $nb_tipe = $nb['tipe'] ?? 'info';
+                $nb_bg   = ($nb_tipe === 'success') ? 'bg-success-subtle text-success-emphasis'
+                         : (($nb_tipe === 'danger') ? 'bg-danger-subtle text-danger-emphasis'
+                         : (($nb_tipe === 'warning') ? 'bg-warning-subtle text-warning-emphasis' : 'bg-info-subtle text-info-emphasis'));
+                $nb_ico  = ($nb_tipe === 'success') ? 'bi-check-circle-fill text-success'
+                         : (($nb_tipe === 'danger') ? 'bi-x-circle-fill text-danger'
+                         : (($nb_tipe === 'warning') ? 'bi-exclamation-triangle-fill text-warning' : 'bi-info-circle-fill text-primary'));
+            ?>
+            <div id="itemNotifBeranda<?= $nb_id; ?>" class="py-2 px-2 mt-1 rounded-3 border d-flex flex-wrap justify-content-between align-items-center gap-2 <?= $nb_bg; ?>" style="border-color: rgba(15,23,42,0.08) !important;">
+                <div class="d-flex align-items-start gap-2 flex-grow-1" style="min-width: 200px;">
+                    <i class="bi <?= $nb_ico; ?> fs-5 mt-1 flex-shrink-0"></i>
+                    <div>
+                        <div class="fw-bold small text-dark"><?= htmlspecialchars($nb['judul']); ?></div>
+                        <div class="small" style="line-height: 1.4; font-size: 12.5px;"><?= htmlspecialchars($nb['pesan']); ?></div>
+                        <div class="text-muted mt-1" style="font-size: 10.5px;"><i class="bi bi-clock me-1"></i><?= date('d/m/Y H:i', strtotime($nb['created_at'])); ?></div>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                    <?php if (!empty($nb['link_tujuan']) && $nb['link_tujuan'] !== 'dashboard.php'): ?>
+                        <a href="<?= htmlspecialchars($nb['link_tujuan']); ?>" onclick="tandaiSatuNotif(<?= $nb_id; ?>)" class="btn btn-primary btn-sm py-0 px-2 fw-semibold" style="font-size:11px;">Lihat</a>
+                    <?php endif; ?>
+                    <button type="button" class="btn btn-light btn-sm py-0 px-2 border fw-semibold" style="font-size:11px;" onclick="tutupItemNotifBeranda(<?= $nb_id; ?>)">Mengerti</button>
+                </div>
+            </div>
+            <?php endforeach; ?>
+        </div>
+    </div>
+    <?php endif; ?>
     <?php if (!empty($peng_beranda)): ?>
     <div class="card border-0 shadow-sm mb-3 rounded-4 border-start border-4 border-primary">
         <div class="card-body py-3 px-3">

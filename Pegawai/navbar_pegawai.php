@@ -594,6 +594,22 @@ function tutupFloatingNotif(idN) {
         else b.textContent = n;
     });
 }
+function tutupItemNotifBeranda(idN) {
+    var row = document.getElementById('itemNotifBeranda' + idN);
+    if (row) row.remove();
+    tandaiSatuNotif(idN);
+    var kartu = document.getElementById('kartuNotifVerifBeranda');
+    if (kartu && kartu.querySelectorAll('[id^="itemNotifBeranda"]').length === 0) {
+        kartu.remove();
+    }
+    var fl = document.getElementById('floatingPushNotif');
+    if (fl) fl.remove();
+    document.querySelectorAll('.badge-notif-bell').forEach(function(b) {
+        var n = Math.max(0, parseInt(b.textContent || '0', 10) - 1);
+        if (n <= 0) b.remove();
+        else b.textContent = n;
+    });
+}
 function tandaiSemuaNotifDibaca() {
     var fd = new FormData();
     fd.append('baca_semua', '1');
@@ -601,6 +617,8 @@ function tandaiSemuaNotifDibaca() {
         document.querySelectorAll('.badge-notif-bell').forEach(function(b) { b.remove(); });
         var fl = document.getElementById('floatingPushNotif');
         if (fl) fl.remove();
+        var kb = document.getElementById('kartuNotifVerifBeranda');
+        if (kb) kb.remove();
         document.querySelectorAll('.dropdown-item.bg-primary-subtle').forEach(function(item) {
             item.classList.remove('bg-primary-subtle');
         });

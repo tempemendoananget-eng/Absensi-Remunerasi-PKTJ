@@ -55,6 +55,16 @@ if (isset($_POST['proses_verifikasi_wfh_wfa'])) {
 
     if ($id_peg_v > 0 && $tgl_v !== '') {
         $where_target = ($id_absensi_v > 0) ? "id_absensi='$id_absensi_v'" : "id_pegawai='$id_peg_v' AND tanggal='$tgl_v'";
+        $q_info_w = mysqli_query($koneksi, "SELECT id_absensi, status_kerja FROM absensi WHERE $where_target AND status_kerja IN ('WFH', 'WFA') LIMIT 1");
+        $info_w   = ($q_info_w && mysqli_num_rows($q_info_w) > 0) ? mysqli_fetch_assoc($q_info_w) : [];
+        $id_ab_w  = (int)($info_w['id_absensi'] ?? $id_absensi_v);
+        $jns_w    = trim($info_w['status_kerja'] ?? '') ?: 'WFH/WFA';
+        $tgl_fmt  = date('d/m/Y', strtotime($tgl_v));
+        $cat_raw  = trim($_POST['catatan_verif'] ?? '');
+        $cat_txt  = ($cat_raw !== '') ? " Catatan Admin: {$cat_raw}." : "";
+        include_once '../config/notifikasi_pegawai.php';
+        siapkanTabelNotifikasiPegawai($koneksi);
+
         if ($aksi_v === 'setujui') {
             $sql_up = "UPDATE absensi SET status_verif='Disetujui'";
             if ($catatan_v !== '') {
@@ -62,10 +72,28 @@ if (isset($_POST['proses_verifikasi_wfh_wfa'])) {
             }
             $sql_up .= " WHERE $where_target AND status_kerja IN ('WFH', 'WFA')";
             mysqli_query($koneksi, $sql_up);
+            tambahNotifJikaBelumAda(
+                $koneksi,
+                $id_peg_v,
+                "verif_{$id_ab_w}_Disetujui",
+                "Pengajuan {$jns_w} Disetujui ✓",
+                "Pengajuan {$jns_w} tanggal {$tgl_fmt} telah disetujui Admin. Pada hari H silakan Absen Masuk & Pulang di Beranda lalu isi Laporan Harian Drive.{$cat_txt}",
+                'success',
+                'pengajuan.php'
+            );
             header("Location: verifikasi_wfh_wfa.php?bulan=" . urlencode($ret_bulan) . "&status_verif=" . urlencode($ret_filter) . "&jenis=" . urlencode($ret_jenis) . "&msg=ok_setuju");
             exit;
         } elseif ($aksi_v === 'tolak') {
             mysqli_query($koneksi, "DELETE FROM absensi WHERE $where_target AND status_kerja IN ('WFH', 'WFA')");
+            tambahNotifJikaBelumAda(
+                $koneksi,
+                $id_peg_v,
+                "verif_tolak_wfa_{$id_peg_v}_{$tgl_v}_" . date('His'),
+                "Pengajuan {$jns_w} Ditolak",
+                "Pengajuan {$jns_w} tanggal {$tgl_fmt} ditolak oleh Admin.{$cat_txt}",
+                'danger',
+                'pengajuan.php'
+            );
             header("Location: verifikasi_wfh_wfa.php?bulan=" . urlencode($ret_bulan) . "&status_verif=" . urlencode($ret_filter) . "&jenis=" . urlencode($ret_jenis) . "&msg=ok_tolak");
             exit;
         }

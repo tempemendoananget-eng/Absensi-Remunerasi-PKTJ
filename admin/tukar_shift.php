@@ -57,10 +57,16 @@ if (isset($_POST['proses_tukar'])) {
 
     $q_tk = mysqli_query($koneksi, "SELECT * FROM pengajuan_tukar_shift WHERE id_tukar='$id_tukar' AND status='Menunggu'");
     if ($q_tk and $dt = mysqli_fetch_assoc($q_tk)) {
+        $tgl   = $dt['tanggal_tukar'];
+        $p1    = (int) $dt['id_pengaju'];
+        $p2    = (int) $dt['id_pengganti'];
+        $tgl_f = date('d/m/Y', strtotime($tgl));
+        $cat_r = trim($_POST['catatan_admin'] ?? '');
+        $cat_t = ($cat_r !== '') ? " Catatan Admin: {$cat_r}." : "";
+        include_once '../config/notifikasi_pegawai.php';
+        siapkanTabelNotifikasiPegawai($koneksi);
+
         if ($aksi === 'Disetujui') {
-            $tgl   = $dt['tanggal_tukar'];
-            $p1    = (int) $dt['id_pengaju'];
-            $p2    = (int) $dt['id_pengganti'];
             $jam1  = (int) $dt['id_jam_pengaju_baru'];
             $jam2  = (int) $dt['id_jam_pengganti_baru'];
 
@@ -69,10 +75,36 @@ if (isset($_POST['proses_tukar'])) {
             terapkanJadwalShift($koneksi, $p2, $tgl, $jam2);
 
             mysqli_query($koneksi, "UPDATE pengajuan_tukar_shift SET status='Disetujui', catatan_admin='$catatan' WHERE id_tukar='$id_tukar'");
+            foreach (array_unique([$p1, $p2]) as $idp_ts) {
+                if ($idp_ts > 0) {
+                    tambahNotifJikaBelumAda(
+                        $koneksi,
+                        $idp_ts,
+                        "tukar_{$id_tukar}_Disetujui",
+                        "Tukar Shift Disetujui ✓",
+                        "Pengajuan tukar shift tanggal {$tgl_f} telah disetujui Admin. Jadwal shift Anda otomatis diperbarui.{$cat_t}",
+                        'success',
+                        'tukar_shift.php'
+                    );
+                }
+            }
             header("Location: tukar_shift.php?msg=approved");
             exit;
         } elseif ($aksi === 'Ditolak') {
             mysqli_query($koneksi, "UPDATE pengajuan_tukar_shift SET status='Ditolak', catatan_admin='$catatan' WHERE id_tukar='$id_tukar'");
+            foreach (array_unique([$p1, $p2]) as $idp_ts) {
+                if ($idp_ts > 0) {
+                    tambahNotifJikaBelumAda(
+                        $koneksi,
+                        $idp_ts,
+                        "tukar_{$id_tukar}_Ditolak",
+                        "Tukar Shift Ditolak",
+                        "Pengajuan tukar shift tanggal {$tgl_f} ditolak oleh Admin.{$cat_t}",
+                        'danger',
+                        'tukar_shift.php'
+                    );
+                }
+            }
             header("Location: tukar_shift.php?msg=rejected");
             exit;
         }

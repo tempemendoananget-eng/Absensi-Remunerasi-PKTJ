@@ -140,9 +140,35 @@ if (isset($_POST['proses_sanggah'])) {
             }
 
             mysqli_query($koneksi, "UPDATE sanggah_absensi SET status='Disetujui', catatan_admin='$catatan', diproses_oleh='$admin_nama' WHERE id_sanggah='$id_sanggah'");
+            include_once '../config/notifikasi_pegawai.php';
+            siapkanTabelNotifikasiPegawai($koneksi);
+            $cat_sg_raw = trim($_POST['catatan_admin'] ?? '');
+            $cat_sg_txt = ($cat_sg_raw !== '') ? " Catatan Admin: {$cat_sg_raw}." : "";
+            tambahNotifJikaBelumAda(
+                $koneksi,
+                (int)$sg['id_pegawai'],
+                "sg_abs_{$id_sanggah}_Disetujui",
+                "Sanggah Absensi Disetujui ✓",
+                "Pengajuan sanggah absensi tanggal " . date('d/m/Y', strtotime($sg['tanggal_absen'])) . " telah disetujui oleh Admin dan data kehadiran Anda sudah diperbarui.{$cat_sg_txt}",
+                'success',
+                'sanggah_absensi.php'
+            );
             $pesan_sukses = "Pengajuan sanggah disetujui dan data kehadiran pegawai telah otomatis diperbarui.";
         } elseif ($aksi === 'Ditolak') {
             mysqli_query($koneksi, "UPDATE sanggah_absensi SET status='Ditolak', catatan_admin='$catatan', diproses_oleh='$admin_nama' WHERE id_sanggah='$id_sanggah'");
+            include_once '../config/notifikasi_pegawai.php';
+            siapkanTabelNotifikasiPegawai($koneksi);
+            $cat_sg_raw = trim($_POST['catatan_admin'] ?? '');
+            $cat_sg_txt = ($cat_sg_raw !== '') ? " Catatan Admin: {$cat_sg_raw}." : "";
+            tambahNotifJikaBelumAda(
+                $koneksi,
+                (int)$sg['id_pegawai'],
+                "sg_abs_{$id_sanggah}_Ditolak",
+                "Sanggah Absensi Ditolak",
+                "Pengajuan sanggah absensi tanggal " . date('d/m/Y', strtotime($sg['tanggal_absen'])) . " ditolak oleh Admin.{$cat_sg_txt}",
+                'danger',
+                'sanggah_absensi.php'
+            );
             $pesan_sukses = "Pengajuan sanggah telah ditolak.";
         }
     }

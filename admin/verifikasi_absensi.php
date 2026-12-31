@@ -32,6 +32,16 @@ if (isset($_POST['proses_verifikasi'])) {
     $ret_filter  = $_POST['ret_filter'] ?? 'Menunggu';
 
     if ($id_peg_v > 0 and $tgl_v !== '') {
+        $q_info_v = mysqli_query($koneksi, "SELECT id_absensi, status_kerja, status FROM absensi WHERE id_pegawai='$id_peg_v' AND tanggal='$tgl_v' LIMIT 1");
+        $info_v   = ($q_info_v && mysqli_num_rows($q_info_v) > 0) ? mysqli_fetch_assoc($q_info_v) : [];
+        $id_ab_n  = (int)($info_v['id_absensi'] ?? $id_absen_v);
+        $jns_v    = trim($info_v['status_kerja'] ?? '') ?: (trim($info_v['status'] ?? '') ?: 'Pengajuan');
+        $tgl_fmt  = date('d/m/Y', strtotime($tgl_v));
+        $cat_raw  = trim($_POST['catatan_verif'] ?? '');
+        $cat_txt  = ($cat_raw !== '') ? " Catatan Admin: {$cat_raw}." : "";
+        include_once '../config/notifikasi_pegawai.php';
+        siapkanTabelNotifikasiPegawai($koneksi);
+
         if ($aksi_v === 'setujui') {
             $sql_up = "UPDATE absensi SET status_verif='Disetujui'";
             if ($catatan_v !== '') {
@@ -39,11 +49,29 @@ if (isset($_POST['proses_verifikasi'])) {
             }
             $sql_up .= " WHERE id_pegawai='$id_peg_v' AND tanggal='$tgl_v'";
             mysqli_query($koneksi, $sql_up);
+            tambahNotifJikaBelumAda(
+                $koneksi,
+                $id_peg_v,
+                "verif_{$id_ab_n}_Disetujui",
+                "Pengajuan {$jns_v} Disetujui ✓",
+                "Pengajuan {$jns_v} tanggal {$tgl_fmt} telah disetujui oleh Admin.{$cat_txt}",
+                'success',
+                'pengajuan.php'
+            );
             header("Location: verifikasi_absensi.php?bulan=" . urlencode($ret_bulan) . "&status_verif=" . urlencode($ret_filter) . "&msg=ok_setuju");
             exit;
         } elseif ($aksi_v === 'tolak') {
             // Jika ditolak: hapus dari absensi agar otomatis terhitung TK (potongan 4,5%) di rekap & remunerasi
             mysqli_query($koneksi, "DELETE FROM absensi WHERE id_pegawai='$id_peg_v' AND tanggal='$tgl_v'");
+            tambahNotifJikaBelumAda(
+                $koneksi,
+                $id_peg_v,
+                "verif_tolak_{$id_peg_v}_{$tgl_v}_" . date('His'),
+                "Pengajuan {$jns_v} Ditolak",
+                "Pengajuan {$jns_v} tanggal {$tgl_fmt} ditolak oleh Admin (status menjadi TK).{$cat_txt}",
+                'danger',
+                'pengajuan.php'
+            );
             header("Location: verifikasi_absensi.php?bulan=" . urlencode($ret_bulan) . "&status_verif=" . urlencode($ret_filter) . "&msg=ok_tolak");
             exit;
         }

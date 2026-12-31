@@ -663,6 +663,17 @@ if (isset($_POST['reset_wajah_pegawai'])) {
                 @unlink("../assets/uploads/wajah_master/" . $foto_lama);
             }
             mysqli_query($koneksi, "UPDATE pegawai SET foto_wajah_master=NULL, status_verif_wajah='Belum', catatan_verif_akun=NULL WHERE id_pegawai='$id_rw'");
+            include_once '../config/notifikasi_pegawai.php';
+            siapkanTabelNotifikasiPegawai($koneksi);
+            tambahNotifJikaBelumAda(
+                $koneksi,
+                $id_rw,
+                "reset_wajah_{$id_rw}_" . date('YmdHis'),
+                "Data Wajah Direset Admin",
+                "Admin telah mereset foto wajah master Anda. Silakan lakukan Setting Wajah ulang di Beranda agar dapat kembali absen.",
+                'warning',
+                'dashboard.php?atur_wajah=1'
+            );
             $_SESSION['flash_sukses'] = "Data wajah <b>" . htmlspecialchars($d_rw['nama']) . "</b> berhasil direset. Pegawai kini dapat melakukan Setting Wajah ulang.";
         }
     }
@@ -674,9 +685,12 @@ if (isset($_POST['reset_wajah_pegawai'])) {
 if (isset($_POST['aksi_verif_pegawai'])) {
     $id_v   = (int)($_POST['id_pegawai_verif'] ?? 0);
     $aksi_v = $_POST['aksi_verif_pegawai'];
-    $cat_v  = mysqli_real_escape_string($koneksi, trim($_POST['catatan_verif'] ?? ''));
+    $cat_raw = trim($_POST['catatan_verif'] ?? '');
+    $cat_v  = mysqli_real_escape_string($koneksi, $cat_raw);
 
     if ($id_v > 0) {
+        include_once '../config/notifikasi_pegawai.php';
+        siapkanTabelNotifikasiPegawai($koneksi);
         if ($aksi_v === 'acc_akun') {
             mysqli_query($koneksi, "UPDATE pegawai SET status_akun='Disetujui', catatan_verif_akun=NULL WHERE id_pegawai='$id_v'");
             $_SESSION['flash_sukses'] = "Pendaftaran akun pegawai berhasil disetujui. Pegawai kini dapat login dan mendaftarkan wajah.";
@@ -685,9 +699,28 @@ if (isset($_POST['aksi_verif_pegawai'])) {
             $_SESSION['flash_sukses'] = "Pendaftaran akun pegawai ditolak.";
         } elseif ($aksi_v === 'acc_wajah') {
             mysqli_query($koneksi, "UPDATE pegawai SET status_verif_wajah='Disetujui', catatan_verif_akun=NULL WHERE id_pegawai='$id_v'");
+            tambahNotifJikaBelumAda(
+                $koneksi,
+                $id_v,
+                "acc_wajah_{$id_v}_" . date('YmdHis'),
+                "Verifikasi Wajah Disetujui ✓",
+                "Foto wajah master Anda telah disetujui oleh Admin. Anda kini sudah dapat melakukan Absensi Harian & Apel di Portal Pegawai.",
+                'success',
+                'dashboard.php'
+            );
             $_SESSION['flash_sukses'] = "Registrasi wajah pegawai berhasil diverifikasi dan disetujui.";
         } elseif ($aksi_v === 'tolak_wajah') {
             mysqli_query($koneksi, "UPDATE pegawai SET status_verif_wajah='Ditolak', catatan_verif_akun='$cat_v' WHERE id_pegawai='$id_v'");
+            $alasan_w = ($cat_raw !== '') ? " Catatan Admin: {$cat_raw}." : "";
+            tambahNotifJikaBelumAda(
+                $koneksi,
+                $id_v,
+                "tolak_wajah_{$id_v}_" . date('YmdHis'),
+                "Verifikasi Wajah Ditolak",
+                "Registrasi foto wajah Anda ditolak Admin.{$alasan_w} Silakan lakukan pemindaian wajah ulang di Beranda.",
+                'danger',
+                'dashboard.php?atur_wajah=1'
+            );
             $_SESSION['flash_sukses'] = "Registrasi wajah pegawai ditolak. Pegawai diminta melakukan pemindaian ulang.";
         }
     }

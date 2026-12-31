@@ -521,7 +521,7 @@ if (!empty($jadwal_au_list)) {
     }
 
     $tgl_au_in = "'" . implode("','", array_unique(array_column($jadwal_au_list, 'tanggal'))) . "'";
-    $q_ab_au = mysqli_query($koneksi, "SELECT * FROM absensi WHERE tanggal IN ($tgl_au_in)");
+    $q_ab_au = mysqli_query($koneksi, "SELECT * FROM absensi WHERE tanggal IN ($tgl_au_in) AND NOT (COALESCE(status_kerja, status, '') IN ('Cuti','Dinas Luar','Dinas Dalam','Izin','Sakit','WFH','WFA') AND status_verif IN ('Menunggu','Ditolak'))");
     if ($q_ab_au) {
         while ($rab = mysqli_fetch_assoc($q_ab_au)) {
             $absensi_au_map[$rab['tanggal']][(int)$rab['id_pegawai']] = $rab;
@@ -627,7 +627,7 @@ if ($is_period_archived) {
             $st_kep   = $p['status_kepegawaian'] ?? 'PNS';
             $kelas_jab = $is_tubel ? '7' : ($is_katim ? '12' : ($p['kelas_jabatan'] ?? '-'));
 
-            $q_abs = mysqli_query($koneksi, "SELECT * FROM absensi WHERE id_pegawai='$id_p' AND tanggal LIKE '$periode_esc%' AND tanggal <= '$batas_tgl_hitung'");
+            $q_abs = mysqli_query($koneksi, "SELECT * FROM absensi WHERE id_pegawai='$id_p' AND tanggal LIKE '$periode_esc%' AND tanggal <= '$batas_tgl_hitung' AND NOT (COALESCE(status_kerja, status, '') IN ('Cuti','Dinas Luar','Dinas Dalam','Izin','Sakit','WFH','WFA') AND status_verif IN ('Menunggu','Ditolak'))");
             $wfo = 0; $wfh = 0; $dd = 0; $dl = 0; $cuti = 0; $sakit = 0;
             $detik_telat_pc = 0;
 

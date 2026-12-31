@@ -418,7 +418,7 @@ $q_pegawai = mysqli_query($koneksi, "SELECT p.*, j.nama_jabatan, j.kelas_jabatan
                         $absensi_by_peg = [];
                         $tgl_awal_blu   = $bulan_safe . '-01';
                         $tgl_akhir_blu  = $bulan_safe . '-31';
-                        $q_abs_all = mysqli_query($koneksi, "SELECT * FROM absensi WHERE tanggal BETWEEN '$tgl_awal_blu' AND '$tgl_akhir_blu'");
+                        $q_abs_all = mysqli_query($koneksi, "SELECT * FROM absensi WHERE tanggal BETWEEN '$tgl_awal_blu' AND '$tgl_akhir_blu' AND NOT (COALESCE(status_kerja, status, '') IN ('Cuti','Dinas Luar','Dinas Dalam','Izin','Sakit','WFH','WFA') AND status_verif IN ('Menunggu','Ditolak'))");
                         if ($q_abs_all) {
                             while ($ra_row = mysqli_fetch_assoc($q_abs_all)) {
                                 $absensi_by_peg[$ra_row['id_pegawai']][] = $ra_row;

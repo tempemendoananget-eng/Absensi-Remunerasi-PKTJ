@@ -671,7 +671,10 @@ if ($q_jsp_bulan) {
     }
 }
 
-$q_data_bulan = mysqli_query($koneksi, "SELECT a.* FROM absensi a $where");
+$filter_sudah_acc_a = " AND NOT (COALESCE(a.status_kerja, a.status, '') IN ('Cuti','Dinas Luar','Dinas Dalam','Izin','Sakit','WFH','WFA') AND a.status_verif IN ('Menunggu','Ditolak'))";
+$filter_sudah_acc   = " AND NOT (COALESCE(status_kerja, status, '') IN ('Cuti','Dinas Luar','Dinas Dalam','Izin','Sakit','WFH','WFA') AND status_verif IN ('Menunggu','Ditolak'))";
+
+$q_data_bulan = mysqli_query($koneksi, "SELECT a.* FROM absensi a $where $filter_sudah_acc_a");
 $tot_hadir = 0; $tot_dinas_luar = 0; $tot_dinas_dalam = 0; $tot_tidak_hadir = 0; $tot_hari_kerja = 0; $tot_detik_bulan = 0; $tot_wfh_wfa = 0;
 
 if ($q_data_bulan) {
@@ -713,7 +716,7 @@ $q_khusus = mysqli_query($koneksi, "SELECT a.*, p.nama, p.nip, p.status_kepegawa
     INNER JOIN pegawai p ON a.id_pegawai = p.id_pegawai
     LEFT JOIN jabatan j ON p.id_jabatan = j.id_jabatan
     LEFT JOIN unit_kerja u ON p.id_unit = u.id_unit
-    WHERE $where_khusus_per $where_khusus_peg $sql_scope_rekap
+    WHERE $where_khusus_per $where_khusus_peg $sql_scope_rekap $filter_sudah_acc_a
     ORDER BY p.nama ASC, a.tanggal ASC");
 if ($q_khusus) {
     while ($rk = mysqli_fetch_assoc($q_khusus)) {
@@ -1181,7 +1184,7 @@ $daftar_pegawai = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nama, p.nip, p.
                 // =========================================================================
                 $is_tubel_sel = ((int)($dp_sel['is_tugas_belajar'] ?? 0) === 1);
                 $map_absen = [];
-                $q_det = mysqli_query($koneksi, "SELECT a.*, l.nama_lokasi FROM absensi a LEFT JOIN lokasi_absen l ON a.id_lokasi=l.id_lokasi WHERE a.id_pegawai='$id_peg_safe' AND a.tanggal LIKE '$bulan_safe%'");
+                $q_det = mysqli_query($koneksi, "SELECT a.*, l.nama_lokasi FROM absensi a LEFT JOIN lokasi_absen l ON a.id_lokasi=l.id_lokasi WHERE a.id_pegawai='$id_peg_safe' AND a.tanggal LIKE '$bulan_safe%' $filter_sudah_acc_a");
                 if ($q_det) {
                     while ($row = mysqli_fetch_assoc($q_det)) {
                         $map_absen[$row['tanggal']] = $row;
@@ -1475,7 +1478,7 @@ $daftar_pegawai = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nama, p.nip, p.
                 // MODE 2: REKAPITULASI SELURUH PEGAWAI (MATRIX SCROLL & FREEZE KOLOM NAMA)
                 // =========================================================================
                 $semua_absen = [];
-                $q_all = mysqli_query($koneksi, "SELECT * FROM absensi WHERE tanggal LIKE '$bulan_safe%'");
+                $q_all = mysqli_query($koneksi, "SELECT * FROM absensi WHERE tanggal LIKE '$bulan_safe%' $filter_sudah_acc");
                 if ($q_all) {
                     while ($ra = mysqli_fetch_assoc($q_all)) {
                         $semua_absen[$ra['id_pegawai']][$ra['tanggal']] = $ra;

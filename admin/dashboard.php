@@ -86,12 +86,15 @@ if (in_array('flag_anomali', $kolom_absensi)) {
     if ($q_anp) $total_anomali_gps = (int)mysqli_fetch_assoc($q_anp)['total'];
 }
 
-// Daftar Kehadiran Hari Ini
+// Daftar Kehadiran Hari Ini (kecualikan pengajuan Cuti/Dinas/Izin/Sakit/WFH/WFA yang belum disetujui Admin)
+$filter_verif_dash = in_array('status_verif', $kolom_absensi)
+    ? " AND NOT (COALESCE(a.status_kerja, a.status, '') IN ('Cuti','Dinas Luar','Dinas Dalam','Izin','Sakit','WFH','WFA') AND a.status_verif IN ('Menunggu','Ditolak'))"
+    : "";
 $log_hari_ini = mysqli_query($koneksi, "SELECT a.*, p.nip, p.nama, p.tipe_kerja, p.foto_wajah_master, j.nama_jabatan 
                                         FROM absensi a 
                                         JOIN pegawai p ON a.id_pegawai = p.id_pegawai 
                                         LEFT JOIN jabatan j ON p.id_jabatan = j.id_jabatan 
-                                        WHERE a.tanggal = '$tanggal_hari_ini' $sql_scope_p 
+                                        WHERE a.tanggal = '$tanggal_hari_ini' $sql_scope_p $filter_verif_dash
                                         ORDER BY a.id_absensi DESC LIMIT 20");
 ?>
 <!DOCTYPE html>

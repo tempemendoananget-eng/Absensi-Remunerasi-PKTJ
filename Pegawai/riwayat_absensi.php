@@ -134,7 +134,8 @@ $q_abs = mysqli_query($koneksi, "SELECT a.* $sel_jk
                                  $join_jk
                                  WHERE a.id_pegawai='$id_pegawai' 
                                    AND MONTH(a.tanggal)='$bulan_esc' 
-                                   AND YEAR(a.tanggal)='$tahun_esc'");
+                                   AND YEAR(a.tanggal)='$tahun_esc'
+                                   AND NOT (COALESCE(a.status_kerja, a.status, '') IN ('Cuti','Dinas Luar','Dinas Dalam','Izin','Sakit','WFH','WFA') AND a.status_verif IN ('Menunggu','Ditolak'))");
 
 $absensi_by_tgl = [];
 $stat = [

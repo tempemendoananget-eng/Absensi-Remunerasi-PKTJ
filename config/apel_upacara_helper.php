@@ -232,12 +232,14 @@ function evaluasiKehadiranApelUpacara($jadwal, $ov_row, $ab_row, $metode_global 
         ];
     }
 
-    // Cek status Izin / Dinas / Cuti / Sakit dari tabel absensi (berlaku untuk semua mode)
+    // Cek status Izin / Dinas / Cuti / Sakit dari tabel absensi (berlaku untuk semua mode, wajib sudah Disetujui Admin)
     if ($ab_row) {
         $st = !empty($ab_row['status_kerja']) ? $ab_row['status_kerja'] : ($ab_row['status'] ?? '');
         $jm = $ab_row['jam_masuk'] ?? '';
+        $sv_ab = trim((string)($ab_row['status_verif'] ?? ''));
+        $ab_belum_acc = in_array($sv_ab, ['Menunggu', 'Ditolak'], true);
 
-        if (in_array($st, ['Dinas Luar', 'Dinas Dalam', 'Cuti', 'Sakit', 'Izin'])) {
+        if (!$ab_belum_acc && in_array($st, ['Dinas Luar', 'Dinas Dalam', 'Cuti', 'Sakit', 'Izin'])) {
             return [
                 'teks'         => strtoupper($st),
                 'status_label' => 'Izin/Tugas (' . $st . ')',
@@ -293,7 +295,7 @@ function sinkronApelPegawaiKeRemunerasi($koneksi, int $id_pegawai, string $perio
         `id_nilai` INT AUTO_INCREMENT PRIMARY KEY,
         `periode` VARCHAR(7) NOT NULL,
         `id_pegawai` INT NOT NULL,
-        `nilai_kinerja` DECIMAL(6,2) NOT NULL DEFAULT 100.00,
+        `nilai_kinerja` DECIMAL(6,2) NOT NULL DEFAULT 0.00,
         `pot_disiplin_cuti` DECIMAL(6,2) NOT NULL DEFAULT 0.00,
         `absen_apel` INT NOT NULL DEFAULT 0,
         `absen_upacara` INT NOT NULL DEFAULT 0,

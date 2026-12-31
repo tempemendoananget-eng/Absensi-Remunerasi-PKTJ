@@ -1055,6 +1055,7 @@ $peng_beranda = array_slice(array_values(array_filter($peng_beranda_all, fn($pb)
                                 <div class="text-center mt-2">
                                     <div id="teks_instruksi_master" class="small text-muted mb-2">Posisikan wajah tepat di tengah lingkaran oval...</div>
                                     <button type="button" class="btn btn-outline-primary btn-sm" onclick="mulaiKameraScan('master')">Nyalakan / Refresh Kamera</button>
+                                    <button type="button" id="btn_manual_master" class="btn btn-outline-success btn-sm d-none" onclick="ambilFotoMasterManual()">Ambil Foto Manual</button>
                                     <button type="button" id="btn_scan_ulang_master" class="btn btn-outline-secondary btn-sm d-none" onclick="ulangScan('master')">Scan Ulang</button>
                                 </div>
                                 <input type="hidden" name="foto_wajah_master" id="foto_wajah_master">

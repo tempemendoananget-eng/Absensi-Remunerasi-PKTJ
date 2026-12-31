@@ -129,18 +129,18 @@ function cekPosisiDiLingkaran(video, guide, box) {
     var ry = (guide && guide.offsetHeight) ? (guide.offsetHeight / 2) : (ch * 0.388);
 
     // 1. Ukuran wajah harus proporsional dengan lingkaran oval
-    if (dispW < rx * 0.72) {
+    if (dispW < rx * 0.60) {
         return { ok: false, pesan: 'Dekatkan wajah Anda ke dalam lingkaran oval' };
     }
-    if (dispW > rx * 2.15) {
+    if (dispW > rx * 2.30) {
         return { ok: false, pesan: 'Jauhkan sedikit wajah agar masuk lingkaran oval' };
     }
 
     // 2. Pusat wajah wajib berada tepat di dalam area tengah lingkaran oval
     var dx = dispCx - (cw / 2);
     var dy = dispCy - (ch / 2);
-    var tolX = rx * 0.44;
-    var tolY = ry * 0.44;
+    var tolX = rx * 0.55;
+    var tolY = ry * 0.55;
 
     if (Math.abs(dx) > tolX) {
         return { ok: false, pesan: dx < 0 ? 'Geser wajah ke KANAN (ke tengah lingkaran)' : 'Geser wajah ke KIRI (ke tengah lingkaran)' };
@@ -150,7 +150,7 @@ function cekPosisiDiLingkaran(video, guide, box) {
     }
 
     var elipsNorm = (dx * dx) / (tolX * tolX) + (dy * dy) / (tolY * tolY);
-    if (elipsNorm > 1.05) {
+    if (elipsNorm > 1.15) {
         return { ok: false, pesan: 'Posisikan wajah tepat di tengah lingkaran oval' };
     }
 
@@ -189,6 +189,8 @@ function mulaiKameraScan(mode) {
     if (guide) guide.classList.remove('detected');
     if (line) line.style.display = 'block';
     if (btnUlang) btnUlang.classList.add('d-none');
+    var btnManual = document.getElementById('btn_manual_master');
+    if (btnManual && mode === 'master') btnManual.classList.add('d-none');
     if (btnSub) btnSub.disabled = true;
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -253,8 +255,9 @@ function mulaiKameraScan(mode) {
 function deteksiOtomatis(mode, video, badge, teks, guide, line, preview, btnSub, btnUlang, descMaster) {
     if (timerScan) clearInterval(timerScan);
     var skor = 0;
+    var gagalBerturut = 0;
     var sedangCek = false;
-    var opts = new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.55 });
+    var opts = new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.35 });
 
     timerScan = setInterval(function() {
         if (terkunci || sedangCek || video.readyState < 2 || video.videoWidth === 0) return;
@@ -268,23 +271,37 @@ function deteksiOtomatis(mode, video, badge, teks, guide, line, preview, btnSub,
         }
 
         sedangCek = true;
-        faceapi.detectSingleFace(video, opts)
-            .withFaceLandmarks(true)
-            .withFaceDescriptor()
+        // Mode master cukup pakai TinyFaceDetector ringan (jauh lebih cepat & stabil di HP baterai lemah/backlight)
+        var detPromise = (mode === 'master')
+            ? faceapi.detectSingleFace(video, opts)
+            : faceapi.detectSingleFace(video, opts).withFaceLandmarks(true).withFaceDescriptor();
+
+        detPromise
             .then(function(res) {
                 sedangCek = false;
                 if (terkunci) return;
 
-                if (!res || !res.detection || !res.detection.box || !res.descriptor) {
+                var boxDet = (mode === 'master')
+                    ? (res && res.box ? res.box : null)
+                    : (res && res.detection && res.detection.box && res.descriptor ? res.detection.box : null);
+
+                if (!boxDet) {
                     skor = 0;
+                    gagalBerturut++;
                     if (guide) guide.classList.remove('detected');
                     if (badge) { badge.className = 'badge bg-warning text-dark'; badge.innerText = 'Wajah Belum Terdeteksi'; }
-                    if (teks) teks.innerText = 'Arahkan wajah Anda ke kamera dengan pencahayaan yang cukup.';
+                    if (mode === 'master' && gagalBerturut >= 6) {
+                        var btnManual = document.getElementById('btn_manual_master');
+                        if (btnManual) btnManual.classList.remove('d-none');
+                        if (teks) teks.innerHTML = 'Posisikan wajah di tengah lingkaran dengan cahaya cukup, atau klik <b>Ambil Foto Manual</b> di bawah.';
+                    } else if (teks) {
+                        teks.innerText = 'Arahkan wajah Anda ke kamera dengan pencahayaan yang cukup.';
+                    }
                     return;
                 }
 
                 // 1. Wajib di dalam lingkaran oval
-                var pos = cekPosisiDiLingkaran(video, guide, res.detection.box);
+                var pos = cekPosisiDiLingkaran(video, guide, boxDet);
                 if (!pos.ok) {
                     skor = 0;
                     if (guide) guide.classList.remove('detected');
@@ -319,8 +336,37 @@ function deteksiOtomatis(mode, video, badge, teks, guide, line, preview, btnSub,
             })
             .catch(function() {
                 sedangCek = false;
+                gagalBerturut++;
+                if (mode === 'master' && gagalBerturut >= 5) {
+                    var btnManual = document.getElementById('btn_manual_master');
+                    if (btnManual) btnManual.classList.remove('d-none');
+                }
             });
     }, 600);
+}
+
+function ambilFotoMasterManual() {
+    var video    = document.getElementById('video_master');
+    var preview  = document.getElementById('preview_master');
+    var line     = document.getElementById('line_master');
+    var badge    = cariEl('status_wajah_badge_master', 'badge_master');
+    var teks     = cariEl('teks_instruksi_master', 'teks_master');
+    var btnSub   = document.getElementById('btn_submit_master');
+    var btnUlang = cariEl('btn_scan_ulang_master', 'btn_ulang_master');
+    var btnManual = document.getElementById('btn_manual_master');
+    if (!video || video.readyState < 2 || video.videoWidth === 0) {
+        alert('Kamera belum siap. Klik Nyalakan / Refresh Kamera terlebih dahulu.');
+        return;
+    }
+    var c = document.getElementById('canvas_capture');
+    if (!c) {
+        c = document.createElement('canvas');
+        c.id = 'canvas_capture';
+        c.style.display = 'none';
+        document.body.appendChild(c);
+    }
+    if (btnManual) btnManual.classList.add('d-none');
+    kunciHasilScan('master', video, c, badge, teks, line, preview, btnSub, btnUlang, '✓ Foto Wajah Diambil');
 }
 
 function kunciHasilScan(mode, video, c, badge, teks, line, preview, btnSub, btnUlang, labelCocok) {

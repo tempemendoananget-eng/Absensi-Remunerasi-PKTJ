@@ -476,7 +476,7 @@ if (isset($_POST['login'])) {
     </form>
 
     <div class="login-footer">
-        <div class="login-copyright">&copy; 2026 SIAP &middot; PKTJ Tegal</div>
+        <div class="login-copyright">&copy; <?= date('Y'); ?> SIAP &middot; PKTJ Tegal</div>
     </div>
 </div>
 

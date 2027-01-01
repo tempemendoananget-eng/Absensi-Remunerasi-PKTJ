@@ -163,8 +163,14 @@ if (isset($_POST['login'])) {
                     $_SESSION['status']     = 'login';
                     unset($_SESSION['id_admin']);
 
+                    $tujuan_peg = '../Pegawai/dashboard.php';
+                    if (!empty($_SESSION['redirect_apel_qr']) && strpos((string)$_SESSION['redirect_apel_qr'], '../Pegawai/apel_upacara.php?') === 0) {
+                        $tujuan_peg = (string)$_SESSION['redirect_apel_qr'];
+                        unset($_SESSION['redirect_apel_qr']);
+                    }
+
                     session_write_close();
-                    header("Location: ../Pegawai/dashboard.php");
+                    header("Location: " . $tujuan_peg);
                     exit;
                 }
             } else {

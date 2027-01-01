@@ -1,6 +1,13 @@
 <?php
 session_start();
 if (empty($_SESSION['status']) || $_SESSION['status'] !== 'login' || empty($_SESSION['id_pegawai'])) {
+    if (!empty($_GET['qr_token'])) {
+        $qs_apel = ['qr_token' => preg_replace('/[^a-zA-Z0-9]/', '', (string)$_GET['qr_token'])];
+        if (!empty($_GET['qr_id'])) {
+            $qs_apel['qr_id'] = (int)$_GET['qr_id'];
+        }
+        $_SESSION['redirect_apel_qr'] = '../Pegawai/apel_upacara.php?' . http_build_query($qs_apel);
+    }
     header("Location: ../auth/login.php");
     exit;
 }

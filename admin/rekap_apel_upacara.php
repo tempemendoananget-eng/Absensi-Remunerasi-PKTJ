@@ -906,7 +906,7 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                         <div class="col-md-2">
                             <div class="form-check form-switch mb-0">
                                 <input class="form-check-input" type="checkbox" id="wajibLokWeb" name="wajib_lokasi_web" value="1" <?= $wajib_lokasi_web ? 'checked' : ''; ?>>
-                                <label class="form-check-label small" for="wajibLokWeb">Wajib GPS/WiFi</label>
+                                <label class="form-check-label small" for="wajibLokWeb">Wajib GPS</label>
                             </div>
                             <div class="form-check form-switch mb-0">
                                 <input class="form-check-input" type="checkbox" id="wajibDukungSwitch" name="wajib_data_dukung" value="1" <?= $wajib_data_dukung ? 'checked' : ''; ?>>
@@ -941,7 +941,7 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                 <!-- 2. Tambah Tanggal Pelaksanaan -->
                 <div class="col-lg-5">
                     <div class="card border-0 shadow-sm h-100">
-                        <div class="card-header bg-white fw-bold">2. Tambah Tanggal Apel (0,5%) / Upacara (1%)</div>
+                        <div class="card-header bg-white fw-bold">2. Tambah Tanggal Apel (<?= number_format($trf_apel_au, 2, ',', '.'); ?>%) / Upacara (<?= number_format($trf_upc_au, 2, ',', '.'); ?>%)</div>
                         <div class="card-body">
                             <form method="POST" class="row g-2 align-items-end">
                                 <input type="hidden" name="periode" value="<?= htmlspecialchars($periode); ?>">
@@ -952,19 +952,19 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                                 <div class="col-md-5">
                                     <label class="form-label small mb-1 fw-semibold">Jenis Kegiatan</label>
                                     <select name="jenis" class="form-select form-select-sm">
-                                        <option value="Apel">Apel (Potongan 0,5%)</option>
-                                        <option value="Upacara">Upacara (Potongan 1,0%)</option>
+                                        <option value="Apel">Apel (Potongan <?= number_format($trf_apel_au, 2, ',', '.'); ?>%)</option>
+                                        <option value="Upacara">Upacara (Potongan <?= number_format($trf_upc_au, 2, ',', '.'); ?>%)</option>
                                     </select>
                                 </div>
                                 <div class="col-md-3">
                                     <label class="form-label small mb-1 fw-semibold">Batas Jam</label>
                                     <input type="time" name="batas_jam_finger" class="form-control form-control-sm" value="08:15">
                                 </div>
-                                <div class="col-md-4">
+                                <div class="col-md-5">
                                     <input type="text" name="keterangan" class="form-control form-control-sm" placeholder="Keterangan (misal: Apel Zoom)">
                                 </div>
-                                <div class="col-md-3">
-                                    <select name="is_online_jadwal" class="form-select form-select-sm" title="Pilih Online / Zoom agar pegawai bebas radius GPS & bisa absen via Link Chat Zoom">
+                                <div class="col-md-4">
+                                    <select name="is_online_jadwal" class="form-select form-select-sm" title="Pilih Online / Zoom agar pegawai bebas radius GPS & bisa absen via Link Chat Zoom/WA">
                                         <option value="0">Offline (Kampus)</option>
                                         <option value="1">Online / Zoom</option>
                                     </select>
@@ -977,8 +977,8 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                                         <option value="Finger">Finger Saja</option>
                                     </select>
                                 </div>
-                                <div class="col-md-2">
-                                    <button type="submit" name="tambah_jadwal" class="btn btn-primary btn-sm w-100 fw-bold">+ Tambah</button>
+                                <div class="col-12">
+                                    <button type="submit" name="tambah_jadwal" class="btn btn-primary btn-sm w-100 fw-bold">+ Tambah Jadwal Apel / Upacara</button>
                                 </div>
                             </form>
                         </div>

@@ -143,9 +143,13 @@ $stat = [
     'wfo' => 0, 'wfh' => 0, 'wfa' => 0, 'dd' => 0, 'dl' => 0, 'cuti' => 0, 'sakit' => 0, 'izin' => 0,
     'detik_telat' => 0, 'detik_pc' => 0, 'detik_telat_pc' => 0, 'detik_kerja_aktual' => 0
 ];
+$batas_stat_riw = date('Y-m-d');
 if ($q_abs) {
     while ($r = mysqli_fetch_assoc($q_abs)) {
         $absensi_by_tgl[$r['tanggal']] = $r;
+        if ($r['tanggal'] > $batas_stat_riw) {
+            continue;
+        }
         $st_raw = !empty($r['status_kerja']) ? $r['status_kerja'] : ($r['status'] ?? '');
         $st = strtolower($st_raw);
         $sw = strtolower($r['status_waktu'] ?? '');
@@ -187,15 +191,17 @@ if ($q_abs) {
         }
 
         // Hitung keterlambatan, pulang cepat, & durasi kerja aktual (selaras dengan Rekap Absensi & Rekap BLU)
-        if (in_array($st, ['wfo', 'wfh', 'wfa', 'hadir'])) {
+        if ($st === 'wfo' || $st === 'hadir' || (in_array($st, ['wfh', 'wfa']) && $sudah_presensi_wfa)) {
             $hari_abs = date('N', strtotime($r['tanggal']));
             $sh_r = $shift_by_tgl[$r['tanggal']] ?? null;
             $sh_jm_sk = $sh_r ? ($sh_r['jam_masuk_senin_kamis'] ?? ($sh_r['jam_masuk_sen_kam'] ?? ($sh_r['jam_masuk'] ?? ''))) : '';
             $sh_jp_sk = $sh_r ? ($sh_r['jam_pulang_senin_kamis'] ?? ($sh_r['jam_pulang_sen_kam'] ?? ($sh_r['jam_pulang'] ?? ''))) : '';
+            $is_lh_riw = false;
             if ($sh_r && !empty($sh_jm_sk)) {
                 $jm_target = ($hari_abs == 5 && !empty($sh_r['jam_masuk_jumat'])) ? $sh_r['jam_masuk_jumat'] : $sh_jm_sk;
                 $jp_target = ($hari_abs == 5 && !empty($sh_r['jam_pulang_jumat'])) ? $sh_r['jam_pulang_jumat'] : ($sh_jp_sk ?: $jam_pulang_std);
                 $tol_r_sec = (int)($sh_r['toleransi_telat'] ?? ($sh_r['toleransi'] ?? 0)) * 60;
+                $is_lh_riw = ((int)($sh_r['lintas_hari'] ?? 0) === 1 || strtotime($jp_target) < strtotime($jm_target));
             } elseif (in_array($st, ['wfh', 'wfa']) && $jk_wfa_riw !== null) {
                 $wfa_jm_sk = $jk_wfa_riw['jam_masuk_senin_kamis'] ?? ($jk_wfa_riw['jam_masuk_sen_kam'] ?? ($jk_wfa_riw['jam_masuk'] ?? $jam_masuk_std));
                 $wfa_jp_sk = $jk_wfa_riw['jam_pulang_senin_kamis'] ?? ($jk_wfa_riw['jam_pulang_sen_kam'] ?? ($jk_wfa_riw['jam_pulang'] ?? $jam_pulang_std));
@@ -215,7 +221,7 @@ if ($q_abs) {
                 $stat['detik_telat_pc'] += $dt_t;
             }
             $jp_r_val = !empty($r[$col_pulang]) ? $r[$col_pulang] : ($r['jam_keluar'] ?? '');
-            if (!empty($jp_r_val) and strtotime($jp_r_val) < strtotime($jp_target)) {
+            if (!empty($jp_r_val) && !$is_lh_riw && strtotime($jp_r_val) < strtotime($jp_target)) {
                 $dt_p = (strtotime($jp_target) - strtotime($jp_r_val));
                 $stat['detik_pc'] += $dt_p;
                 $stat['detik_telat_pc'] += $dt_p;
@@ -454,25 +460,6 @@ for ($d_s = 1; $d_s <= $jumlah_hari; $d_s++) {
         $hari_kerja_std_bln++;
     }
 }
-$detik_per_hari_riw  = ($kat_std_riw === 'Ramadhan') ? 23400 : 27000;
-$total_detik_std_bln = $hari_kerja_std_bln * $detik_per_hari_riw;
-$tk_bln              = max(0, $hari_kerja_std_bln - ($stat['hadir'] + $stat['izin_sakit']));
-$total_detik_kurang  = $stat['detik_telat_pc'] + ($tk_bln * $detik_per_hari_riw);
-$detik_kehadiran_bln = max(0, $total_detik_std_bln - $total_detik_kurang);
-$persen_hadir_bln    = ($total_detik_std_bln > 0) ? ($detik_kehadiran_bln / $total_detik_std_bln) * 100 : 0;
-
-// Cek apakah admin mengizinkan tampilan Pengurang & Detail Remunerasi P2 di Portal Pegawai
-$izin_tampil_p2 = false;
-$bobot_def_pns = 100.0; $bobot_def_cpns = 80.0; $bobot_def_pppk = 100.0; $bobot_def_blu = 100.0;
-$q_p2v = @mysqli_query($koneksi, "SELECT * FROM pengaturan WHERE id=1 LIMIT 1");
-if ($q_p2v and $rp2v = mysqli_fetch_assoc($q_p2v)) {
-    $izin_tampil_p2 = ((int)($rp2v['tampil_p2_pegawai'] ?? 0) === 1);
-    $bobot_def_pns  = isset($rp2v['bobot_default_pns'])  ? (float)$rp2v['bobot_default_pns']  : 100.0;
-    $bobot_def_cpns = isset($rp2v['bobot_default_cpns']) ? (float)$rp2v['bobot_default_cpns'] : 80.0;
-    $bobot_def_pppk = isset($rp2v['bobot_default_pppk']) ? (float)$rp2v['bobot_default_pppk'] : 100.0;
-    $bobot_def_blu  = isset($rp2v['bobot_default_blu'])  ? (float)$rp2v['bobot_default_blu']  : 100.0;
-}
-
 // Ambil Detail Pegawai & Data Remunerasi (SKPK) untuk Rincian Pegawai
 $q_peg_det = mysqli_query($koneksi, "SELECT p.*, j.nama_jabatan, j.kelas_jabatan FROM pegawai p LEFT JOIN jabatan j ON p.id_jabatan = j.id_jabatan WHERE p.id_pegawai='$id_pegawai' LIMIT 1");
 $peg_det   = ($q_peg_det && mysqli_num_rows($q_peg_det) > 0) ? mysqli_fetch_assoc($q_peg_det) : [];
@@ -482,6 +469,25 @@ $st_kep_riw    = $peg_det['status_kepegawaian'] ?? 'PNS';
 $kat_peg_riw   = $peg_det['kategori_pegawai'] ?? 'Tendik';
 $kelas_jab_riw = $is_tubel_riw ? '7' : ($is_katim_riw ? '12' : ($peg_det['kelas_jabatan'] ?? '-'));
 $nama_jab_riw  = $peg_det['nama_jabatan'] ?? '-';
+
+$detik_per_hari_riw  = ($kat_std_riw === 'Ramadhan') ? 23400 : 27000;
+$total_detik_std_bln = $hari_kerja_std_bln * $detik_per_hari_riw;
+$tk_bln              = $is_tubel_riw ? 0 : max(0, $hari_kerja_std_bln - ($stat['hadir'] + $stat['izin_sakit']));
+$total_detik_kurang  = $is_tubel_riw ? 0 : ($stat['detik_telat_pc'] + ($tk_bln * $detik_per_hari_riw));
+$detik_kehadiran_bln = max(0, $total_detik_std_bln - $total_detik_kurang);
+$persen_hadir_bln    = ($total_detik_std_bln > 0) ? ($detik_kehadiran_bln / $total_detik_std_bln) * 100 : 100;
+
+// Cek apakah admin mengizinkan tampilan Pengurang & Detail Remunerasi P2 di Portal Pegawai
+$izin_tampil_p2 = false;
+$bobot_def_pns = 100.0; $bobot_def_cpns = 80.0; $bobot_def_pppk = 20.0; $bobot_def_blu = 100.0;
+$q_p2v = @mysqli_query($koneksi, "SELECT * FROM pengaturan WHERE id=1 LIMIT 1");
+if ($q_p2v and $rp2v = mysqli_fetch_assoc($q_p2v)) {
+    $izin_tampil_p2 = ((int)($rp2v['tampil_p2_pegawai'] ?? 0) === 1);
+    $bobot_def_pns  = isset($rp2v['bobot_default_pns'])  ? (float)$rp2v['bobot_default_pns']  : 100.0;
+    $bobot_def_cpns = isset($rp2v['bobot_default_cpns']) ? (float)$rp2v['bobot_default_cpns'] : 80.0;
+    $bobot_def_pppk = isset($rp2v['bobot_default_pppk']) ? (float)$rp2v['bobot_default_pppk'] : 20.0;
+    $bobot_def_blu  = isset($rp2v['bobot_default_blu'])  ? (float)$rp2v['bobot_default_blu']  : 100.0;
+}
 
 $rem_is_archived = false;
 $cek_tbl_arsip = @mysqli_query($koneksi, "SHOW TABLES LIKE 'arsip_remunerasi'");

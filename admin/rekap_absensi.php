@@ -668,7 +668,8 @@ if ($q_jsp_bulan) {
                     'jam_pulang_sk' => $jp_sh,
                     'jam_masuk_jm'  => !empty($rjsp['jam_masuk_jumat']) ? $rjsp['jam_masuk_jumat'] : $jm_sh,
                     'jam_pulang_jm' => !empty($rjsp['jam_pulang_jumat']) ? $rjsp['jam_pulang_jumat'] : $jp_sh,
-                    'tol_masuk'     => ((int)($rjsp['toleransi_telat'] ?? $toleransi_telat_m)) * 60
+                    'tol_masuk'     => ((int)($rjsp['toleransi_telat'] ?? $toleransi_telat_m)) * 60,
+                    'lintas_hari'   => ((int)($rjsp['lintas_hari'] ?? 0) === 1 || strtotime($jp_sh) < strtotime($jm_sh)) ? 1 : 0
                 ];
             }
         }
@@ -1252,23 +1253,28 @@ $daftar_pegawai = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nama, p.nip, p.
                                     $sum_detik_peg += $detik_hari;
                                     $jk_r = !empty($r['jam_keluar']) ? $r['jam_keluar'] : ($r['jam_pulang'] ?? '');
 
-                                    if ($st == 'WFO') $c_wfo++;
-                                    elseif (($st == 'WFH' or $st == 'WFA') && !empty($r['jam_masuk'])) $c_wfh++;
-                                    elseif ($st == 'Dinas Luar') $c_dl++;
-                                    elseif ($st == 'Dinas Dalam') $c_dd++;
-                                    elseif ($st == 'Cuti') $c_cuti++;
-                                    elseif ($st == 'Sakit') $c_sakit++;
-                                    elseif ($st == 'Izin') $c_izin++;
+                                    $is_tgl_berjalan_p = ($tgl_str <= $batas_tgl_hitung_rk);
+                                    if ($is_tgl_berjalan_p) {
+                                        if ($st == 'WFO') $c_wfo++;
+                                        elseif (($st == 'WFH' or $st == 'WFA') && !empty($r['jam_masuk'])) $c_wfh++;
+                                        elseif ($st == 'Dinas Luar') $c_dl++;
+                                        elseif ($st == 'Dinas Dalam') $c_dd++;
+                                        elseif ($st == 'Cuti') $c_cuti++;
+                                        elseif ($st == 'Sakit') $c_sakit++;
+                                        elseif ($st == 'Izin') $c_izin++;
+                                    }
 
                                     $detik_telat_hari = 0;
                                     $detik_pc_hari    = 0;
-                                    if (in_array($st, ['WFO', 'WFH', 'WFA'])) {
+                                    if ($st === 'WFO' || (in_array($st, ['WFH', 'WFA']) && !empty($r['jam_masuk']))) {
                                         $hari_abs_p = date('N', strtotime($tgl_str));
+                                        $is_lh_p = false;
                                         if (isset($map_jadwal_shift[$id_peg][$tgl_str])) {
                                             $sh_p        = $map_jadwal_shift[$id_peg][$tgl_str];
                                             $jm_target_p = ($hari_abs_p == 5) ? $sh_p['jam_masuk_jm'] : $sh_p['jam_masuk_sk'];
                                             $jp_target_p = ($hari_abs_p == 5) ? $sh_p['jam_pulang_jm'] : $sh_p['jam_pulang_sk'];
                                             $tol_m_p     = $sh_p['tol_masuk'];
+                                            $is_lh_p     = (!empty($sh_p['lintas_hari']) || strtotime($jp_target_p) < strtotime($jm_target_p));
                                         } elseif (in_array($st, ['WFH', 'WFA']) and $jk_wfa !== null) {
                                             $jm_target_p = ($hari_abs_p == 5 && !empty($jk_wfa['jam_masuk_jumat'])) ? $jk_wfa['jam_masuk_jumat'] : $jk_wfa['jam_masuk_sen_kam'];
                                             $jp_target_p = ($hari_abs_p == 5 && !empty($jk_wfa['jam_pulang_jumat'])) ? $jk_wfa['jam_pulang_jumat'] : $jk_wfa['jam_pulang_sen_kam'];
@@ -1283,13 +1289,13 @@ $daftar_pegawai = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nama, p.nip, p.
                                             $batas_m_p = strtotime($jm_target_p) + $tol_m_p;
                                             if (strtotime($r['jam_masuk']) > $batas_m_p) {
                                                 $detik_telat_hari = strtotime($r['jam_masuk']) - $batas_m_p;
-                                                $detik_telat_pc_peg += $detik_telat_hari;
+                                                if ($is_tgl_berjalan_p) $detik_telat_pc_peg += $detik_telat_hari;
                                             }
                                         }
-                                        if (!empty($jk_r)) {
+                                        if (!empty($jk_r) && !$is_lh_p) {
                                             if (strtotime($jk_r) < strtotime($jp_target_p)) {
                                                 $detik_pc_hari = strtotime($jp_target_p) - strtotime($jk_r);
-                                                $detik_telat_pc_peg += $detik_pc_hari;
+                                                if ($is_tgl_berjalan_p) $detik_telat_pc_peg += $detik_pc_hari;
                                             }
                                         }
                                     }
@@ -1412,10 +1418,12 @@ $daftar_pegawai = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nama, p.nip, p.
                                     }
                                     echo "</tr>";
                                 } else {
+                                    $is_mendatang_p = ($tgl_str > date('Y-m-d'));
                                     $ket_kosong = $is_libur_hari
                                         ? ($tipe_pegawai_terpilih == 'Shift' ? 'Libur Shift Terjadwal' : 'Libur Akhir Pekan')
-                                        : (($jadwal_shift_lbl != '' ? '[' . htmlspecialchars($jadwal_shift_lbl) . '] ' : '') . 'Tidak Ada Data / Tanpa Keterangan');
-                                    $badge_ksg  = $is_libur_hari ? 'bg-light text-danger border' : 'bg-danger-subtle text-danger';
+                                        : (($jadwal_shift_lbl != '' ? '[' . htmlspecialchars($jadwal_shift_lbl) . '] ' : '') . ($is_mendatang_p ? 'Belum Berjalan' : 'Tidak Ada Data / Tanpa Keterangan'));
+                                    $badge_ksg  = $is_libur_hari ? 'bg-light text-danger border' : ($is_mendatang_p ? 'bg-light text-muted border' : 'bg-danger-subtle text-danger');
+                                    $lbl_ksg_p  = $is_libur_hari ? 'Libur' : ($is_mendatang_p ? 'Terjadwal' : 'TK');
 
                                     $tombol_shift = '';
                                     if (!$is_excel and $is_super_admin and $tipe_pegawai_terpilih == 'Shift') {
@@ -1441,7 +1449,7 @@ $daftar_pegawai = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nama, p.nip, p.
                                         <td class='text-center'>{$d}</td>
                                         <td class='text-center'>" . date('d/m/Y', strtotime($tgl_str)) . "</td>
                                         <td class='text-center'>{$hari_ind}</td>
-                                        <td class='text-center'><span class='badge {$badge_ksg}'>" . ($is_libur_hari ? 'Libur' : 'TK') . "</span></td>
+                                        <td class='text-center'><span class='badge {$badge_ksg}'>{$lbl_ksg_p}</span></td>
                                         <td class='text-center'>-</td>
                                         <td class='text-center'>-</td>
                                         <td class='text-center'>-</td>
@@ -1525,7 +1533,7 @@ $daftar_pegawai = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nama, p.nip, p.
                                 ✎ Klik pada kotak tanggal (Masuk / Pulang) untuk mengedit kehadiran
                             </span>
                         <?php } ?>
-                        <small class="text-muted fw-normal">Toleransi: <b><?= $toleransi_telat_m; ?> mnt</b> | Rumus P2: <b>0,5%/jam</b> telat/PC (dibulatkan ke atas) + <b>4,5%/hari</b> TK</small>
+                        <small class="text-muted fw-normal">Toleransi: <b><?= $toleransi_telat_m; ?> mnt</b> | Rumus P2: <b><?= number_format($trf_telat_rk, 2, ',', '.'); ?>%/jam</b> telat/PC (dibulatkan ke atas) + <b><?= number_format($trf_tk_rk, 2, ',', '.'); ?>%/hari</b> TK</small>
                     </div>
                 </div>
                 <div class="card-body p-0">
@@ -1622,15 +1630,18 @@ $daftar_pegawai = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nama, p.nip, p.
                                         $ed_kt = '';
 
                                         if ($data_h) {
+                                            $is_tgl_berjalan_c = ($tgl_c <= $batas_tgl_hitung_rk);
                                             $st_hari = getStatusKehadiranTerpadu($data_h);
                                             $jk_dh   = !empty($data_h['jam_keluar']) ? $data_h['jam_keluar'] : ($data_h['jam_pulang'] ?? '');
 
                                             $hari_abs_c = date('N', strtotime($tgl_c));
+                                            $is_lh_c = false;
                                             if (isset($map_jadwal_shift[$pid][$tgl_c])) {
                                                 $sh_c        = $map_jadwal_shift[$pid][$tgl_c];
                                                 $jm_target_c = ($hari_abs_c == 5) ? $sh_c['jam_masuk_jm'] : $sh_c['jam_masuk_sk'];
                                                 $jp_target_c = ($hari_abs_c == 5) ? $sh_c['jam_pulang_jm'] : $sh_c['jam_pulang_sk'];
                                                 $tol_m_c     = $sh_c['tol_masuk'];
+                                                $is_lh_c     = (!empty($sh_c['lintas_hari']) || strtotime($jp_target_c) < strtotime($jm_target_c));
                                             } elseif (in_array($st_hari, ['WFH', 'WFA']) and $jk_wfa !== null) {
                                                 $jm_target_c = ($hari_abs_c == 5 && !empty($jk_wfa['jam_masuk_jumat'])) ? $jk_wfa['jam_masuk_jumat'] : $jk_wfa['jam_masuk_sen_kam'];
                                                 $jp_target_c = ($hari_abs_c == 5 && !empty($jk_wfa['jam_pulang_jumat'])) ? $jk_wfa['jam_pulang_jumat'] : $jk_wfa['jam_pulang_sen_kam'];
@@ -1652,12 +1663,14 @@ $daftar_pegawai = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nama, p.nip, p.
                                             $ed_kt = $data_h['keterangan'] ?? '';
 
                                             if ($st_hari == 'WFO') {
-                                                $c_wfo++; $bg_td = 'background:#dcfce7;color:#166534;';
+                                                if ($is_tgl_berjalan_c) $c_wfo++;
+                                                $bg_td = 'background:#dcfce7;color:#166534;';
                                                 $sel_masuk  = "<b>{$jm_s}</b><br><small>(WFO)</small>";
                                                 $sel_pulang = "<b>{$jp_s}</b>";
                                             } elseif ($st_hari == 'WFH' or $st_hari == 'WFA') {
                                                 if (!empty($data_h['jam_masuk'])) {
-                                                    $c_wfh++; $bg_td = 'background:#d1fae5;color:#065f46;';
+                                                    if ($is_tgl_berjalan_c) $c_wfh++;
+                                                    $bg_td = 'background:#d1fae5;color:#065f46;';
                                                     $sel_masuk  = "<b>{$jm_s}</b><br><small>(" . htmlspecialchars($st_hari) . ")</small>";
                                                     $sel_pulang = "<b>{$jp_s}</b>";
                                                 } elseif ($tgl_c > date('Y-m-d')) {
@@ -1674,17 +1687,21 @@ $daftar_pegawai = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nama, p.nip, p.
                                                     $sel_pulang = "-";
                                                 }
                                             } elseif ($st_hari == 'Dinas Luar') {
-                                                $c_dl++; $bg_td = 'background:#e0f2fe;color:#0369a1;';
+                                                if ($is_tgl_berjalan_c) $c_dl++;
+                                                $bg_td = 'background:#e0f2fe;color:#0369a1;';
                                                 $sel_masuk  = "<b>DL</b>" . ($jm_s != '-' ? "<br><small>{$jm_s}</small>" : "");
                                                 $sel_pulang = ($jp_s != '-') ? "<b>{$jp_s}</b>" : "<small>DL</small>";
                                             } elseif ($st_hari == 'Dinas Dalam') {
-                                                $c_dd++; $bg_td = 'background:#fef3c7;color:#b45309;';
+                                                if ($is_tgl_berjalan_c) $c_dd++;
+                                                $bg_td = 'background:#fef3c7;color:#b45309;';
                                                 $sel_masuk  = "<b>DD</b>" . ($jm_s != '-' ? "<br><small>{$jm_s}</small>" : "");
                                                 $sel_pulang = ($jp_s != '-') ? "<b>{$jp_s}</b>" : "<small>DD</small>";
                                             } elseif (in_array($st_hari, ['Izin', 'Sakit', 'Cuti'])) {
-                                                if ($st_hari == 'Cuti') $c_cuti++;
-                                                elseif ($st_hari == 'Sakit') $c_sakit++;
-                                                else $c_izin++;
+                                                if ($is_tgl_berjalan_c) {
+                                                    if ($st_hari == 'Cuti') $c_cuti++;
+                                                    elseif ($st_hari == 'Sakit') $c_sakit++;
+                                                    else $c_izin++;
+                                                }
                                                 $bg_td = 'background:#f1f5f9;color:#475569;';
                                                 $kode_isc = ($st_hari == 'Izin') ? 'I' : (($st_hari == 'Sakit') ? 'S' : 'C');
                                                 $sel_masuk  = "<b>{$kode_isc}</b><br><small>({$st_hari})</small>";
@@ -1710,18 +1727,18 @@ $daftar_pegawai = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nama, p.nip, p.
 
                                             $detik_telat_c = 0;
                                             $detik_pc_c    = 0;
-                                            if (in_array($st_hari, ['WFO', 'WFH', 'WFA'])) {
+                                            if ($st_hari === 'WFO' || (in_array($st_hari, ['WFH', 'WFA']) && !empty($data_h['jam_masuk']))) {
                                                 if (!empty($data_h['jam_masuk'])) {
                                                     $batas_m_c = strtotime($jm_target_c) + $tol_m_c;
                                                     if (strtotime($data_h['jam_masuk']) > $batas_m_c) {
                                                         $detik_telat_c = strtotime($data_h['jam_masuk']) - $batas_m_c;
-                                                        $detik_telat_pc += $detik_telat_c;
+                                                        if ($is_tgl_berjalan_c) $detik_telat_pc += $detik_telat_c;
                                                     }
                                                 }
-                                                if (!empty($jk_dh)) {
+                                                if (!empty($jk_dh) && !$is_lh_c) {
                                                     if (strtotime($jk_dh) < strtotime($jp_target_c)) {
                                                         $detik_pc_c = strtotime($jp_target_c) - strtotime($jk_dh);
-                                                        $detik_telat_pc += $detik_pc_c;
+                                                        if ($is_tgl_berjalan_c) $detik_telat_pc += $detik_pc_c;
                                                     }
                                                 }
                                             }
@@ -1734,6 +1751,8 @@ $daftar_pegawai = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nama, p.nip, p.
                                         } else {
                                             if ($is_libur_p) {
                                                 $sel_masuk = "<small>Libur</small>";
+                                            } elseif ($tgl_c > date('Y-m-d')) {
+                                                $sel_masuk = "<span class='text-muted'>-</span>";
                                             } else {
                                                 $sel_masuk = "<b style='color:#dc2626;'>TK</b>";
                                             }

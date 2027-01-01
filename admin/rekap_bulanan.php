@@ -401,7 +401,7 @@ $q_pegawai = mysqli_query($koneksi, "SELECT p.*, j.nama_jabatan, j.kelas_jabatan
                                 <th>KELAS<br>JABATAN</th>
                                 <th>TOTAL JAM<br>KERJA STANDAR</th>
                                 <th>TERLAMBAT + PULANG CEPAT<br><small>(STLH TOL <?= $toleransi_telat_m; ?> MNT)</small></th>
-                                <th>PENGURANG P2<br>(0,5%/JAM + 4,5%/TK)</th>
+                                <th>PENGURANG P2<br>(<?= number_format($trf_telat_blu, 2, ',', '.'); ?>%/JAM + <?= number_format($trf_tk_blu, 2, ',', '.'); ?>%/TK)</th>
                                 <th>JUMLAH JAM<br>KEHADIRAN</th>
                                 <th>PROSENTASE<br>WAKTU KEHADIRAN</th>
                                 <th>HARI KERJA<br>STANDAR</th>
@@ -421,7 +421,7 @@ $q_pegawai = mysqli_query($koneksi, "SELECT p.*, j.nama_jabatan, j.kelas_jabatan
                         // Ambil data absensi 1 bulan sekaligus (menghindari query N+1 per pegawai)
                         $absensi_by_peg = [];
                         $tgl_awal_blu   = $bulan_safe . '-01';
-                        $tgl_akhir_blu  = $bulan_safe . '-31';
+                        $tgl_akhir_blu  = $batas_tgl_hitung_blu;
                         $q_abs_all = mysqli_query($koneksi, "SELECT * FROM absensi WHERE tanggal BETWEEN '$tgl_awal_blu' AND '$tgl_akhir_blu' AND NOT (COALESCE(status_kerja, status, '') IN ('Cuti','Dinas Luar','Dinas Dalam','Izin','Sakit','WFH','WFA') AND status_verif IN ('Menunggu','Ditolak'))");
                         if ($q_abs_all) {
                             while ($ra_row = mysqli_fetch_assoc($q_abs_all)) {
@@ -448,11 +448,13 @@ $q_pegawai = mysqli_query($koneksi, "SELECT p.*, j.nama_jabatan, j.kelas_jabatan
                                         $hari_abs = date('N', strtotime($tgl_a));
 
                                         // Tentukan target jam kerja & toleransi_telat sesuai jadwal
+                                        $is_lh_blu = false;
                                         if (isset($map_jadwal_shift_blu[$idp][$tgl_a])) {
                                             $sh_row    = $map_jadwal_shift_blu[$idp][$tgl_a];
                                             $jm_target = ($hari_abs == 5 && !empty($sh_row['jam_masuk_jumat'])) ? $sh_row['jam_masuk_jumat'] : $sh_row['jam_masuk_sen_kam'];
                                             $jp_target = ($hari_abs == 5 && !empty($sh_row['jam_pulang_jumat'])) ? $sh_row['jam_pulang_jumat'] : $sh_row['jam_pulang_sen_kam'];
                                             $tol_detik = ((int)($sh_row['toleransi_telat'] ?? $toleransi_telat_m)) * 60;
+                                            $is_lh_blu = ((int)($sh_row['lintas_hari'] ?? 0) === 1 || strtotime($jp_target) < strtotime($jm_target));
                                         } elseif (in_array($st, ['WFH', 'WFA']) and $jk_wfa !== null) {
                                             $jm_target = ($hari_abs == 5 && !empty($jk_wfa['jam_masuk_jumat'])) ? $jk_wfa['jam_masuk_jumat'] : $jk_wfa['jam_masuk_sen_kam'];
                                             $jp_target = ($hari_abs == 5 && !empty($jk_wfa['jam_pulang_jumat'])) ? $jk_wfa['jam_pulang_jumat'] : $jk_wfa['jam_pulang_sen_kam'];
@@ -477,7 +479,7 @@ $q_pegawai = mysqli_query($koneksi, "SELECT p.*, j.nama_jabatan, j.kelas_jabatan
                                             $sakit++;
                                         }
 
-                                        if (in_array($st, ['WFO', 'WFH', 'WFA', 'Hadir'])) {
+                                        if ($st == 'WFO' or $st == 'Hadir' or (in_array($st, ['WFH', 'WFA']) && !empty($a['jam_masuk']))) {
                                             // Cek keterlambatan setelah dikurangi toleransi_telat Master Absensi
                                             if (!empty($a['jam_masuk'])) {
                                                 $batas_masuk = strtotime($jm_target) + $tol_detik;
@@ -488,7 +490,7 @@ $q_pegawai = mysqli_query($koneksi, "SELECT p.*, j.nama_jabatan, j.kelas_jabatan
                                                 }
                                             }
                                             $jam_keluar_val = !empty($a['jam_keluar']) ? $a['jam_keluar'] : ($a['jam_pulang'] ?? '');
-                                            if (!empty($jam_keluar_val)) {
+                                            if (!empty($jam_keluar_val) && !$is_lh_blu) {
                                                 if (strtotime($jam_keluar_val) < strtotime($jp_target)) {
                                                     $d_pc_row = strtotime($jp_target) - strtotime($jam_keluar_val);
                                                     $detik_pc_saja  += $d_pc_row;

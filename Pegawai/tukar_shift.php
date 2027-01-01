@@ -57,6 +57,10 @@ if (!isset($cols_pts_pgw['created_at'])) {
 @mysqli_query($koneksi, "UPDATE `pengajuan_tukar_shift` SET `id_pengganti` = `id_rekan` WHERE (`id_pengganti` IS NULL OR `id_pengganti` = 0) AND `id_rekan` > 0");
 @mysqli_query($koneksi, "UPDATE `pengajuan_tukar_shift` SET `id_rekan` = `id_pengganti` WHERE (`id_rekan` IS NULL OR `id_rekan` = 0) AND `id_pengganti` > 0");
 @mysqli_query($koneksi, "UPDATE `pengajuan_tukar_shift` SET `status` = 'Menunggu' WHERE `status` = 'Pending' OR `status` IS NULL OR TRIM(`status`) = ''");
+@mysqli_query($koneksi, "DELETE t FROM `pengajuan_tukar_shift` t
+    LEFT JOIN `pegawai` p1 ON t.id_pengaju = p1.id_pegawai
+    LEFT JOIN `pegawai` p2 ON COALESCE(NULLIF(t.id_pengganti, 0), t.id_rekan) = p2.id_pegawai
+    WHERE p1.id_pegawai IS NULL OR p2.id_pegawai IS NULL");
 
 mysqli_query($koneksi, "CREATE TABLE IF NOT EXISTS `jadwal_shift_pegawai` (
     `id` INT AUTO_INCREMENT PRIMARY KEY,
@@ -183,11 +187,11 @@ $unit_peg_login = (strtolower(trim((string)($pegawai['unit_shift'] ?? ''))) === 
 $rekan_shift = mysqli_query($koneksi, "SELECT id_pegawai, nama, nip FROM pegawai WHERE LOWER(TRIM(COALESCE(tipe_kerja,'')))='shift' AND id_pegawai != '$id_pegawai' AND (CASE WHEN LOWER(TRIM(COALESCE(unit_shift,''))) = 'poliklinik' THEN 'Poliklinik' ELSE 'Pusbangkar' END) = '$unit_peg_login' ORDER BY nama ASC");
 
 // Riwayat pengajuan tukar shift pegawai ini
-$riwayat = mysqli_query($koneksi, "SELECT t.*, p1.nama AS nama_pengaju, COALESCE(p2.nama, '-') AS nama_pengganti,
+$riwayat = mysqli_query($koneksi, "SELECT t.*, p1.nama AS nama_pengaju, p2.nama AS nama_pengganti,
                                    jk1.nama_jadwal AS shift_pengaju_baru, jk2.nama_jadwal AS shift_pengganti_baru
                                    FROM pengajuan_tukar_shift t
-                                   LEFT JOIN pegawai p1 ON t.id_pengaju = p1.id_pegawai
-                                   LEFT JOIN pegawai p2 ON COALESCE(NULLIF(t.id_pengganti, 0), t.id_rekan) = p2.id_pegawai
+                                   INNER JOIN pegawai p1 ON t.id_pengaju = p1.id_pegawai
+                                   INNER JOIN pegawai p2 ON COALESCE(NULLIF(t.id_pengganti, 0), t.id_rekan) = p2.id_pegawai
                                    LEFT JOIN jam_kerja jk1 ON t.id_jam_pengaju_baru = jk1.id_jam
                                    LEFT JOIN jam_kerja jk2 ON t.id_jam_pengganti_baru = jk2.id_jam
                                    WHERE t.id_pengaju='$id_pegawai' OR t.id_pengganti='$id_pegawai' OR t.id_rekan='$id_pegawai'
@@ -222,6 +226,7 @@ $riwayat = mysqli_query($koneksi, "SELECT t.*, p1.nama AS nama_pengaju, COALESCE
                         </div>
                     <?php else: ?>
                         <form method="POST">
+                            <input type="hidden" name="ajukan_tukar" value="1">
                             <div class="mb-3">
                                 <label class="form-label small fw-semibold">Tanggal Tukar Shift</label>
                                 <input type="date" name="tanggal_tukar" class="form-control" min="<?= date('Y-m-d'); ?>" value="<?= date('Y-m-d'); ?>" required>
@@ -244,7 +249,7 @@ $riwayat = mysqli_query($koneksi, "SELECT t.*, p1.nama AS nama_pengaju, COALESCE
                                 <label class="form-label small fw-semibold">Alasan Tukar Shift</label>
                                 <textarea name="alasan" class="form-control" rows="3" placeholder="Tuliskan alasan keperluan tukar jadwal shift..." required></textarea>
                             </div>
-                            <button type="submit" name="ajukan_tukar" class="btn btn-primary w-100 fw-bold">Kirim Pengajuan Tukar Shift</button>
+                            <button type="submit" name="ajukan_tukar" value="1" class="btn btn-primary w-100 fw-bold">Kirim Pengajuan Tukar Shift</button>
                         </form>
                     <?php endif; ?>
                 </div>

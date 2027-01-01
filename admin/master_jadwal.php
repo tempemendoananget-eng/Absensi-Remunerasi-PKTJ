@@ -106,6 +106,10 @@ if (!isset($cols_pts_mj['catatan_admin'])) {
 @mysqli_query($koneksi, "UPDATE `pengajuan_tukar_shift` SET `id_pengganti` = `id_rekan` WHERE (`id_pengganti` IS NULL OR `id_pengganti` = 0) AND `id_rekan` > 0");
 @mysqli_query($koneksi, "UPDATE `pengajuan_tukar_shift` SET `id_rekan` = `id_pengganti` WHERE (`id_rekan` IS NULL OR `id_rekan` = 0) AND `id_pengganti` > 0");
 @mysqli_query($koneksi, "UPDATE `pengajuan_tukar_shift` SET `status` = 'Menunggu' WHERE `status` = 'Pending' OR `status` IS NULL OR TRIM(`status`) = ''");
+@mysqli_query($koneksi, "DELETE t FROM `pengajuan_tukar_shift` t
+    LEFT JOIN `pegawai` p1 ON t.id_pengaju = p1.id_pegawai
+    LEFT JOIN `pegawai` p2 ON COALESCE(NULLIF(t.id_pengganti, 0), t.id_rekan) = p2.id_pegawai
+    WHERE p1.id_pegawai IS NULL OR p2.id_pegawai IS NULL");
 
 mysqli_query($koneksi, "CREATE TABLE IF NOT EXISTS `hari_libur` (
     `id` INT AUTO_INCREMENT PRIMARY KEY,
@@ -530,10 +534,10 @@ $and_tukar_pending_unit = ($unit_kunci_role !== null)
     ? " AND ((CASE WHEN LOWER(TRIM(COALESCE(p1.unit_shift,''))) = 'poliklinik' THEN 'Poliklinik' ELSE 'Pusbangkar' END) = '" . mysqli_real_escape_string($koneksi, $unit_kunci_role) . "'"
     . " OR (p2.id_pegawai IS NOT NULL AND (CASE WHEN LOWER(TRIM(COALESCE(p2.unit_shift,''))) = 'poliklinik' THEN 'Poliklinik' ELSE 'Pusbangkar' END) = '" . mysqli_real_escape_string($koneksi, $unit_kunci_role) . "'))"
     : "";
-$q_tukar_pending = mysqli_query($koneksi, "SELECT pts.*, COALESCE(p1.nama, '-') AS nama_pengaju, COALESCE(p2.nama, '-') AS nama_rekan 
+$q_tukar_pending = mysqli_query($koneksi, "SELECT pts.*, p1.nama AS nama_pengaju, p2.nama AS nama_rekan 
                                            FROM pengajuan_tukar_shift pts 
-                                           LEFT JOIN pegawai p1 ON pts.id_pengaju = p1.id_pegawai 
-                                           LEFT JOIN pegawai p2 ON COALESCE(NULLIF(pts.id_pengganti, 0), pts.id_rekan) = p2.id_pegawai 
+                                           INNER JOIN pegawai p1 ON pts.id_pengaju = p1.id_pegawai 
+                                           INNER JOIN pegawai p2 ON COALESCE(NULLIF(pts.id_pengganti, 0), pts.id_rekan) = p2.id_pegawai 
                                            WHERE pts.status IN ('Pending','Menunggu'){$and_tukar_pending_unit}
                                            ORDER BY pts.tanggal_tukar ASC");
 

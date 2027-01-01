@@ -65,7 +65,7 @@ if (isset($koneksi) and $koneksi) {
         $and_unit_ts = ($unit_kunci_sb !== null)
             ? " AND (CASE WHEN LOWER(TRIM(COALESCE(p.unit_shift,''))) = 'poliklinik' THEN 'Poliklinik' ELSE 'Pusbangkar' END) = '" . mysqli_real_escape_string($koneksi, $unit_kunci_sb) . "'"
             : "";
-        $q_cnt_ts = @mysqli_query($koneksi, "SELECT COUNT(*) AS total FROM pengajuan_tukar_shift t LEFT JOIN pegawai p ON t.id_pengaju = p.id_pegawai WHERE t.status IN ('Menunggu','Pending') $and_unit_ts");
+        $q_cnt_ts = @mysqli_query($koneksi, "SELECT COUNT(*) AS total FROM pengajuan_tukar_shift t INNER JOIN pegawai p ON t.id_pengaju = p.id_pegawai INNER JOIN pegawai p2 ON COALESCE(NULLIF(t.id_pengganti, 0), t.id_rekan) = p2.id_pegawai WHERE t.status IN ('Menunggu','Pending') $and_unit_ts");
         if ($q_cnt_ts and $d_ts = mysqli_fetch_assoc($q_cnt_ts)) {
             $jml_pending_shift = (int) $d_ts['total'];
         }

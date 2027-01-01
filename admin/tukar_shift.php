@@ -80,6 +80,11 @@ if (!isset($cols_pts_adm['created_at'])) {
 @mysqli_query($koneksi, "UPDATE `pengajuan_tukar_shift` SET `id_pengganti` = `id_rekan` WHERE (`id_pengganti` IS NULL OR `id_pengganti` = 0) AND `id_rekan` > 0");
 @mysqli_query($koneksi, "UPDATE `pengajuan_tukar_shift` SET `id_rekan` = `id_pengganti` WHERE (`id_rekan` IS NULL OR `id_rekan` = 0) AND `id_pengganti` > 0");
 @mysqli_query($koneksi, "UPDATE `pengajuan_tukar_shift` SET `status` = 'Menunggu' WHERE `status` = 'Pending' OR `status` IS NULL OR TRIM(`status`) = ''");
+// Bersihkan baris yatim / dummy lama yang ID pegawainya sudah tidak ada di tabel pegawai (contoh: Pegawai #4)
+@mysqli_query($koneksi, "DELETE t FROM `pengajuan_tukar_shift` t
+    LEFT JOIN `pegawai` p1 ON t.id_pengaju = p1.id_pegawai
+    LEFT JOIN `pegawai` p2 ON COALESCE(NULLIF(t.id_pengganti, 0), t.id_rekan) = p2.id_pegawai
+    WHERE p1.id_pegawai IS NULL OR p2.id_pegawai IS NULL");
 
 mysqli_query($koneksi, "CREATE TABLE IF NOT EXISTS `jadwal_shift_pegawai` (
     `id` INT AUTO_INCREMENT PRIMARY KEY,
@@ -118,8 +123,76 @@ $expr_u_p1 = "(CASE WHEN LOWER(TRIM(COALESCE(p1.unit_shift,''))) = 'poliklinik' 
 $expr_u_p2 = "(CASE WHEN LOWER(TRIM(COALESCE(p2.unit_shift,''))) = 'poliklinik' THEN 'Poliklinik' ELSE 'Pusbangkar' END)";
 $unit_kunci_esc = ($unit_kunci_ts !== null) ? mysqli_real_escape_string($koneksi, $unit_kunci_ts) : '';
 $where_unit_ts = ($unit_kunci_ts !== null)
-    ? "WHERE ($expr_u_p1 = '$unit_kunci_esc' OR (p2.id_pegawai IS NOT NULL AND $expr_u_p2 = '$unit_kunci_esc'))"
+    ? "WHERE ($expr_u_p1 = '$unit_kunci_esc' OR $expr_u_p2 = '$unit_kunci_esc')"
     : "";
+
+// Helper mengambil jadwal shift pegawai pada tanggal tertentu (untuk input manual Admin)
+function getJadwalTanggalAdmin($koneksi, int $pid, string $tgl): array {
+    $tgl_e = mysqli_real_escape_string($koneksi, $tgl);
+    $q = mysqli_query($koneksi, "SELECT jsp.is_libur, jsp.id_jam, jk.nama_jadwal
+                                 FROM jadwal_shift_pegawai jsp
+                                 LEFT JOIN jam_kerja jk ON jsp.id_jam = jk.id_jam
+                                 WHERE jsp.id_pegawai='$pid' AND jsp.tanggal='$tgl_e' LIMIT 1");
+    if ($q && mysqli_num_rows($q) > 0) {
+        $d = mysqli_fetch_assoc($q);
+        if ((int)$d['is_libur'] === 1) return ['id_jam' => 0, 'label' => 'Libur Shift'];
+        return ['id_jam' => (int)$d['id_jam'], 'label' => $d['nama_jadwal'] ?? 'Shift Terjadwal'];
+    }
+    $q_lib = mysqli_query($koneksi, "SELECT id FROM jadwal_libur_shift WHERE id_pegawai='$pid' AND tanggal='$tgl_e' LIMIT 1");
+    if ($q_lib && mysqli_num_rows($q_lib) > 0) {
+        return ['id_jam' => 0, 'label' => 'Libur Shift'];
+    }
+    $qp_u = mysqli_query($koneksi, "SELECT unit_shift FROM pegawai WHERE id_pegawai='$pid' LIMIT 1");
+    $rp_u = $qp_u ? mysqli_fetch_assoc($qp_u) : null;
+    $u_peg = (strtolower(trim((string)($rp_u['unit_shift'] ?? ''))) === 'poliklinik') ? 'Poliklinik' : 'Pusbangkar';
+    $q_def = @mysqli_query($koneksi, "SELECT id_jam, nama_jadwal FROM jam_kerja WHERE kategori='Shift' AND (unit_shift='$u_peg' OR unit_shift='Semua' OR unit_shift='' OR unit_shift IS NULL) ORDER BY (unit_shift='$u_peg') DESC, id_jam ASC LIMIT 1");
+    if ($q_def && $dd = mysqli_fetch_assoc($q_def)) {
+        return ['id_jam' => (int)$dd['id_jam'], 'label' => $dd['nama_jadwal']];
+    }
+    return ['id_jam' => 0, 'label' => 'Libur Shift'];
+}
+
+// Proses Input & Setujui Langsung Tukar Shift oleh Admin (jika pegawai melapor via WA / pengajuan sebelumnya sebelum update)
+if (isset($_POST['tambah_tukar_admin'])) {
+    $p1_adm   = (int)($_POST['id_pengaju_adm'] ?? 0);
+    $p2_adm   = (int)($_POST['id_pengganti_adm'] ?? 0);
+    $tgl_adm  = mysqli_real_escape_string($koneksi, trim($_POST['tanggal_tukar_adm'] ?? ''));
+    $als_adm  = mysqli_real_escape_string($koneksi, trim($_POST['alasan_adm'] ?? 'Tukar jadwal shift'));
+    $langsung = (($_POST['langsung_acc'] ?? '1') === '1');
+
+    if ($p1_adm > 0 && $p2_adm > 0 && $p1_adm !== $p2_adm && preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl_adm)) {
+        $boleh_adm = true;
+        if ($unit_kunci_ts !== null) {
+            $q_cu_adm = mysqli_query($koneksi, "SELECT COUNT(*) AS jml FROM pegawai p1 WHERE p1.id_pegawai IN ('$p1_adm','$p2_adm') AND $expr_u_p1 = '$unit_kunci_esc'");
+            $r_cu_adm = $q_cu_adm ? mysqli_fetch_assoc($q_cu_adm) : null;
+            if ((int)($r_cu_adm['jml'] ?? 0) < 2) $boleh_adm = false;
+        }
+        if ($boleh_adm) {
+            $jd1 = getJadwalTanggalAdmin($koneksi, $p1_adm, $tgl_adm);
+            $jd2 = getJadwalTanggalAdmin($koneksi, $p2_adm, $tgl_adm);
+            $j1_baru = (int)$jd2['id_jam'];
+            $j2_baru = (int)$jd1['id_jam'];
+            $st_awal = $langsung ? 'Disetujui' : 'Menunggu';
+            mysqli_query($koneksi, "INSERT INTO pengajuan_tukar_shift (id_pengaju, id_pengganti, id_rekan, tanggal_tukar, id_jam_pengaju_baru, id_jam_pengganti_baru, alasan, status, catatan_admin)
+                                    VALUES ('$p1_adm', '$p2_adm', '$p2_adm', '$tgl_adm', '$j1_baru', '$j2_baru', '$als_adm', '$st_awal', 'Dicatat oleh Admin')");
+            $id_baru_ts = (int)mysqli_insert_id($koneksi);
+            if ($langsung) {
+                terapkanJadwalShift($koneksi, $p1_adm, $tgl_adm, $j1_baru);
+                terapkanJadwalShift($koneksi, $p2_adm, $tgl_adm, $j2_baru);
+                include_once '../config/notifikasi_pegawai.php';
+                siapkanTabelNotifikasiPegawai($koneksi);
+                $tgl_f_adm = date('d/m/Y', strtotime($tgl_adm));
+                foreach ([$p1_adm, $p2_adm] as $idp_n) {
+                    tambahNotifJikaBelumAda($koneksi, $idp_n, "tukar_{$id_baru_ts}_Disetujui", "Tukar Shift Disetujui ✓", "Pertukaran jadwal shift tanggal {$tgl_f_adm} telah dicatat & disetujui Admin.", 'success', 'tukar_shift.php');
+                }
+                header("Location: tukar_shift.php?msg=approved");
+                exit;
+            }
+            header("Location: tukar_shift.php?msg=added");
+            exit;
+        }
+    }
+}
 
 // Proses Persetujuan / Penolakan Admin (terkunci sesuai hak unit jika Admin Poliklinik / Admin Pusbangkar)
 if (isset($_POST['proses_tukar'])) {
@@ -127,12 +200,12 @@ if (isset($_POST['proses_tukar'])) {
     $aksi     = $_POST['aksi_keputusan'] ?? '';
     $catatan  = mysqli_real_escape_string($koneksi, trim($_POST['catatan_admin'] ?? ''));
     $and_unit_post = ($unit_kunci_ts !== null)
-        ? " AND ($expr_u_p1 = '$unit_kunci_esc' OR (p2.id_pegawai IS NOT NULL AND $expr_u_p2 = '$unit_kunci_esc'))"
+        ? " AND ($expr_u_p1 = '$unit_kunci_esc' OR $expr_u_p2 = '$unit_kunci_esc')"
         : "";
 
     $q_tk = mysqli_query($koneksi, "SELECT t.* FROM pengajuan_tukar_shift t
-                                    LEFT JOIN pegawai p1 ON t.id_pengaju = p1.id_pegawai
-                                    LEFT JOIN pegawai p2 ON COALESCE(NULLIF(t.id_pengganti, 0), t.id_rekan) = p2.id_pegawai
+                                    INNER JOIN pegawai p1 ON t.id_pengaju = p1.id_pegawai
+                                    INNER JOIN pegawai p2 ON COALESCE(NULLIF(t.id_pengganti, 0), t.id_rekan) = p2.id_pegawai
                                     WHERE t.id_tukar='$id_tukar' AND t.status IN ('Menunggu','Pending'){$and_unit_post}");
     if ($q_tk and $dt = mysqli_fetch_assoc($q_tk)) {
         $tgl   = $dt['tanggal_tukar'];
@@ -200,16 +273,27 @@ if (isset($_POST['proses_tukar'])) {
     }
 }
 
-$daftar_pengajuan = mysqli_query($koneksi, "SELECT t.*, COALESCE(p1.nama, CONCAT('Pegawai #', t.id_pengaju)) AS nama_pengaju, COALESCE(p1.nip, '-') AS nip_pengaju,
-                                            COALESCE(p2.nama, '-') AS nama_pengganti, COALESCE(p2.nip, '-') AS nip_pengganti,
+$daftar_pengajuan = mysqli_query($koneksi, "SELECT t.*, p1.nama AS nama_pengaju, p1.nip AS nip_pengaju,
+                                            p2.nama AS nama_pengganti, p2.nip AS nip_pengganti,
                                             jk1.nama_jadwal AS shift_p1_baru, jk2.nama_jadwal AS shift_p2_baru
                                             FROM pengajuan_tukar_shift t
-                                            LEFT JOIN pegawai p1 ON t.id_pengaju = p1.id_pegawai
-                                            LEFT JOIN pegawai p2 ON COALESCE(NULLIF(t.id_pengganti, 0), t.id_rekan) = p2.id_pegawai
+                                            INNER JOIN pegawai p1 ON t.id_pengaju = p1.id_pegawai
+                                            INNER JOIN pegawai p2 ON COALESCE(NULLIF(t.id_pengganti, 0), t.id_rekan) = p2.id_pegawai
                                             LEFT JOIN jam_kerja jk1 ON t.id_jam_pengaju_baru = jk1.id_jam
                                             LEFT JOIN jam_kerja jk2 ON t.id_jam_pengganti_baru = jk2.id_jam
                                             $where_unit_ts
                                             ORDER BY FIELD(t.status, 'Menunggu', 'Pending', 'Disetujui', 'Ditolak'), t.id_tukar DESC");
+
+$and_peg_opt_ts = ($unit_kunci_ts !== null)
+    ? " AND (CASE WHEN LOWER(TRIM(COALESCE(unit_shift,''))) = 'poliklinik' THEN 'Poliklinik' ELSE 'Pusbangkar' END) = '$unit_kunci_esc'"
+    : "";
+$pegawai_shift_opt = [];
+$q_ps_opt = mysqli_query($koneksi, "SELECT id_pegawai, nama, nip, CASE WHEN LOWER(TRIM(COALESCE(unit_shift,''))) = 'poliklinik' THEN 'Poliklinik' ELSE 'Pusbangkar' END AS u_sh FROM pegawai WHERE LOWER(TRIM(COALESCE(tipe_kerja,''))) = 'shift'{$and_peg_opt_ts} ORDER BY u_sh ASC, nama ASC");
+if ($q_ps_opt) {
+    while ($rpo = mysqli_fetch_assoc($q_ps_opt)) {
+        $pegawai_shift_opt[] = $rpo;
+    }
+}
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -225,20 +309,66 @@ $daftar_pengajuan = mysqli_query($koneksi, "SELECT t.*, COALESCE(p1.nama, CONCAT
         <?php include 'sidebar.php'; ?>
 
         <div class="col-md-10 p-4">
-            <div class="d-flex justify-content-between align-items-center mb-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
                 <div>
                     <h4 class="fw-bold mb-1">Persetujuan Pengajuan Tukar Shift</h4>
-                    <small class="text-muted">Kelola permohonan pertukaran jadwal kerja antar pegawai Shift</small>
+                    <small class="text-muted">Kelola permohonan pertukaran jadwal kerja antar pegawai Shift<?= ($unit_kunci_ts !== null) ? ' — Unit ' . htmlspecialchars($unit_kunci_ts) : ''; ?></small>
                 </div>
+                <button class="btn btn-primary btn-sm fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#boxInputTukarAdmin">
+                    + Bantu Catat Tukar Shift
+                </button>
             </div>
 
             <?php
             if (isset($_GET['msg']) and $_GET['msg'] == 'approved') {
                 echo '<div class="alert alert-success">✓ Pengajuan tukar shift <strong>disetujui</strong>. Jadwal kedua pegawai pada tanggal tersebut otomatis diperbarui!</div>';
+            } elseif (isset($_GET['msg']) and $_GET['msg'] == 'added') {
+                echo '<div class="alert alert-info">Pengajuan tukar shift berhasil dicatat ke dalam antrean persetujuan.</div>';
             } elseif (isset($_GET['msg']) and $_GET['msg'] == 'rejected') {
                 echo '<div class="alert alert-warning">Pengajuan tukar shift telah <strong>ditolak</strong>.</div>';
             }
             ?>
+
+            <div class="collapse mb-3" id="boxInputTukarAdmin">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-white fw-bold py-2">Bantu Catat / Input Tukar Shift Pegawai</div>
+                    <div class="card-body">
+                        <form method="POST" class="row g-2 align-items-end">
+                            <input type="hidden" name="tambah_tukar_admin" value="1">
+                            <div class="col-md-2">
+                                <label class="form-label small fw-semibold mb-1">Tanggal Tukar</label>
+                                <input type="date" name="tanggal_tukar_adm" class="form-control form-control-sm" value="<?= date('Y-m-d'); ?>" required>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold mb-1">Pegawai Pengaju</label>
+                                <select name="id_pengaju_adm" class="form-select form-select-sm" required>
+                                    <option value="">-- Pilih Pengaju --</option>
+                                    <?php foreach ($pegawai_shift_opt as $pso): ?>
+                                        <option value="<?= (int)$pso['id_pegawai']; ?>">[<?= htmlspecialchars($pso['u_sh']); ?>] <?= htmlspecialchars($pso['nama']); ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold mb-1">Rekan Pengganti</label>
+                                <select name="id_pengganti_adm" class="form-select form-select-sm" required>
+                                    <option value="">-- Pilih Pengganti --</option>
+                                    <?php foreach ($pegawai_shift_opt as $pso): ?>
+                                        <option value="<?= (int)$pso['id_pegawai']; ?>">[<?= htmlspecialchars($pso['u_sh']); ?>] <?= htmlspecialchars($pso['nama']); ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label small fw-semibold mb-1">Alasan</label>
+                                <input type="text" name="alasan_adm" class="form-control form-control-sm" placeholder="Contoh: Tukar pagi ke siang" required>
+                            </div>
+                            <div class="col-md-2">
+                                <input type="hidden" name="langsung_acc" value="1">
+                                <button type="submit" class="btn btn-success btn-sm w-100 fw-semibold">Simpan &amp; Setujui</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
 
             <div class="card border-0 shadow-sm">
                 <div class="card-body p-0">

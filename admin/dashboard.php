@@ -54,7 +54,7 @@ if ($ada_status_waktu) {
 $total_tukar_pending = 0;
 $cek_tbl_tukar = mysqli_query($koneksi, "SHOW TABLES LIKE 'pengajuan_tukar_shift'");
 if ($cek_tbl_tukar && mysqli_num_rows($cek_tbl_tukar) > 0) {
-    $q_tp = @mysqli_query($koneksi, "SELECT COUNT(*) AS total FROM pengajuan_tukar_shift t LEFT JOIN pegawai p ON t.id_pengaju = p.id_pegawai WHERE t.status IN ('Pending', 'Menunggu')");
+    $q_tp = @mysqli_query($koneksi, "SELECT COUNT(*) AS total FROM pengajuan_tukar_shift t INNER JOIN pegawai p ON t.id_pengaju = p.id_pegawai INNER JOIN pegawai p2 ON COALESCE(NULLIF(t.id_pengganti, 0), t.id_rekan) = p2.id_pegawai WHERE t.status IN ('Pending', 'Menunggu')");
     if ($q_tp) $total_tukar_pending = (int)mysqli_fetch_assoc($q_tp)['total'];
 }
 

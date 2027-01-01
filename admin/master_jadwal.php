@@ -743,9 +743,17 @@ $nama_hari_id = ['Sun' => 'Min', 'Mon' => 'Sen', 'Tue' => 'Sel', 'Wed' => 'Rab',
                                 </tr>
                             </thead>
                             <tbody>
-                                <?php while ($tk = mysqli_fetch_assoc($q_tukar_pending)): ?>
+                                <?php while ($tk = mysqli_fetch_assoc($q_tukar_pending)):
+                                    $tgl_cr_mj = !empty($tk['created_at']) ? substr((string)$tk['created_at'], 0, 10) : '';
+                                    $is_sus_mj = ($tgl_cr_mj !== '' && $tk['tanggal_tukar'] < $tgl_cr_mj);
+                                ?>
                                 <tr>
-                                    <td class="ps-3 fw-semibold"><?= date('d/m/Y', strtotime($tk['tanggal_tukar'])); ?></td>
+                                    <td class="ps-3 fw-semibold">
+                                        <?= date('d/m/Y', strtotime($tk['tanggal_tukar'])); ?>
+                                        <?php if ($is_sus_mj): ?>
+                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle ms-1" style="font-size:10px;">Susulan</span>
+                                        <?php endif; ?>
+                                    </td>
                                     <td><?= htmlspecialchars($tk['nama_pengaju']); ?></td>
                                     <td><?= htmlspecialchars($tk['nama_rekan']); ?></td>
                                     <td><small><?= htmlspecialchars($tk['alasan'] ?: '-'); ?></small></td>

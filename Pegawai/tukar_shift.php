@@ -99,32 +99,69 @@ if (!$is_pegawai_shift) {
 }
 $tipe_kerja = $is_pegawai_shift ? 'Shift' : 'Reguler';
 
-// Helper mengambil jadwal shift pegawai pada tanggal tertentu
+// Helper mengambil jadwal shift pegawai pada tanggal tertentu (beserta info jam & status terplot di Master Jadwal)
 function getJadwalTanggal($koneksi, $pid, $tgl) {
-    $q = mysqli_query($koneksi, "SELECT jsp.is_libur, jsp.id_jam, jk.nama_jadwal 
+    $pid = (int)$pid;
+    $tgl_e = mysqli_real_escape_string($koneksi, (string)$tgl);
+    $is_jum = (date('D', strtotime($tgl_e)) === 'Fri');
+    $q = mysqli_query($koneksi, "SELECT jsp.is_libur, jsp.id_jam, jk.nama_jadwal,
+                                        jk.jam_masuk_sen_kam, jk.jam_pulang_sen_kam,
+                                        jk.jam_masuk_jumat, jk.jam_pulang_jumat
                                  FROM jadwal_shift_pegawai jsp 
                                  LEFT JOIN jam_kerja jk ON jsp.id_jam = jk.id_jam 
-                                 WHERE jsp.id_pegawai='$pid' AND jsp.tanggal='$tgl'");
+                                 WHERE jsp.id_pegawai='$pid' AND jsp.tanggal='$tgl_e' LIMIT 1");
     if ($q and mysqli_num_rows($q) > 0) {
         $d = mysqli_fetch_assoc($q);
-        if ((int)$d['is_libur'] == 1) return ['id_jam' => 0, 'label' => 'Libur Shift'];
-        return ['id_jam' => (int)$d['id_jam'], 'label' => $d['nama_jadwal'] ?? 'Shift Terjadwal'];
+        if ((int)$d['is_libur'] == 1) {
+            return ['id_jam' => 0, 'label' => 'Libur Shift', 'jam' => 'OFF', 'plotted' => true];
+        }
+        $jm = ($is_jum && !empty($d['jam_masuk_jumat'])) ? $d['jam_masuk_jumat'] : ($d['jam_masuk_sen_kam'] ?? '');
+        $jp = ($is_jum && !empty($d['jam_pulang_jumat'])) ? $d['jam_pulang_jumat'] : ($d['jam_pulang_sen_kam'] ?? '');
+        $jam_txt = ($jm !== '' && $jp !== '') ? (substr($jm, 0, 5) . ' - ' . substr($jp, 0, 5)) : '';
+        return ['id_jam' => (int)$d['id_jam'], 'label' => $d['nama_jadwal'] ?? 'Shift Terjadwal', 'jam' => $jam_txt, 'plotted' => true];
     }
-    $q_lib = mysqli_query($koneksi, "SELECT id FROM jadwal_libur_shift WHERE id_pegawai='$pid' AND tanggal='$tgl'");
+    $q_lib = mysqli_query($koneksi, "SELECT id FROM jadwal_libur_shift WHERE id_pegawai='$pid' AND tanggal='$tgl_e' LIMIT 1");
     if ($q_lib and mysqli_num_rows($q_lib) > 0) {
-        return ['id_jam' => 0, 'label' => 'Libur Shift'];
+        return ['id_jam' => 0, 'label' => 'Libur Shift', 'jam' => 'OFF', 'plotted' => true];
     }
     $qp_u = @mysqli_query($koneksi, "SELECT unit_shift FROM pegawai WHERE id_pegawai='$pid' LIMIT 1");
     $rp_u = ($qp_u) ? mysqli_fetch_assoc($qp_u) : null;
     $u_peg = (strtolower(trim((string)($rp_u['unit_shift'] ?? ''))) === 'poliklinik') ? 'Poliklinik' : 'Pusbangkar';
-    $q_def = @mysqli_query($koneksi, "SELECT id_jam, nama_jadwal FROM jam_kerja WHERE kategori='Shift' AND (unit_shift='$u_peg' OR unit_shift='Semua' OR unit_shift='' OR unit_shift IS NULL) ORDER BY (unit_shift='$u_peg') DESC, id_jam ASC LIMIT 1");
+    $q_def = @mysqli_query($koneksi, "SELECT id_jam, nama_jadwal, jam_masuk_sen_kam, jam_pulang_sen_kam, jam_masuk_jumat, jam_pulang_jumat FROM jam_kerja WHERE kategori='Shift' AND (unit_shift='$u_peg' OR unit_shift='Semua' OR unit_shift='' OR unit_shift IS NULL) ORDER BY (unit_shift='$u_peg') DESC, id_jam ASC LIMIT 1");
     if (!$q_def || mysqli_num_rows($q_def) === 0) {
-        $q_def = mysqli_query($koneksi, "SELECT id_jam, nama_jadwal FROM jam_kerja WHERE kategori='Shift' ORDER BY id_jam ASC LIMIT 1");
+        $q_def = mysqli_query($koneksi, "SELECT id_jam, nama_jadwal, jam_masuk_sen_kam, jam_pulang_sen_kam, jam_masuk_jumat, jam_pulang_jumat FROM jam_kerja WHERE kategori='Shift' ORDER BY id_jam ASC LIMIT 1");
     }
     if ($q_def and $dd = mysqli_fetch_assoc($q_def)) {
-        return ['id_jam' => (int)$dd['id_jam'], 'label' => $dd['nama_jadwal']];
+        $jm = ($is_jum && !empty($dd['jam_masuk_jumat'])) ? $dd['jam_masuk_jumat'] : ($dd['jam_masuk_sen_kam'] ?? '');
+        $jp = ($is_jum && !empty($dd['jam_pulang_jumat'])) ? $dd['jam_pulang_jumat'] : ($dd['jam_pulang_sen_kam'] ?? '');
+        $jam_txt = ($jm !== '' && $jp !== '') ? (substr($jm, 0, 5) . ' - ' . substr($jp, 0, 5)) : '';
+        return ['id_jam' => (int)$dd['id_jam'], 'label' => $dd['nama_jadwal'], 'jam' => $jam_txt, 'plotted' => false];
     }
-    return ['id_jam' => 0, 'label' => 'Shift Default'];
+    return ['id_jam' => 0, 'label' => 'Shift Default', 'jam' => '', 'plotted' => false];
+}
+
+$batas_hari_susulan = 3;
+$batas_min_tukar    = date('Y-m-d', strtotime("-{$batas_hari_susulan} days"));
+
+// Endpoint AJAX Pratinjau Jadwal Kedua Pegawai Sebelum Kirim
+if (isset($_GET['ajax_preview_jadwal'])) {
+    header('Content-Type: application/json; charset=UTF-8');
+    $tgl_pv = trim((string)($_GET['tanggal'] ?? ''));
+    $rek_pv = (int)($_GET['id_pengganti'] ?? 0);
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl_pv)) {
+        echo json_encode(['ok' => false]);
+        exit;
+    }
+    $jp1 = getJadwalTanggal($koneksi, $id_pegawai, $tgl_pv);
+    $jp2 = ($rek_pv > 0) ? getJadwalTanggal($koneksi, $rek_pv, $tgl_pv) : null;
+    echo json_encode([
+        'ok'        => true,
+        'pengaju'   => $jp1,
+        'pengganti' => $jp2,
+        'sama'      => ($jp2 !== null && (int)$jp1['id_jam'] === (int)$jp2['id_jam']),
+        'susulan'   => ($tgl_pv < date('Y-m-d')),
+    ]);
+    exit;
 }
 
 // Proses Batalkan Pengajuan Tukar Shift (selama masih Menunggu)
@@ -143,12 +180,23 @@ if (isset($_POST['ajukan_tukar'])) {
     $tgl_tukar    = mysqli_real_escape_string($koneksi, trim($_POST['tanggal_tukar'] ?? ''));
     $alasan       = mysqli_real_escape_string($koneksi, trim($_POST['alasan'] ?? ''));
 
+    $per_tukar_cek = preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl_tukar) ? substr($tgl_tukar, 0, 7) : '';
+    $is_rem_arsip  = false;
+    if ($per_tukar_cek !== '') {
+        $q_ars_ts = @mysqli_query($koneksi, "SELECT status_arsip FROM pengaturan_remunerasi_periode WHERE periode='$per_tukar_cek' LIMIT 1");
+        if ($q_ars_ts && ($r_ars_ts = mysqli_fetch_assoc($q_ars_ts)) && ($r_ars_ts['status_arsip'] ?? '') === 'Diarsipkan') {
+            $is_rem_arsip = true;
+        }
+    }
+
     if ($tipe_kerja != 'Shift') {
         $error = "Fitur tukar shift hanya berlaku untuk pegawai dengan pola kerja <b>Shift</b>.";
     } elseif ($id_pengganti <= 0 or $id_pengganti == $id_pegawai) {
         $error = "Pilih rekan pegawai shift pengganti yang valid.";
-    } elseif (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl_tukar) or $tgl_tukar < date('Y-m-d')) {
-        $error = "Tanggal tukar shift tidak valid atau sudah terlewat.";
+    } elseif (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl_tukar) or $tgl_tukar < $batas_min_tukar) {
+        $error = "Tanggal tukar shift tidak valid atau melewati batas maksimal susulan ({$batas_hari_susulan} hari ke belakang).";
+    } elseif ($is_rem_arsip) {
+        $error = "Periode remunerasi bulan tersebut sudah diarsipkan sehingga jadwal shift tidak dapat diubah lagi.";
     } elseif (empty($alasan)) {
         $error = "Alasan pengajuan tukar shift wajib diisi.";
     } else {
@@ -229,11 +277,12 @@ $riwayat = mysqli_query($koneksi, "SELECT t.*, p1.nama AS nama_pengaju, p2.nama 
                             <input type="hidden" name="ajukan_tukar" value="1">
                             <div class="mb-3">
                                 <label class="form-label small fw-semibold">Tanggal Tukar Shift</label>
-                                <input type="date" name="tanggal_tukar" class="form-control" min="<?= date('Y-m-d'); ?>" value="<?= date('Y-m-d'); ?>" required>
+                                <input type="date" name="tanggal_tukar" id="inputTglTukar" class="form-control" min="<?= $batas_min_tukar; ?>" value="<?= date('Y-m-d'); ?>" onchange="cekPratinjauJadwalTukar()" required>
+                                <small class="text-muted" style="font-size:11px;">Pengajuan susulan dapat dilakukan maksimal <b><?= $batas_hari_susulan; ?> hari ke belakang</b> (tetap wajib persetujuan Admin).</small>
                             </div>
                             <div class="mb-3">
                                 <label class="form-label small fw-semibold">Rekan Pengganti (Sesama Pegawai Shift)</label>
-                                <select name="id_pengganti" class="form-select" required>
+                                <select name="id_pengganti" id="selectRekanTukar" class="form-select" onchange="cekPratinjauJadwalTukar()" required>
                                     <option value="">-- Pilih Pegawai Pengganti --</option>
                                     <?php
                                     if ($rekan_shift) {
@@ -243,7 +292,7 @@ $riwayat = mysqli_query($koneksi, "SELECT t.*, p1.nama AS nama_pengaju, p2.nama 
                                     }
                                     ?>
                                 </select>
-                                <small class="text-muted" style="font-size:11px;">Jadwal shift Anda dan rekan pengganti pada tanggal tersebut akan saling ditukar setelah disetujui Admin.</small>
+                                <div id="boxPreviewJadwalTukar" class="mt-2 p-2 rounded border bg-light small d-none"></div>
                             </div>
                             <div class="mb-3">
                                 <label class="form-label small fw-semibold">Alasan Tukar Shift</label>
@@ -278,9 +327,16 @@ $riwayat = mysqli_query($koneksi, "SELECT t.*, p1.nama AS nama_pengaju, p2.nama 
                                     $bg = ($st == 'Disetujui') ? 'bg-success' : (($st == 'Ditolak') ? 'bg-danger' : 'bg-warning text-dark');
                                     $lbl_p1 = $rw['id_jam_pengaju_baru'] > 0 ? ($rw['shift_pengaju_baru'] ?? 'Shift') : 'Libur Shift';
                                     $lbl_p2 = $rw['id_jam_pengganti_baru'] > 0 ? ($rw['shift_pengganti_baru'] ?? 'Shift') : 'Libur Shift';
+                                    $tgl_dibuat_rw = !empty($rw['created_at']) ? substr((string)$rw['created_at'], 0, 10) : '';
+                                    $is_susulan_rw = ($tgl_dibuat_rw !== '' && $rw['tanggal_tukar'] < $tgl_dibuat_rw);
                                 ?>
                                 <tr>
-                                    <td class="ps-3 text-nowrap"><?= date('d/m/Y', strtotime($rw['tanggal_tukar'])); ?></td>
+                                    <td class="ps-3 text-nowrap">
+                                        <div><?= date('d/m/Y', strtotime($rw['tanggal_tukar'])); ?></div>
+                                        <?php if ($is_susulan_rw): ?>
+                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle" style="font-size:10px;">Susulan</span>
+                                        <?php endif; ?>
+                                    </td>
                                     <td>
                                         <div><b>Pengaju:</b> <?= htmlspecialchars($rw['nama_pengaju']); ?></div>
                                         <div><b>Pengganti:</b> <?= htmlspecialchars($rw['nama_pengganti']); ?></div>
@@ -318,5 +374,54 @@ $riwayat = mysqli_query($koneksi, "SELECT t.*, p1.nama AS nama_pengaju, p2.nama 
     </div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+function escHtmlTs(s) {
+    return String(s || '').replace(/[&<>"']/g, function(c) {
+        return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+    });
+}
+function cekPratinjauJadwalTukar() {
+    var tglEl = document.getElementById('inputTglTukar');
+    var rekEl = document.getElementById('selectRekanTukar');
+    var box   = document.getElementById('boxPreviewJadwalTukar');
+    if (!tglEl || !box) return;
+    var tgl = tglEl.value;
+    var rek = rekEl ? rekEl.value : '';
+    if (!tgl) {
+        box.classList.add('d-none');
+        return;
+    }
+    fetch('tukar_shift.php?ajax_preview_jadwal=1&tanggal=' + encodeURIComponent(tgl) + '&id_pengganti=' + encodeURIComponent(rek || '0'))
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+            if (!d || !d.ok) { box.classList.add('d-none'); return; }
+            var p1 = d.pengaju || {};
+            var p2 = d.pengganti || null;
+            var html = '';
+            if (d.susulan) {
+                html += '<div class="mb-1"><span class="badge bg-warning text-dark">Pengajuan Susulan (Lewat Hari)</span></div>';
+            }
+            var jam1 = p1.jam ? ' (' + escHtmlTs(p1.jam) + ')' : '';
+            var note1 = (p1.plotted === false) ? ' <span class="text-warning-emphasis">[Default/Belum Diplot]</span>' : '';
+            html += '<div><b>Jadwal Anda:</b> <span class="text-primary fw-semibold">' + escHtmlTs(p1.label) + jam1 + '</span>' + note1 + '</div>';
+            if (p2) {
+                var jam2 = p2.jam ? ' (' + escHtmlTs(p2.jam) + ')' : '';
+                var note2 = (p2.plotted === false) ? ' <span class="text-warning-emphasis">[Default/Belum Diplot]</span>' : '';
+                html += '<div class="mt-1"><b>Jadwal Rekan:</b> <span class="text-success fw-semibold">' + escHtmlTs(p2.label) + jam2 + '</span>' + note2 + '</div>';
+                if (d.sama) {
+                    html += '<div class="text-danger mt-1" style="font-size:11px;">⚠️ Jadwal Anda dan rekan tercatat sama pada tanggal ini. Pastikan Admin Unit sudah mem-plot Master Jadwal dengan benar.</div>';
+                } else {
+                    html += '<div class="text-muted mt-1" style="font-size:11px;">✓ Jika disetujui Admin: Anda menjadi <b>' + escHtmlTs(p2.label) + '</b> &amp; Rekan menjadi <b>' + escHtmlTs(p1.label) + '</b>.</div>';
+                }
+            } else {
+                html += '<div class="text-muted mt-1" style="font-size:11px;">Pilih rekan pengganti untuk melihat perbandingan jadwal yang akan ditukar.</div>';
+            }
+            box.innerHTML = html;
+            box.classList.remove('d-none');
+        })
+        .catch(function() {});
+}
+document.addEventListener('DOMContentLoaded', cekPratinjauJadwalTukar);
+</script>
 </body>
 </html>

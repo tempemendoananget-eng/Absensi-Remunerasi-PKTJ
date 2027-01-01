@@ -416,10 +416,17 @@ if ($q_ps_opt) {
                                     $badge = ($st == 'Disetujui') ? 'bg-success' : (($st == 'Ditolak') ? 'bg-danger' : 'bg-warning text-dark');
                                     $s1 = $row['id_jam_pengaju_baru'] > 0 ? ($row['shift_p1_baru'] ?? 'Shift') : 'Libur Shift';
                                     $s2 = $row['id_jam_pengganti_baru'] > 0 ? ($row['shift_p2_baru'] ?? 'Shift') : 'Libur Shift';
+                                    $tgl_dibuat_adm = !empty($row['created_at']) ? substr((string)$row['created_at'], 0, 10) : '';
+                                    $is_susulan_adm = ($tgl_dibuat_adm !== '' && $row['tanggal_tukar'] < $tgl_dibuat_adm);
                                 ?>
                                 <tr>
                                     <td class="ps-3"><?= $no++; ?></td>
-                                    <td class="fw-semibold text-nowrap"><?= date('d/m/Y', strtotime($row['tanggal_tukar'])); ?></td>
+                                    <td class="fw-semibold text-nowrap">
+                                        <div><?= date('d/m/Y', strtotime($row['tanggal_tukar'])); ?></div>
+                                        <?php if ($is_susulan_adm): ?>
+                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle" style="font-size:10px;">Susulan</span>
+                                        <?php endif; ?>
+                                    </td>
                                     <td>
                                         <div class="fw-bold"><?= htmlspecialchars($row['nama_pengaju']); ?></div>
                                         <small class="text-muted"><?= htmlspecialchars($row['nip_pengaju']); ?></small>

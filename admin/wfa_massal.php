@@ -26,13 +26,17 @@ mysqli_query($koneksi, "CREATE TABLE IF NOT EXISTS `jadwal_wfa_massal` (
     UNIQUE KEY `unik_tanggal` (`tanggal`)
 )");
 
-// Deteksi kolom tabel absensi
+// Deteksi kolom tabel absensi & pastikan kolom status bukan ENUM lama yang menolak 'Terjadwal'
 $kolom_meta = [];
 $q_cm = mysqli_query($koneksi, "SHOW COLUMNS FROM absensi");
 if ($q_cm) {
     while ($ca = mysqli_fetch_assoc($q_cm)) {
         $kolom_meta[$ca['Field']] = $ca;
     }
+}
+if (isset($kolom_meta['status']) && stripos((string)($kolom_meta['status']['Type'] ?? ''), 'enum(') !== false) {
+    @mysqli_query($koneksi, "ALTER TABLE `absensi` MODIFY COLUMN `status` VARCHAR(40) NOT NULL DEFAULT 'Hadir'");
+    $kolom_meta['status']['Type'] = 'varchar(40)';
 }
 $col_pulang = isset($kolom_meta['jam_pulang']) ? 'jam_pulang' : 'jam_keluar';
 

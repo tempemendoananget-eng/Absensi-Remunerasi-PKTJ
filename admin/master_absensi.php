@@ -7,7 +7,13 @@ wajibAksesMenu($koneksi, 'master_absensi');
 
 date_default_timezone_set('Asia/Jakarta');
 
-// Pastikan kolom lintas_hari & unit_shift tersedia di tabel jam_kerja
+// Pastikan kolom kategori mendukung Normal, Shift, Ramadhan & WFA (bukan ENUM terbatas) + lintas_hari & unit_shift
+$q_kat_jk = @mysqli_query($koneksi, "SHOW COLUMNS FROM jam_kerja LIKE 'kategori'");
+if ($q_kat_jk && $r_kat_jk = mysqli_fetch_assoc($q_kat_jk)) {
+    if (stripos((string)($r_kat_jk['Type'] ?? ''), 'enum(') !== false) {
+        @mysqli_query($koneksi, "ALTER TABLE jam_kerja MODIFY COLUMN `kategori` VARCHAR(30) NOT NULL DEFAULT 'Normal'");
+    }
+}
 $cek_lh = mysqli_query($koneksi, "SHOW COLUMNS FROM jam_kerja LIKE 'lintas_hari'");
 if ($cek_lh and mysqli_num_rows($cek_lh) == 0) {
     mysqli_query($koneksi, "ALTER TABLE jam_kerja ADD COLUMN `lintas_hari` TINYINT(1) NOT NULL DEFAULT 0");

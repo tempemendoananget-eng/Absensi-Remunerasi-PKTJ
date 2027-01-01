@@ -66,10 +66,12 @@ if (isset($_POST['proses_sanggah'])) {
             $jp_baru = !empty($sg['jam_keluar_usulan']) ? "'" . mysqli_real_escape_string($koneksi, $sg['jam_keluar_usulan']) . "'" : "NULL";
 
             $cols_abs_sg = [];
+            $meta_abs_sg = [];
             $q_cols_sg = mysqli_query($koneksi, "SHOW COLUMNS FROM absensi");
             if ($q_cols_sg) {
                 while ($csg = mysqli_fetch_assoc($q_cols_sg)) {
                     $cols_abs_sg[] = $csg['Field'];
+                    $meta_abs_sg[$csg['Field']] = $csg;
                 }
             }
 
@@ -100,7 +102,9 @@ if (isset($_POST['proses_sanggah'])) {
                 }
                 if ($jk === 'Pulang' or $jk === 'Masuk & Pulang') {
                     if ($jp_baru !== "NULL") {
-                        $set_upd[] = "jam_keluar=$jp_baru";
+                        if (in_array('jam_keluar', $cols_abs_sg)) {
+                            $set_upd[] = "jam_keluar=$jp_baru";
+                        }
                         if (in_array('jam_pulang', $cols_abs_sg)) {
                             $set_upd[] = "jam_pulang=$jp_baru";
                         }
@@ -113,29 +117,32 @@ if (isset($_POST['proses_sanggah'])) {
                 mysqli_query($koneksi, "UPDATE absensi SET " . implode(', ', $set_upd) . " WHERE id_absensi='$id_abs'");
             } else {
                 // Insert record absensi baru jika belum ada log sama sekali di tanggal itu
-                $kol_ins = ['id_pegawai', 'tanggal', 'jam_masuk', 'jam_keluar', 'status'];
-                $val_ins = ["'$idp'", "'$tgl_abs'", $jm_baru, $jp_baru, "'Hadir'"];
-                if (in_array('jam_pulang', $cols_abs_sg)) {
-                    $kol_ins[] = 'jam_pulang';
-                    $val_ins[] = $jp_baru;
-                }
-                if (in_array('status_kerja', $cols_abs_sg)) {
-                    $kol_ins[] = 'status_kerja';
-                    $val_ins[] = "'WFO'";
-                }
-                if (in_array('status_waktu', $cols_abs_sg)) {
-                    $kol_ins[] = 'status_waktu';
-                    $val_ins[] = "'Tepat Waktu'";
-                }
-                if (in_array('status_verif', $cols_abs_sg)) {
-                    $kol_ins[] = 'status_verif';
-                    $val_ins[] = "'Disetujui'";
-                }
+                $map_ins = [
+                    'id_pegawai' => "'$idp'",
+                    'tanggal'    => "'$tgl_abs'",
+                    'jam_masuk'  => $jm_baru,
+                    'status'     => "'Hadir'",
+                ];
+                if (in_array('jam_keluar', $cols_abs_sg))   $map_ins['jam_keluar']   = $jp_baru;
+                if (in_array('jam_pulang', $cols_abs_sg))   $map_ins['jam_pulang']   = $jp_baru;
+                if (in_array('status_kerja', $cols_abs_sg)) $map_ins['status_kerja'] = "'WFO'";
+                if (in_array('status_waktu', $cols_abs_sg)) $map_ins['status_waktu'] = "'Tepat Waktu'";
+                if (in_array('status_verif', $cols_abs_sg)) $map_ins['status_verif'] = "'Disetujui'";
                 if (in_array('keterangan', $cols_abs_sg)) {
                     $ket_sg = mysqli_real_escape_string($koneksi, 'Sanggah Disetujui: ' . ($sg['jenis_kendala'] ?? 'Koreksi'));
-                    $kol_ins[] = 'keterangan';
-                    $val_ins[] = "'$ket_sg'";
+                    $map_ins['keterangan'] = "'$ket_sg'";
                 }
+                foreach ($meta_abs_sg as $fd => $mc) {
+                    if (!isset($map_ins[$fd]) && ($mc['Null'] ?? '') === 'NO' && ($mc['Default'] ?? null) === null && stripos($mc['Extra'] ?? '', 'auto_increment') === false) {
+                        $tp_m = strtolower((string)($mc['Type'] ?? ''));
+                        if (strpos($tp_m, 'int') !== false || strpos($tp_m, 'decimal') !== false || strpos($tp_m, 'float') !== false) $map_ins[$fd] = "'0'";
+                        elseif (strpos($tp_m, 'date') !== false) $map_ins[$fd] = "'$tgl_abs'";
+                        elseif (strpos($tp_m, 'time') !== false) $map_ins[$fd] = "'07:30:00'";
+                        else $map_ins[$fd] = "'-'";
+                    }
+                }
+                $kol_ins = array_map(fn($c) => "`$c`", array_keys($map_ins));
+                $val_ins = array_values($map_ins);
                 mysqli_query($koneksi, "INSERT INTO absensi (" . implode(', ', $kol_ins) . ") VALUES (" . implode(', ', $val_ins) . ")");
             }
 

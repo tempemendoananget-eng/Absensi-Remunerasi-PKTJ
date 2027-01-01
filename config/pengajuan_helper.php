@@ -295,6 +295,10 @@ if (!function_exists('prosesPengajuanKetidakhadiran')) {
         $jml_hari_tercatat = 0;
         $tgl_dilewati_wfo  = [];
         $is_wfh_wfa_sub    = in_array($status, ['WFH', 'WFA'], true);
+        if (isset($kolom_meta['status']) && stripos((string)($kolom_meta['status']['Type'] ?? ''), 'enum(') !== false) {
+            @mysqli_query($koneksi, "ALTER TABLE `absensi` MODIFY COLUMN `status` VARCHAR(40) NOT NULL DEFAULT 'Hadir'");
+            $kolom_meta['status']['Type'] = 'varchar(40)';
+        }
         $st_fin            = $is_wfh_wfa_sub ? 'Terjadwal' : $status;
         $st_wkt_sub        = $is_wfh_wfa_sub ? '-' : 'Tepat Waktu';
         $status_esc        = mysqli_real_escape_string($koneksi, $status);

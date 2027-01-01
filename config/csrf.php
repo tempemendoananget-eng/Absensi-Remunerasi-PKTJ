@@ -5,23 +5,148 @@
  * pada modul Admin, Portal Pegawai, dan Autentikasi.
  */
 
-if (php_sapi_name() === 'cli') {
-    return;
-}
-
-// Sinkronisasi kolom tambahan otomatis di server produksi (karena config/koneksi.php di-exclude saat deploy Git cPanel)
+// Sinkronisasi & Penjaga Skema Otomatis Global (cPanel Strict SQL Mode & pembersihan data yatim)
+// Berjalan 1x per versi skema (disimpan di pengaturan.schema_version & sesi) sehingga 0ms overhead di request berikutnya.
 if (isset($koneksi) && $koneksi) {
-    $cek_col_l_wfa = @mysqli_query($koneksi, "SHOW COLUMNS FROM `absensi` LIKE 'link_laporan_wfa'");
-    if ($cek_col_l_wfa && mysqli_num_rows($cek_col_l_wfa) === 0) {
-        @mysqli_query($koneksi, "ALTER TABLE `absensi` ADD COLUMN `link_laporan_wfa` VARCHAR(500) DEFAULT NULL");
-    }
-    $cek_col_s_wfa = @mysqli_query($koneksi, "SHOW COLUMNS FROM `absensi` LIKE 'status_laporan_wfa'");
-    if ($cek_col_s_wfa && mysqli_num_rows($cek_col_s_wfa) === 0) {
-        @mysqli_query($koneksi, "ALTER TABLE `absensi` ADD COLUMN `status_laporan_wfa` VARCHAR(20) NOT NULL DEFAULT 'Draft'");
+    $target_schema_ver = '2027_01_01_v3';
+    $sess_ver_ok = (session_status() === PHP_SESSION_ACTIVE && ($_SESSION['siap_schema_v'] ?? '') === $target_schema_ver);
+    if (!$sess_ver_ok) {
+        $db_ver_now = '';
+        $q_sv_chk = @mysqli_query($koneksi, "SHOW COLUMNS FROM `pengaturan` LIKE 'schema_version'");
+        if ($q_sv_chk && mysqli_num_rows($q_sv_chk) > 0) {
+            $q_sv_val = @mysqli_query($koneksi, "SELECT `schema_version` FROM `pengaturan` WHERE `id`=1 LIMIT 1");
+            if ($q_sv_val && $r_sv = mysqli_fetch_assoc($q_sv_val)) {
+                $db_ver_now = (string)($r_sv['schema_version'] ?? '');
+            }
+        } else {
+            @mysqli_query($koneksi, "ALTER TABLE `pengaturan` ADD COLUMN `schema_version` VARCHAR(30) DEFAULT NULL");
+        }
+
+        if ($db_ver_now !== $target_schema_ver) {
+            $ensureCol = function (string $tbl, string $col, string $def) use ($koneksi): void {
+                $qt = @mysqli_query($koneksi, "SHOW TABLES LIKE '$tbl'");
+                if (!$qt || mysqli_num_rows($qt) === 0) return;
+                $qc = @mysqli_query($koneksi, "SHOW COLUMNS FROM `$tbl` LIKE '$col'");
+                if ($qc && mysqli_num_rows($qc) === 0) {
+                    @mysqli_query($koneksi, "ALTER TABLE `$tbl` ADD COLUMN `$col` $def");
+                }
+            };
+            $modifyIfMatch = function (string $tbl, string $col, string $condTypeOrNoDef, string $newDef) use ($koneksi): void {
+                $qt = @mysqli_query($koneksi, "SHOW TABLES LIKE '$tbl'");
+                if (!$qt || mysqli_num_rows($qt) === 0) return;
+                $qc = @mysqli_query($koneksi, "SHOW COLUMNS FROM `$tbl` LIKE '$col'");
+                if (!$qc || mysqli_num_rows($qc) === 0) return;
+                $rc = mysqli_fetch_assoc($qc);
+                $tp = strtolower((string)($rc['Type'] ?? ''));
+                $noDef = (($rc['Null'] ?? '') === 'NO' && ($rc['Default'] ?? null) === null);
+                if (($condTypeOrNoDef === 'enum' && strpos($tp, 'enum(') !== false)
+                    || ($condTypeOrNoDef === 'nodef' && $noDef)
+                    || ($condTypeOrNoDef === 'any' && (strpos($tp, 'enum(') !== false || $noDef))) {
+                    @mysqli_query($koneksi, "ALTER TABLE `$tbl` MODIFY COLUMN `$col` $newDef");
+                }
+            };
+
+            // 1. Ubah kolom ENUM yang membatasi nilai baru (Terjadwal, Dinas Dalam, WFA, Ramadhan, Role Khusus, Non-ASN) menjadi VARCHAR aman
+            $modifyIfMatch('absensi', 'status', 'any', "VARCHAR(40) NOT NULL DEFAULT 'Hadir'");
+            $modifyIfMatch('jam_kerja', 'kategori', 'any', "VARCHAR(30) NOT NULL DEFAULT 'Normal'");
+            $modifyIfMatch('pegawai', 'role', 'enum', "VARCHAR(40) NOT NULL DEFAULT 'pegawai'");
+            $modifyIfMatch('pegawai', 'status_kepegawaian', 'enum', "VARCHAR(30) NOT NULL DEFAULT 'PNS'");
+            $modifyIfMatch('pegawai', 'kategori_pegawai', 'enum', "VARCHAR(30) NOT NULL DEFAULT 'Tendik'");
+            $modifyIfMatch('pegawai', 'id_jabatan', 'nodef', "INT(11) DEFAULT NULL");
+            $modifyIfMatch('jadwal_apel_upacara', 'jenis', 'enum', "VARCHAR(30) NOT NULL DEFAULT 'Apel'");
+            $modifyIfMatch('jadwal_apel_upacara', 'metode_absen', 'enum', "VARCHAR(30) NOT NULL DEFAULT 'Ikuti Pengaturan'");
+            $modifyIfMatch('pengaturan_apel_upacara', 'metode_absen', 'enum', "VARCHAR(30) NOT NULL DEFAULT 'Web & Finger'");
+            $modifyIfMatch('log_apel_upacara_pegawai', 'status_kehadiran', 'enum', "VARCHAR(30) NOT NULL DEFAULT 'Otomatis'");
+            $modifyIfMatch('log_apel_upacara_pegawai', 'status_verif', 'enum', "VARCHAR(20) NOT NULL DEFAULT 'Disetujui'");
+            $modifyIfMatch('sanggah_absensi', 'status', 'enum', "VARCHAR(20) NOT NULL DEFAULT 'Menunggu'");
+            $modifyIfMatch('sanggah_apel_upacara', 'status', 'enum', "VARCHAR(20) NOT NULL DEFAULT 'Menunggu'");
+            $modifyIfMatch('sanggah_apel_upacara', 'status_usulan', 'enum', "VARCHAR(30) NOT NULL DEFAULT 'Hadir'");
+
+            // 2. Pastikan kolom NOT NULL warisan memiliki DEFAULT aman di MySQL Strict Mode (cPanel)
+            $modifyIfMatch('jabatan', 'gaji_pokok', 'nodef', "DECIMAL(15,2) NOT NULL DEFAULT 0.00");
+            $modifyIfMatch('jabatan', 'tunjangan_kinerja_maks', 'nodef', "DECIMAL(15,2) NOT NULL DEFAULT 0.00");
+
+            // 3. Lengkapi kolom lintas modul agar tidak pernah terjadi Unknown Column di urutan buka halaman mana pun
+            $ensureCol('absensi', 'status_kerja', "VARCHAR(50) DEFAULT NULL");
+            $ensureCol('absensi', 'status_waktu', "VARCHAR(50) DEFAULT NULL");
+            $ensureCol('absensi', 'status_verif', "VARCHAR(20) NOT NULL DEFAULT 'Disetujui'");
+            $ensureCol('absensi', 'file_dukung', "VARCHAR(255) DEFAULT NULL");
+            $ensureCol('absensi', 'link_laporan_wfa', "VARCHAR(500) DEFAULT NULL");
+            $ensureCol('absensi', 'status_laporan_wfa', "VARCHAR(20) NOT NULL DEFAULT 'Draft'");
+            $ensureCol('absensi', 'flag_anomali', "TINYINT(1) NOT NULL DEFAULT 0");
+            $ensureCol('absensi', 'catatan_anomali', "VARCHAR(255) DEFAULT NULL");
+            $ensureCol('absensi', 'akurasi_gps', "DECIMAL(10,2) DEFAULT NULL");
+            $ensureCol('absensi', 'device_hash', "VARCHAR(64) DEFAULT NULL");
+            $ensureCol('absensi', 'ip_absen', "VARCHAR(64) DEFAULT NULL");
+            $ensureCol('absensi', 'user_agent', "VARCHAR(255) DEFAULT NULL");
+
+            $ensureCol('pegawai', 'unit_shift', "VARCHAR(30) NOT NULL DEFAULT 'Pusbangkar'");
+            $ensureCol('jam_kerja', 'unit_shift', "VARCHAR(30) NOT NULL DEFAULT 'Semua'");
+            $ensureCol('jam_kerja', 'lintas_hari', "TINYINT(1) NOT NULL DEFAULT 0");
+            $ensureCol('jadwal_libur_shift', 'keterangan', "VARCHAR(100) DEFAULT 'Libur Shift'");
+
+            $ensureCol('pengaturan', 'tarif_pot_telat_jam', "DECIMAL(5,2) NOT NULL DEFAULT 0.50");
+            $ensureCol('pengaturan', 'tarif_pot_tk_hari', "DECIMAL(5,2) NOT NULL DEFAULT 4.50");
+            $ensureCol('pengaturan', 'tarif_pot_apel', "DECIMAL(5,2) NOT NULL DEFAULT 0.50");
+            $ensureCol('pengaturan', 'tarif_pot_upacara', "DECIMAL(5,2) NOT NULL DEFAULT 1.00");
+
+            $ensureCol('pengajuan_tukar_shift', 'id_pengganti', "INT NOT NULL DEFAULT 0 AFTER `id_pengaju`");
+            $ensureCol('pengajuan_tukar_shift', 'id_rekan', "INT NOT NULL DEFAULT 0 AFTER `id_pengganti`");
+            $ensureCol('pengajuan_tukar_shift', 'id_jam_pengaju_baru', "INT DEFAULT NULL");
+            $ensureCol('pengajuan_tukar_shift', 'id_jam_pengganti_baru', "INT DEFAULT NULL");
+            $ensureCol('pengajuan_tukar_shift', 'catatan_admin', "VARCHAR(255) DEFAULT NULL");
+            $ensureCol('pengajuan_tukar_shift', 'created_at', "DATETIME DEFAULT CURRENT_TIMESTAMP");
+            $modifyIfMatch('pengajuan_tukar_shift', 'id_pengganti', 'nodef', "INT NOT NULL DEFAULT 0");
+            $modifyIfMatch('pengajuan_tukar_shift', 'id_rekan', 'nodef', "INT NOT NULL DEFAULT 0");
+            @mysqli_query($koneksi, "UPDATE `pengajuan_tukar_shift` SET `id_pengganti`=`id_rekan` WHERE (`id_pengganti` IS NULL OR `id_pengganti`=0) AND `id_rekan`>0");
+            @mysqli_query($koneksi, "UPDATE `pengajuan_tukar_shift` SET `id_rekan`=`id_pengganti` WHERE (`id_rekan` IS NULL OR `id_rekan`=0) AND `id_pengganti`>0");
+            @mysqli_query($koneksi, "UPDATE `pengajuan_tukar_shift` SET `status`='Menunggu' WHERE `status`='Pending' OR `status` IS NULL OR TRIM(`status`)=''");
+
+            $ensureCol('jadwal_apel_upacara', 'metode_absen', "VARCHAR(30) NOT NULL DEFAULT 'Ikuti Pengaturan'");
+            $ensureCol('jadwal_apel_upacara', 'qr_token', "VARCHAR(64) DEFAULT NULL");
+            $ensureCol('jadwal_apel_upacara', 'qr_updated_at', "DATETIME DEFAULT NULL");
+            $ensureCol('log_apel_upacara_pegawai', 'metode_absen', "VARCHAR(20) DEFAULT NULL");
+            $ensureCol('log_apel_upacara_pegawai', 'jam_absen_web', "DATETIME DEFAULT NULL");
+            $ensureCol('log_apel_upacara_pegawai', 'file_dukung', "VARCHAR(255) DEFAULT NULL");
+            $ensureCol('log_apel_upacara_pegawai', 'status_verif', "VARCHAR(20) NOT NULL DEFAULT 'Disetujui'");
+            $ensureCol('log_apel_upacara_pegawai', 'device_hash', "VARCHAR(64) DEFAULT NULL");
+
+            // 4. Bersihkan baris yatim (sisa akun dummy lama yang id_pegawai / id_jadwal-nya sudah dihapus)
+            $orphan_tables = [
+                'jadwal_shift_pegawai',
+                'jadwal_libur_shift',
+                'sanggah_absensi',
+                'sanggah_apel_upacara',
+                'log_apel_upacara_pegawai',
+                'notifikasi_pegawai',
+                'absensi'
+            ];
+            foreach ($orphan_tables as $ot) {
+                $qot = @mysqli_query($koneksi, "SHOW TABLES LIKE '$ot'");
+                if ($qot && mysqli_num_rows($qot) > 0) {
+                    @mysqli_query($koneksi, "DELETE x FROM `$ot` x LEFT JOIN `pegawai` p ON x.id_pegawai = p.id_pegawai WHERE p.id_pegawai IS NULL");
+                }
+            }
+            $q_pts_o = @mysqli_query($koneksi, "SHOW TABLES LIKE 'pengajuan_tukar_shift'");
+            if ($q_pts_o && mysqli_num_rows($q_pts_o) > 0) {
+                @mysqli_query($koneksi, "DELETE t FROM `pengajuan_tukar_shift` t LEFT JOIN `pegawai` p1 ON t.id_pengaju = p1.id_pegawai LEFT JOIN `pegawai` p2 ON COALESCE(NULLIF(t.id_pengganti,0), t.id_rekan) = p2.id_pegawai WHERE p1.id_pegawai IS NULL OR p2.id_pegawai IS NULL");
+            }
+            $q_sau_o = @mysqli_query($koneksi, "SHOW TABLES LIKE 'sanggah_apel_upacara'");
+            $q_jau_o = @mysqli_query($koneksi, "SHOW TABLES LIKE 'jadwal_apel_upacara'");
+            if ($q_sau_o && mysqli_num_rows($q_sau_o) > 0 && $q_jau_o && mysqli_num_rows($q_jau_o) > 0) {
+                @mysqli_query($koneksi, "DELETE s FROM `sanggah_apel_upacara` s LEFT JOIN `jadwal_apel_upacara` j ON s.id_jadwal = j.id_jadwal WHERE j.id_jadwal IS NULL");
+            }
+
+            @mysqli_query($koneksi, "INSERT IGNORE INTO `pengaturan` (`id`) VALUES (1)");
+            @mysqli_query($koneksi, "UPDATE `pengaturan` SET `schema_version`='$target_schema_ver' WHERE `id`=1");
+        }
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            $_SESSION['siap_schema_v'] = $target_schema_ver;
+        }
     }
 }
 
-if (session_status() !== PHP_SESSION_ACTIVE) {
+if (php_sapi_name() === 'cli' || session_status() !== PHP_SESSION_ACTIVE) {
     return;
 }
 

@@ -6,11 +6,13 @@ include '../config/akses_role.php';
 wajibAksesMenu($koneksi, 'data_jabatan');
 date_default_timezone_set('Asia/Jakarta');
 
-// Pastikan kolom kelas_jabatan tersedia di tabel jabatan
+// Pastikan kolom kelas_jabatan & default kolom nominal tersedia di tabel jabatan (aman untuk Strict SQL cPanel)
 $cek_kj_col = @mysqli_query($koneksi, "SHOW COLUMNS FROM jabatan LIKE 'kelas_jabatan'");
 if ($cek_kj_col and mysqli_num_rows($cek_kj_col) == 0) {
     @mysqli_query($koneksi, "ALTER TABLE jabatan ADD COLUMN `kelas_jabatan` VARCHAR(50) DEFAULT NULL AFTER `nama_jabatan`");
 }
+@mysqli_query($koneksi, "ALTER TABLE jabatan MODIFY COLUMN `gaji_pokok` DECIMAL(15,2) NOT NULL DEFAULT 0.00");
+@mysqli_query($koneksi, "ALTER TABLE jabatan MODIFY COLUMN `tunjangan_kinerja_maks` DECIMAL(15,2) NOT NULL DEFAULT 0.00");
 
 // Pastikan tabel arsip riwayat perubahan jabatan & kelas jabatan tersedia
 mysqli_query($koneksi, "CREATE TABLE IF NOT EXISTS `riwayat_jabatan` (
@@ -58,8 +60,8 @@ if (isset($_POST['tambah'])) {
     $kelas_jabatan = mysqli_real_escape_string($koneksi, $kelas_raw);
 
     if ($nama_raw !== '' and $kelas_raw !== '') {
-        $ok = mysqli_query($koneksi, "INSERT INTO jabatan (nama_jabatan, kelas_jabatan) 
-                                      VALUES ('$nama_jabatan', '$kelas_jabatan')");
+        $ok = mysqli_query($koneksi, "INSERT INTO jabatan (nama_jabatan, kelas_jabatan, gaji_pokok, tunjangan_kinerja_maks) 
+                                      VALUES ('$nama_jabatan', '$kelas_jabatan', 0, 0)");
         if ($ok) {
             $id_baru = mysqli_insert_id($koneksi);
             catatRiwayatJabatan($koneksi, $id_baru, 'Tambah', null, $nama_raw, null, $kelas_raw);

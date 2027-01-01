@@ -42,14 +42,27 @@ if (isset($_POST['aksi_anomali'])) {
                 $_SESSION['flash_sukses'] = "Data absensi <b>" . htmlspecialchars($r_old['nama']) . "</b> (" . date('d/m/Y', strtotime($r_old['tanggal'])) . ") ditandai valid/aman.";
             } elseif ($aksi === 'batalkan_tk') {
                 mysqli_query($koneksi, "DELETE FROM absensi WHERE id_absensi='$id_abs'");
-                // Catat ke log_audit_absensi jika tersedia
-                $cek_log = @mysqli_query($koneksi, "SHOW TABLES LIKE 'log_audit_absensi'");
-                if ($cek_log && mysqli_num_rows($cek_log) > 0) {
-                    $adm_u = mysqli_real_escape_string($koneksi, $_SESSION['nama'] ?? ($_SESSION['nip'] ?? 'Admin'));
-                    $ket_log = mysqli_real_escape_string($koneksi, "Dibatalkan ke TK dari Radar Anomali (" . ($r_old['catatan_anomali'] ?? 'Indikasi Fake GPS') . ")");
-                    @mysqli_query($koneksi, "INSERT INTO log_audit_absensi (id_pegawai, tanggal, aksi, data_lama, data_baru, diubah_oleh)
-                                             VALUES ('" . (int)$r_old['id_pegawai'] . "', '" . mysqli_real_escape_string($koneksi, $r_old['tanggal']) . "', 'Hapus Anomali -> TK', '" . mysqli_real_escape_string($koneksi, $r_old['status_kerja'] ?? '') . "', '$ket_log', '$adm_u')");
-                }
+                // Catat ke log_audit_absensi dengan kolom seragam (sama seperti rekap_absensi.php)
+                mysqli_query($koneksi, "CREATE TABLE IF NOT EXISTS `log_audit_absensi` (
+                    `id_audit` INT AUTO_INCREMENT PRIMARY KEY,
+                    `id_pegawai` INT NOT NULL,
+                    `tanggal` DATE NOT NULL,
+                    `status_lama` VARCHAR(30) DEFAULT NULL,
+                    `status_baru` VARCHAR(30) DEFAULT NULL,
+                    `jam_masuk_lama` VARCHAR(15) DEFAULT NULL,
+                    `jam_masuk_baru` VARCHAR(15) DEFAULT NULL,
+                    `jam_keluar_lama` VARCHAR(15) DEFAULT NULL,
+                    `jam_keluar_baru` VARCHAR(15) DEFAULT NULL,
+                    `diubah_oleh` VARCHAR(100) NOT NULL,
+                    `catatan` VARCHAR(255) DEFAULT NULL,
+                    `waktu_ubah` DATETIME DEFAULT CURRENT_TIMESTAMP
+                )");
+                $adm_u   = mysqli_real_escape_string($koneksi, $_SESSION['nama'] ?? ($_SESSION['nip'] ?? 'Admin'));
+                $st_l_an = mysqli_real_escape_string($koneksi, $r_old['status_kerja'] ?? ($r_old['status'] ?? 'WFO'));
+                $jm_l_an = mysqli_real_escape_string($koneksi, !empty($r_old['jam_masuk']) ? substr($r_old['jam_masuk'], 0, 5) : '-');
+                $ket_log = mysqli_real_escape_string($koneksi, "Dibatalkan ke TK dari Radar Anomali (" . ($r_old['catatan_anomali'] ?? 'Indikasi Fake GPS') . ")");
+                @mysqli_query($koneksi, "INSERT INTO log_audit_absensi (id_pegawai, tanggal, status_lama, status_baru, jam_masuk_lama, jam_masuk_baru, jam_keluar_lama, jam_keluar_baru, diubah_oleh, catatan)
+                                         VALUES ('" . (int)$r_old['id_pegawai'] . "', '" . mysqli_real_escape_string($koneksi, $r_old['tanggal']) . "', '$st_l_an', 'TK', '$jm_l_an', '-', '-', '-', '$adm_u', '$ket_log')");
                 $_SESSION['flash_sukses'] = "Absensi terindikasi curang atas nama <b>" . htmlspecialchars($r_old['nama']) . "</b> (" . date('d/m/Y', strtotime($r_old['tanggal'])) . ") telah dibatalkan menjadi <b>TK (-4,5%)</b>.";
             }
         }

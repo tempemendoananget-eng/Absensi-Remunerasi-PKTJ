@@ -142,33 +142,15 @@ function bacaFileExcelKeArray(string $filePath, string $ext): array {
     return $rows;
 }
 
-// 1. Tabel Jadwal Pelaksanaan Apel & Upacara per Periode
-mysqli_query($koneksi, "CREATE TABLE IF NOT EXISTS `jadwal_apel_upacara` (
-    `id_jadwal` INT AUTO_INCREMENT PRIMARY KEY,
-    `periode` VARCHAR(7) NOT NULL,
-    `tanggal` DATE NOT NULL,
-    `jenis` ENUM('Apel','Upacara') NOT NULL DEFAULT 'Apel',
-    `keterangan` VARCHAR(150) DEFAULT NULL,
-    `batas_jam_finger` TIME DEFAULT '08:15:00',
-    UNIQUE KEY `uniq_tgl_jenis` (`tanggal`, `jenis`)
-)");
-
-// 2. Tabel Status Kehadiran per Pegawai per Tanggal
-mysqli_query($koneksi, "CREATE TABLE IF NOT EXISTS `log_apel_upacara_pegawai` (
-    `id_log` INT AUTO_INCREMENT PRIMARY KEY,
-    `id_jadwal` INT NOT NULL,
-    `id_pegawai` INT NOT NULL,
-    `status_kehadiran` ENUM('Otomatis','Hadir','Tidak Hadir','Izin/Tugas') NOT NULL DEFAULT 'Otomatis',
-    `catatan` VARCHAR(100) DEFAULT NULL,
-    UNIQUE KEY `uniq_jadwal_pegawai` (`id_jadwal`, `id_pegawai`)
-)");
+// 1 & 2. Siapkan skema terpadu Apel & Upacara (jadwal_apel_upacara, log_apel_upacara_pegawai, sanggah_apel_upacara)
+siapkanSkemaApelUpacara($koneksi);
 
 // 3. Pastikan kolom rincian apel & upacara tersedia pada penilaian_remunerasi_pegawai
 mysqli_query($koneksi, "CREATE TABLE IF NOT EXISTS `penilaian_remunerasi_pegawai` (
     `id_nilai` INT AUTO_INCREMENT PRIMARY KEY,
     `periode` VARCHAR(7) NOT NULL,
     `id_pegawai` INT NOT NULL,
-    `nilai_kinerja` DECIMAL(6,2) NOT NULL DEFAULT 100.00,
+    `nilai_kinerja` DECIMAL(6,2) NOT NULL DEFAULT 0.00,
     `pot_disiplin_cuti` DECIMAL(6,2) NOT NULL DEFAULT 0.00,
     `absen_apel` INT NOT NULL DEFAULT 0,
     `absen_upacara` INT NOT NULL DEFAULT 0,

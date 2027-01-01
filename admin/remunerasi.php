@@ -46,24 +46,7 @@ tambahKolomJikaBelumAda($koneksi, 'pegawai', 'bobot_pedoman', "DECIMAL(5,2) NOT 
 tambahKolomJikaBelumAda($koneksi, 'pegawai', 'is_tugas_belajar', "TINYINT(1) NOT NULL DEFAULT 0");
 tambahKolomJikaBelumAda($koneksi, 'pegawai', 'is_ketua_tim', "TINYINT(1) NOT NULL DEFAULT 0");
 
-mysqli_query($koneksi, "CREATE TABLE IF NOT EXISTS `jadwal_apel_upacara` (
-    `id_jadwal` INT AUTO_INCREMENT PRIMARY KEY,
-    `periode` VARCHAR(7) NOT NULL,
-    `tanggal` DATE NOT NULL,
-    `jenis` ENUM('Apel','Upacara') NOT NULL DEFAULT 'Apel',
-    `keterangan` VARCHAR(150) DEFAULT NULL,
-    `batas_jam_finger` TIME DEFAULT '08:15:00',
-    UNIQUE KEY `uniq_tgl_jenis` (`tanggal`, `jenis`)
-)");
-
-mysqli_query($koneksi, "CREATE TABLE IF NOT EXISTS `log_apel_upacara_pegawai` (
-    `id_log` INT AUTO_INCREMENT PRIMARY KEY,
-    `id_jadwal` INT NOT NULL,
-    `id_pegawai` INT NOT NULL,
-    `status_kehadiran` ENUM('Otomatis','Hadir','Tidak Hadir','Izin/Tugas') NOT NULL DEFAULT 'Otomatis',
-    `catatan` VARCHAR(100) DEFAULT NULL,
-    UNIQUE KEY `uniq_jadwal_pegawai` (`id_jadwal`, `id_pegawai`)
-)");
+siapkanSkemaApelUpacara($koneksi);
 
 mysqli_query($koneksi, "CREATE TABLE IF NOT EXISTS `pengaturan_remunerasi_periode` (
     `periode` VARCHAR(7) PRIMARY KEY,

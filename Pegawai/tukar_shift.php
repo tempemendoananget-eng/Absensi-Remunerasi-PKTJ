@@ -142,6 +142,14 @@ function getJadwalTanggal($koneksi, $pid, $tgl) {
 
 $batas_hari_susulan = 3;
 $batas_min_tukar    = date('Y-m-d', strtotime("-{$batas_hari_susulan} days"));
+$unit_peg_login     = (strtolower(trim((string)($pegawai['unit_shift'] ?? ''))) === 'poliklinik') ? 'Poliklinik' : 'Pusbangkar';
+
+$cekRekanSeunitValid = function (int $id_rek) use ($koneksi, $id_pegawai, $unit_peg_login): bool {
+    if ($id_rek <= 0 || $id_rek === $id_pegawai) return false;
+    $u_esc = mysqli_real_escape_string($koneksi, $unit_peg_login);
+    $q_cr = mysqli_query($koneksi, "SELECT id_pegawai FROM pegawai WHERE id_pegawai='$id_rek' AND LOWER(TRIM(COALESCE(tipe_kerja,'')))='shift' AND (CASE WHEN LOWER(TRIM(COALESCE(unit_shift,'')))='poliklinik' THEN 'Poliklinik' ELSE 'Pusbangkar' END)='$u_esc' LIMIT 1");
+    return ($q_cr && mysqli_num_rows($q_cr) > 0);
+};
 
 // Endpoint AJAX Pratinjau Jadwal Kedua Pegawai Sebelum Kirim
 if (isset($_GET['ajax_preview_jadwal'])) {
@@ -153,7 +161,7 @@ if (isset($_GET['ajax_preview_jadwal'])) {
         exit;
     }
     $jp1 = getJadwalTanggal($koneksi, $id_pegawai, $tgl_pv);
-    $jp2 = ($rek_pv > 0) ? getJadwalTanggal($koneksi, $rek_pv, $tgl_pv) : null;
+    $jp2 = ($rek_pv > 0 && $cekRekanSeunitValid($rek_pv)) ? getJadwalTanggal($koneksi, $rek_pv, $tgl_pv) : null;
     echo json_encode([
         'ok'        => true,
         'pengaju'   => $jp1,
@@ -191,8 +199,8 @@ if (isset($_POST['ajukan_tukar'])) {
 
     if ($tipe_kerja != 'Shift') {
         $error = "Fitur tukar shift hanya berlaku untuk pegawai dengan pola kerja <b>Shift</b>.";
-    } elseif ($id_pengganti <= 0 or $id_pengganti == $id_pegawai) {
-        $error = "Pilih rekan pegawai shift pengganti yang valid.";
+    } elseif (!$cekRekanSeunitValid($id_pengganti)) {
+        $error = "Pilih rekan pegawai shift pengganti yang valid pada unit yang sama (<b>{$unit_peg_login}</b>).";
     } elseif (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl_tukar) or $tgl_tukar < $batas_min_tukar) {
         $error = "Tanggal tukar shift tidak valid atau melewati batas maksimal susulan ({$batas_hari_susulan} hari ke belakang).";
     } elseif ($is_rem_arsip) {

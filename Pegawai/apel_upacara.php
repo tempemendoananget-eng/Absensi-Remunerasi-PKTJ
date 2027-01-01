@@ -1248,12 +1248,36 @@ function tutupSemuaVideoHalaman() {
     });
 }
 
+function ekstrakTujuanAmanQrApel(teks) {
+    var s = String(teks || '').trim();
+    if (!s) return '';
+    try {
+        var u = new URL(s, window.location.href);
+        if ((u.protocol === 'http:' || u.protocol === 'https:') && u.pathname.indexOf('apel_upacara.php') !== -1) {
+            var tok = (u.searchParams.get('qr_token') || '').replace(/[^a-zA-Z0-9]/g, '');
+            var qid = parseInt(u.searchParams.get('qr_id') || '0', 10) || 0;
+            if (tok) {
+                var target = 'apel_upacara.php?periode=<?= urlencode($periode); ?>&qr_token=' + encodeURIComponent(tok);
+                if (qid > 0) target += '&qr_id=' + qid;
+                return target;
+            }
+        }
+    } catch (e) {}
+    if (/^[a-zA-Z0-9]{6,64}$/.test(s)) {
+        var t2 = 'apel_upacara.php?periode=<?= urlencode($periode); ?>&qr_token=' + encodeURIComponent(s);
+        if (qrTargetJadwalId > 0) t2 += '&qr_id=' + qrTargetJadwalId;
+        return t2;
+    }
+    return '';
+}
+
 function prosesHasilQrApel(decodedText) {
     hentikanScannerQrApel();
-    if (decodedText && decodedText.indexOf('apel_upacara.php') !== -1) {
-        window.location.href = decodedText;
+    var tujuan = ekstrakTujuanAmanQrApel(decodedText);
+    if (tujuan) {
+        window.location.href = tujuan;
     } else {
-        alert('QR Code tidak dikenali untuk absensi Apel.');
+        alert('QR Code tidak dikenali untuk presensi Apel SIAP PKTJ.');
     }
 }
 
@@ -1321,15 +1345,12 @@ function submitTokenManualApel() {
         return;
     }
     hentikanScannerQrApel();
-    if (raw.indexOf('apel_upacara.php') !== -1) {
-        window.location.href = raw;
+    var tujuan = ekstrakTujuanAmanQrApel(raw);
+    if (!tujuan) {
+        alert('Kode Token atau Link Presensi Apel tidak valid.');
         return;
     }
-    var urlTujuan = 'apel_upacara.php?periode=<?= urlencode($periode); ?>&qr_token=' + encodeURIComponent(raw);
-    if (qrTargetJadwalId > 0) {
-        urlTujuan += '&qr_id=' + qrTargetJadwalId;
-    }
-    window.location.href = urlTujuan;
+    window.location.href = tujuan;
 }
 
 function bukaScannerQrApel(idJadwal, isOnline) {

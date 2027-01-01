@@ -456,12 +456,14 @@ if (isset($_GET['aksi_tukar']) && isset($_GET['id_tukar'])) {
                 $lb2 = (int) $j2['is_libur'];
                 mysqli_query($koneksi, "INSERT INTO jadwal_shift_pegawai (id_pegawai, tanggal, id_jam, is_libur) VALUES ('$p1', '$tgl', $ij2, '$lb2')");
                 if ($lb2 === 1) mysqli_query($koneksi, "INSERT IGNORE INTO jadwal_libur_shift (id_pegawai, tanggal) VALUES ('$p1', '$tgl')");
+                elseif (!empty($j2['id_jam'])) sinkronStatusWaktuAbsensiShift($koneksi, $p1, $tgl, (int)$j2['id_jam'], $has_col_id_jam_abs);
             } elseif ($dt['id_jam_pengaju_baru'] !== null) {
                 $jm1_b = (int)$dt['id_jam_pengaju_baru'];
                 $ij2 = ($jm1_b > 0) ? "'$jm1_b'" : "NULL";
                 $lb2 = ($jm1_b > 0) ? 0 : 1;
                 mysqli_query($koneksi, "INSERT INTO jadwal_shift_pegawai (id_pegawai, tanggal, id_jam, is_libur) VALUES ('$p1', '$tgl', $ij2, '$lb2')");
                 if ($lb2 === 1) mysqli_query($koneksi, "INSERT IGNORE INTO jadwal_libur_shift (id_pegawai, tanggal) VALUES ('$p1', '$tgl')");
+                elseif ($jm1_b > 0) sinkronStatusWaktuAbsensiShift($koneksi, $p1, $tgl, $jm1_b, $has_col_id_jam_abs);
             }
 
             if ($p2 > 0) {
@@ -470,12 +472,14 @@ if (isset($_GET['aksi_tukar']) && isset($_GET['id_tukar'])) {
                     $lb1 = (int) $j1['is_libur'];
                     mysqli_query($koneksi, "INSERT INTO jadwal_shift_pegawai (id_pegawai, tanggal, id_jam, is_libur) VALUES ('$p2', '$tgl', $ij1, '$lb1')");
                     if ($lb1 === 1) mysqli_query($koneksi, "INSERT IGNORE INTO jadwal_libur_shift (id_pegawai, tanggal) VALUES ('$p2', '$tgl')");
+                    elseif (!empty($j1['id_jam'])) sinkronStatusWaktuAbsensiShift($koneksi, $p2, $tgl, (int)$j1['id_jam'], $has_col_id_jam_abs);
                 } elseif ($dt['id_jam_pengganti_baru'] !== null) {
                     $jm2_b = (int)$dt['id_jam_pengganti_baru'];
                     $ij1 = ($jm2_b > 0) ? "'$jm2_b'" : "NULL";
                     $lb1 = ($jm2_b > 0) ? 0 : 1;
                     mysqli_query($koneksi, "INSERT INTO jadwal_shift_pegawai (id_pegawai, tanggal, id_jam, is_libur) VALUES ('$p2', '$tgl', $ij1, '$lb1')");
                     if ($lb1 === 1) mysqli_query($koneksi, "INSERT IGNORE INTO jadwal_libur_shift (id_pegawai, tanggal) VALUES ('$p2', '$tgl')");
+                    elseif ($jm2_b > 0) sinkronStatusWaktuAbsensiShift($koneksi, $p2, $tgl, $jm2_b, $has_col_id_jam_abs);
                 }
             }
 

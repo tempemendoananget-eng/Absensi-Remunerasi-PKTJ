@@ -8,7 +8,7 @@
 // Sinkronisasi & Penjaga Skema Otomatis Global (cPanel Strict SQL Mode & pembersihan data yatim)
 // Berjalan 1x per versi skema (disimpan di pengaturan.schema_version & sesi) sehingga 0ms overhead di request berikutnya.
 if (isset($koneksi) && $koneksi) {
-    $target_schema_ver = '2027_01_01_v3';
+    $target_schema_ver = '2027_01_01_v4';
     $sess_ver_ok = (session_status() === PHP_SESSION_ACTIVE && ($_SESSION['siap_schema_v'] ?? '') === $target_schema_ver);
     if (!$sess_ver_ok) {
         $db_ver_now = '';
@@ -103,6 +103,7 @@ if (isset($koneksi) && $koneksi) {
             @mysqli_query($koneksi, "UPDATE `pengajuan_tukar_shift` SET `status`='Menunggu' WHERE `status`='Pending' OR `status` IS NULL OR TRIM(`status`)=''");
 
             $ensureCol('jadwal_apel_upacara', 'metode_absen', "VARCHAR(30) NOT NULL DEFAULT 'Ikuti Pengaturan'");
+            $ensureCol('jadwal_apel_upacara', 'is_online', "TINYINT(1) NOT NULL DEFAULT 0");
             $ensureCol('jadwal_apel_upacara', 'qr_token', "VARCHAR(64) DEFAULT NULL");
             $ensureCol('jadwal_apel_upacara', 'qr_updated_at', "DATETIME DEFAULT NULL");
             $ensureCol('log_apel_upacara_pegawai', 'metode_absen', "VARCHAR(20) DEFAULT NULL");

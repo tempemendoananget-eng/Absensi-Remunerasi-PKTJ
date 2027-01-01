@@ -485,18 +485,40 @@ if (isset($_POST['tambah_jadwal'])) {
     $ket_j = mysqli_real_escape_string($koneksi, trim($_POST['keterangan'] ?? ''));
     $bts_j = mysqli_real_escape_string($koneksi, $_POST['batas_jam_finger'] ?? '08:15:00');
     $mtd_j = $_POST['metode_absen_jadwal'] ?? 'Ikuti Pengaturan';
+    $is_on_j = ((int)($_POST['is_online_jadwal'] ?? 0) === 1) ? 1 : 0;
     if (!in_array($mtd_j, ['Ikuti Pengaturan', 'Finger', 'Web', 'Web & Finger'], true)) {
         $mtd_j = 'Ikuti Pengaturan';
+    }
+    if ($is_on_j === 1 && $mtd_j === 'Finger') {
+        $mtd_j = 'Web';
     }
     $mtd_j_esc = mysqli_real_escape_string($koneksi, $mtd_j);
     if (strlen($bts_j) === 5) $bts_j .= ':00';
 
     if ($tgl_j !== '') {
         $per_tgl = substr($tgl_j, 0, 7);
-        mysqli_query($koneksi, "INSERT INTO jadwal_apel_upacara (periode, tanggal, jenis, keterangan, batas_jam_finger, metode_absen)
-                                VALUES ('$per_tgl', '$tgl_j', '$jns_j', '$ket_j', '$bts_j', '$mtd_j_esc')
-                                ON DUPLICATE KEY UPDATE keterangan='$ket_j', batas_jam_finger='$bts_j', metode_absen='$mtd_j_esc'");
-        $_SESSION['flash_sukses'] = "Jadwal <b>$jns_j</b> tanggal <b>$tgl_j</b> berhasil ditambahkan.";
+        mysqli_query($koneksi, "INSERT INTO jadwal_apel_upacara (periode, tanggal, jenis, keterangan, batas_jam_finger, metode_absen, is_online)
+                                VALUES ('$per_tgl', '$tgl_j', '$jns_j', '$ket_j', '$bts_j', '$mtd_j_esc', '$is_on_j')
+                                ON DUPLICATE KEY UPDATE keterangan='$ket_j', batas_jam_finger='$bts_j', metode_absen='$mtd_j_esc', is_online='$is_on_j'");
+        $lbl_mode_j = $is_on_j ? ' (Mode Online / Zoom — Bebas GPS)' : '';
+        $_SESSION['flash_sukses'] = "Jadwal <b>$jns_j</b> tanggal <b>$tgl_j</b>{$lbl_mode_j} berhasil ditambahkan.";
+    }
+    header("Location: rekap_apel_upacara.php?periode=" . urlencode($periode));
+    exit;
+}
+
+// C1. Alihkan Mode Jadwal Offline <-> Online / Zoom (1 Klik)
+if (isset($_GET['toggle_online_jadwal'])) {
+    if (!$is_super_admin) {
+        wajibSuperAdminAksi($koneksi, "rekap_apel_upacara.php?periode=" . urlencode($periode));
+    }
+    $id_j_tog = (int)$_GET['toggle_online_jadwal'];
+    $q_jt = mysqli_query($koneksi, "SELECT is_online, metode_absen, jenis, tanggal FROM jadwal_apel_upacara WHERE id_jadwal='$id_j_tog' LIMIT 1");
+    if ($q_jt && $r_jt = mysqli_fetch_assoc($q_jt)) {
+        $new_on = ((int)($r_jt['is_online'] ?? 0) === 1) ? 0 : 1;
+        $upd_mtd = ($new_on === 1 && ($r_jt['metode_absen'] ?? '') === 'Finger') ? ", metode_absen='Web'" : "";
+        mysqli_query($koneksi, "UPDATE jadwal_apel_upacara SET is_online='$new_on'{$upd_mtd} WHERE id_jadwal='$id_j_tog'");
+        $_SESSION['flash_sukses'] = "Jadwal <b>{$r_jt['jenis']} ({$r_jt['tanggal']})</b> diubah ke mode <b>" . ($new_on ? 'Online / Zoom (Bebas GPS & Link Chat Aktif)' : 'Offline di Kampus') . "</b>.";
     }
     header("Location: rekap_apel_upacara.php?periode=" . urlencode($periode));
     exit;
@@ -938,18 +960,24 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                                     <label class="form-label small mb-1 fw-semibold">Batas Jam</label>
                                     <input type="time" name="batas_jam_finger" class="form-control form-control-sm" value="08:15">
                                 </div>
-                                <div class="col-md-5">
-                                    <input type="text" name="keterangan" class="form-control form-control-sm" placeholder="Keterangan (opsional, misal: Apel Senin)">
-                                </div>
                                 <div class="col-md-4">
+                                    <input type="text" name="keterangan" class="form-control form-control-sm" placeholder="Keterangan (misal: Apel Zoom)">
+                                </div>
+                                <div class="col-md-3">
+                                    <select name="is_online_jadwal" class="form-select form-select-sm" title="Pilih Online / Zoom agar pegawai bebas radius GPS & bisa absen via Link Chat Zoom">
+                                        <option value="0">Offline (Kampus)</option>
+                                        <option value="1">Online / Zoom</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-3">
                                     <select name="metode_absen_jadwal" class="form-select form-select-sm" title="Metode absen khusus jadwal ini">
-                                        <option value="Ikuti Pengaturan">Ikuti Sistem (<?= htmlspecialchars($metode_global); ?>)</option>
+                                        <option value="Ikuti Pengaturan">Ikuti Sistem</option>
                                         <option value="Web & Finger">Web &amp; Finger</option>
                                         <option value="Web">Web Saja</option>
                                         <option value="Finger">Finger Saja</option>
                                     </select>
                                 </div>
-                                <div class="col-md-3">
+                                <div class="col-md-2">
                                     <button type="submit" name="tambah_jadwal" class="btn btn-primary btn-sm w-100 fw-bold">+ Tambah</button>
                                 </div>
                             </form>
@@ -1128,14 +1156,18 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                                                 $tgl_d = date('d/m', strtotime($j['tanggal']));
                                                 $is_upc = ($j['jenis'] === 'Upacara');
                                                 $bg_hdr = $is_upc ? 'background:#fee2e2;color:#991b1b;' : 'background:#fef3c7;color:#92400e;';
+                                                $is_on_hdr = ((int)($j['is_online'] ?? 0) === 1);
                                                 $tok_qr_j = (!$is_excel && $is_super_admin) ? pastikanTokenQrJadwal($koneksi, $id_j, false) : '';
                                                 $qr_btn = (!$is_excel && $is_super_admin)
-                                                    ? " <button type='button' class='btn btn-dark btn-sm py-0 px-1 no-print' style='font-size:10px;' onclick=\"bukaModalQrApel({$id_j}, '" . htmlspecialchars(addslashes($j['jenis'] . ' ' . $tgl_d)) . "', '" . htmlspecialchars($tok_qr_j) . "')\" title='Tampilkan QR Code Dinamis'><i class='bi bi-qr-code'></i></button>"
+                                                    ? " <button type='button' class='btn btn-dark btn-sm py-0 px-1 no-print' style='font-size:10px;' onclick=\"bukaModalQrApel({$id_j}, '" . htmlspecialchars(addslashes($j['jenis'] . ' ' . $tgl_d)) . "', '" . htmlspecialchars($tok_qr_j) . "', " . ($is_on_hdr ? 'true' : 'false') . ")\" title='Tampilkan QR Code & Link Chat Zoom'><i class='bi bi-qr-code'></i></button>"
                                                     : '';
+                                                $tog_on_lnk = (!$is_excel && $is_super_admin)
+                                                    ? " <a href='rekap_apel_upacara.php?periode=" . urlencode($periode) . "&toggle_online_jadwal={$id_j}' class='badge " . ($is_on_hdr ? 'bg-info text-dark' : 'bg-light text-secondary border') . " text-decoration-none no-print' style='font-size:9px;' title='Klik untuk ubah mode Offline / Online Zoom'>" . ($is_on_hdr ? 'Zoom' : 'Kampus') . "</a>"
+                                                    : ($is_on_hdr ? " <span class='badge bg-info text-dark' style='font-size:9px;'>Zoom</span>" : '');
                                                 $hapus_lnk = (!$is_excel && $is_super_admin)
                                                     ? " <a href='rekap_apel_upacara.php?periode=" . urlencode($periode) . "&hapus_jadwal={$id_j}' onclick=\"return confirm('Hapus jadwal tanggal {$tgl_d}?')\" class='text-danger text-decoration-none fw-bold no-print' title='Hapus Tanggal'>&times;</a>"
                                                     : '';
-                                                echo "<th style='min-width:125px;{$bg_hdr}'>{$tgl_d}<br><small>{$j['jenis']}</small>{$qr_btn}{$hapus_lnk}</th>";
+                                                echo "<th style='min-width:138px;{$bg_hdr}'>{$tgl_d}<br><small>{$j['jenis']}</small>{$tog_on_lnk}{$qr_btn}{$hapus_lnk}</th>";
                                             }
                                         } else {
                                             echo "<th class='text-muted fw-normal'>Belum ada jadwal ditambahkan</th>";
@@ -1212,15 +1244,33 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
             </div>
             <div class="modal-body text-center">
                 <div class="fw-bold fs-6 mb-1" id="qrJudulJadwal">-</div>
-                <small class="text-muted d-block mb-3">Tampilkan QR ini di lapangan agar pegawai dapat scan melalui Portal Pegawai.</small>
+                <div id="qrBadgeOnline" class="d-none mb-2">
+                    <span class="badge bg-info text-dark"><i class="bi bi-camera-video-fill me-1"></i>Mode Apel Online / Zoom (Bebas Radius GPS)</span>
+                </div>
+                <small class="text-muted d-block mb-3" id="qrSubInfo">
+                    Peserta di <b>Laptop</b> dapat scan QR di layar. Peserta yang <b>Zoom menggunakan HP</b> cukup klik <b>Link Presensi di Chat Zoom</b> atau ketik <b>Kode Token</b> di bawah.
+                </small>
                 <div id="qrCanvasContainer" class="d-inline-block p-3 bg-white border rounded shadow-sm mb-3"></div>
-                <div class="small text-muted mb-2">Token Aktif: <code id="qrTokenText">-</code></div>
+                <div class="bg-light border rounded p-2 mb-3 text-start">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="small text-muted fw-semibold">Kode Token (Ketik di HP):</span>
+                        <button type="button" class="btn btn-outline-dark btn-sm py-0 px-2" style="font-size:11px;" onclick="salinTeksQr('token', this)">Salin Token</button>
+                    </div>
+                    <div class="fw-bold text-primary font-monospace fs-6 text-center py-1 bg-white border rounded mb-2" id="qrTokenText" style="letter-spacing:1.5px;">-</div>
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="small text-muted fw-semibold">Link Presensi (Tempel di Chat Zoom):</span>
+                        <button type="button" class="btn btn-primary btn-sm py-0 px-2 fw-semibold" style="font-size:11px;" onclick="salinTeksQr('link', this)">
+                            <i class="bi bi-clipboard-check me-1"></i>Salin Link Chat Zoom
+                        </button>
+                    </div>
+                    <input type="text" id="qrLinkInput" class="form-control form-control-sm bg-white text-muted" style="font-size:11px;" readonly>
+                </div>
                 <div class="d-flex justify-content-center gap-2 flex-wrap">
                     <button type="button" class="btn btn-success btn-sm fw-semibold" onclick="downloadQrApel()">
                         <i class="bi bi-download me-1"></i>Download QR (PNG)
                     </button>
-                    <button type="button" class="btn btn-outline-primary btn-sm fw-semibold" onclick="acakUlangQrApel()">
-                        <i class="bi bi-arrow-clockwise me-1"></i>Acak Ulang Token QR
+                    <button type="button" class="btn btn-outline-danger btn-sm fw-semibold" onclick="acakUlangQrApel()" title="Klik setelah apel selesai agar link di Chat Zoom otomatis hangus">
+                        <i class="bi bi-arrow-clockwise me-1"></i>Acak Ulang / Tutup Link
                     </button>
                 </div>
             </div>
@@ -1234,21 +1284,54 @@ let qrJadwalAktifId = 0;
 function renderQrApel(idJadwal, token) {
     var box = document.getElementById('qrCanvasContainer');
     var tokEl = document.getElementById('qrTokenText');
+    var lnkEl = document.getElementById('qrLinkInput');
     if (!box) return;
     box.innerHTML = '';
     if (tokEl) tokEl.textContent = token;
     var urlQr = new URL('../Pegawai/apel_upacara.php?qr_id=' + idJadwal + '&qr_token=' + encodeURIComponent(token), window.location.href).href;
+    if (lnkEl) lnkEl.value = urlQr;
     if (typeof QRCode !== 'undefined') {
-        new QRCode(box, { text: urlQr, width: 220, height: 220 });
+        new QRCode(box, { text: urlQr, width: 210, height: 210 });
     } else {
         box.innerHTML = '<div class="small text-break p-2">' + urlQr + '</div>';
     }
 }
-function bukaModalQrApel(idJadwal, label, token) {
+function bukaModalQrApel(idJadwal, label, token, isOnline) {
     qrJadwalAktifId = idJadwal;
     document.getElementById('qrJudulJadwal').textContent = label;
+    var bdgOn = document.getElementById('qrBadgeOnline');
+    if (bdgOn) {
+        if (isOnline) bdgOn.classList.remove('d-none');
+        else bdgOn.classList.add('d-none');
+    }
     renderQrApel(idJadwal, token);
     new bootstrap.Modal(document.getElementById('modalQrApel')).show();
+}
+function salinTeksQr(jenis, btnEl) {
+    var val = (jenis === 'token')
+        ? (document.getElementById('qrTokenText')?.textContent || '').trim()
+        : (document.getElementById('qrLinkInput')?.value || '').trim();
+    if (!val) return;
+    var selesai = function() {
+        if (!btnEl) return;
+        var asli = btnEl.innerHTML;
+        btnEl.innerHTML = '✓ Tersalin!';
+        setTimeout(function() { btnEl.innerHTML = asli; }, 1800);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(val).then(selesai).catch(function() {
+            var inp = document.getElementById('qrLinkInput');
+            if (inp && jenis === 'link') { inp.select(); document.execCommand('copy'); selesai(); }
+        });
+    } else {
+        var tmp = document.createElement('textarea');
+        tmp.value = val;
+        document.body.appendChild(tmp);
+        tmp.select();
+        document.execCommand('copy');
+        document.body.removeChild(tmp);
+        selesai();
+    }
 }
 function downloadQrApel() {
     var box = document.getElementById('qrCanvasContainer');

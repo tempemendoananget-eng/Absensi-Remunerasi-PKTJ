@@ -34,7 +34,8 @@ function siapkanSkemaApelUpacara($koneksi) {
         `metode_absen` ENUM('Ikuti Pengaturan','Finger','Web','Web & Finger') NOT NULL DEFAULT 'Ikuti Pengaturan',
         UNIQUE KEY `uniq_tgl_jenis` (`tanggal`, `jenis`)
     )");
-    pastikanKolomApelUpacara($koneksi, 'jadwal_apel_upacara', 'metode_absen', "ENUM('Ikuti Pengaturan','Finger','Web','Web & Finger') NOT NULL DEFAULT 'Ikuti Pengaturan'");
+    pastikanKolomApelUpacara($koneksi, 'jadwal_apel_upacara', 'metode_absen', "VARCHAR(30) NOT NULL DEFAULT 'Ikuti Pengaturan'");
+    pastikanKolomApelUpacara($koneksi, 'jadwal_apel_upacara', 'is_online', "TINYINT(1) NOT NULL DEFAULT 0");
     pastikanKolomApelUpacara($koneksi, 'jadwal_apel_upacara', 'qr_token', "VARCHAR(64) DEFAULT NULL");
     pastikanKolomApelUpacara($koneksi, 'jadwal_apel_upacara', 'qr_updated_at', "DATETIME DEFAULT NULL");
 
@@ -113,13 +114,28 @@ function pastikanTokenQrJadwal($koneksi, int $id_jadwal, bool $force_rotate = fa
 }
 
 function validasiTokenQrJadwal($koneksi, int $id_jadwal, string $token_input): bool {
-    $token_input = trim($token_input);
+    $token_input = strtolower(trim($token_input));
     if ($id_jadwal <= 0 || $token_input === '') return false;
     $q = @mysqli_query($koneksi, "SELECT qr_token FROM jadwal_apel_upacara WHERE id_jadwal='$id_jadwal' LIMIT 1");
     if ($q && $r = mysqli_fetch_assoc($q)) {
-        return (!empty($r['qr_token']) && hash_equals($r['qr_token'], $token_input));
+        $tok_db = strtolower(trim((string)($r['qr_token'] ?? '')));
+        return ($tok_db !== '' && hash_equals($tok_db, $token_input));
     }
     return false;
+}
+
+function cariJadwalByTokenQr($koneksi, string $token_input, string $tanggal_prioritas = ''): ?array {
+    $tok = strtolower(trim($token_input));
+    if ($tok === '' || !preg_match('/^[a-z0-9]{6,64}$/', $tok)) return null;
+    $tok_esc = mysqli_real_escape_string($koneksi, $tok);
+    $order_tgl = ($tanggal_prioritas !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggal_prioritas))
+        ? "ORDER BY (tanggal = '$tanggal_prioritas') DESC, id_jadwal DESC"
+        : "ORDER BY id_jadwal DESC";
+    $q = @mysqli_query($koneksi, "SELECT * FROM jadwal_apel_upacara WHERE LOWER(qr_token)='$tok_esc' $order_tgl LIMIT 1");
+    if ($q && mysqli_num_rows($q) > 0) {
+        return mysqli_fetch_assoc($q);
+    }
+    return null;
 }
 
 /**

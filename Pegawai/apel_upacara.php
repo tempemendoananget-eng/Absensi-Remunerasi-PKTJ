@@ -188,6 +188,8 @@ if (isset($_POST['simpan_absen_apel'])) {
         $jad_row      = mysqli_fetch_assoc($q_jcek);
         $mode_efektif = getMetodeJadwalEfektif($jad_row, $metode_global);
         $batas_jad    = !empty($jad_row['batas_jam_finger']) ? $jad_row['batas_jam_finger'] : '08:15:00';
+        $is_jad_online = ((int)($jad_row['is_online'] ?? 0) === 1);
+        $wajib_lok_efektif = ($wajib_lokasi_web === 1 && !$is_jad_online);
 
         if ($mode_efektif === 'Finger') {
             header("Location: apel_upacara.php?periode=" . urlencode($periode) . "&msg=err_mode");
@@ -211,8 +213,8 @@ if (isset($_POST['simpan_absen_apel'])) {
                 $pesan_error = "Absen Hadir Web hanya dibuka pukul <b>" . substr($jam_buka_web, 0, 5) . " – " . substr($batas_jad, 0, 5) . "</b>. Jika melewati batas waktu, silakan ajukan melalui menu <b>Sanggah Apel &amp; Upacara</b>.";
             }
 
-            // 2. Validasi Lokasi Kampus (GPS Radius & WiFi Kantor)
-            if ($pesan_error === '' && $wajib_lokasi_web === 1 && !empty($lokasi_by_id)) {
+            // 2. Validasi Lokasi Kampus (GPS Radius otomatis dilewati jika jadwal Apel Online / Zoom)
+            if ($pesan_error === '' && $wajib_lok_efektif && !empty($lokasi_by_id)) {
                 if ($id_lokasi_wajib > 0 && isset($lokasi_by_id[$id_lokasi_wajib]) && $id_lok_post !== $id_lokasi_wajib) {
                     $pesan_error = "Admin menentukan lokasi absen Apel/Upacara hanya di <b>" . htmlspecialchars($lokasi_by_id[$id_lokasi_wajib]['nama']) . "</b>.";
                 } elseif (!isset($lokasi_by_id[$id_lok_post])) {
@@ -251,13 +253,25 @@ if (isset($_POST['simpan_absen_apel'])) {
                 }
             }
 
-            // 3. Wajib Foto Kamera Langsung (Live Capture, bukan upload galeri)
+            // 3. Wajib Foto Kamera Langsung (atau Screenshot Zoom jika Apel Online & kamera HP sedang dipakai Zoom)
             if ($pesan_error === '') {
                 $nama_live = simpanFotoLiveApel($foto_live_b64, $id_pegawai);
-                if ($nama_live !== '') {
-                    $file_final = $nama_live;
-                } elseif (trim($old_file) === '') {
-                    $pesan_error = "Ambil foto langsung melalui kamera terlebih dahulu (klik tombol <b>Ambil Foto Langsung</b>).";
+                if ($nama_live === '' && $is_jad_online && isset($_FILES['foto_screenshot_zoom']) && $_FILES['foto_screenshot_zoom']['error'] === UPLOAD_ERR_OK) {
+                    $up_zm = prosesUploadDataDukung('foto_screenshot_zoom', $id_pegawai, 'apel_zoom');
+                    if ($up_zm['status']) {
+                        $nama_live = $up_zm['file'];
+                    } else {
+                        $pesan_error = $up_zm['pesan'];
+                    }
+                }
+                if ($pesan_error === '') {
+                    if ($nama_live !== '') {
+                        $file_final = $nama_live;
+                    } elseif (trim($old_file) === '') {
+                        $pesan_error = $is_jad_online
+                            ? "Ambil foto kamera atau unggah <b>Screenshot layar Zoom</b> terlebih dahulu sebagai bukti mengikuti Apel Online."
+                            : "Ambil foto langsung melalui kamera terlebih dahulu (klik tombol <b>Ambil Foto Langsung</b>).";
+                    }
                 }
             }
         } else {
@@ -277,7 +291,9 @@ if (isset($_POST['simpan_absen_apel'])) {
 
         if ($pesan_error === '') {
             $st_esc   = mysqli_real_escape_string($koneksi, $st_post);
-            $lok_tag  = ($st_post === 'Hadir' && isset($lokasi_by_id[$id_lok_post])) ? ' [' . $lokasi_by_id[$id_lok_post]['nama'] . ']' : '';
+            $lok_tag  = ($st_post === 'Hadir')
+                ? ($is_jad_online ? ' [Apel Online / Zoom]' : (isset($lokasi_by_id[$id_lok_post]) ? ' [' . $lokasi_by_id[$id_lok_post]['nama'] . ']' : ''))
+                : '';
             $qr_tag   = ($st_post === 'Hadir' && $qr_valid_post) ? ' [QR Dinamis]' : '';
             $cat_def  = ($st_post === 'Hadir') ? ('Absen Apel Live Web' . $lok_tag . $qr_tag) : 'Izin/Tugas Web';
             $cat_esc  = mysqli_real_escape_string($koneksi, $cat_post !== '' ? ($cat_post . $lok_tag . $qr_tag) : $cat_def);
@@ -569,6 +585,9 @@ if ($q_rsg) {
                                 </td>
                                 <td>
                                     <span class="badge <?= $j['jenis'] === 'Upacara' ? 'bg-danger' : 'bg-primary'; ?>"><?= htmlspecialchars($j['jenis']); ?></span>
+                                    <?php if ((int)($j['is_online'] ?? 0) === 1): ?>
+                                        <span class="badge bg-info text-dark"><i class="bi bi-camera-video-fill me-1"></i>Online / Zoom</span>
+                                    <?php endif; ?>
                                     <div class="small fw-semibold mt-1"><?= htmlspecialchars($j['keterangan'] ?: ($j['jenis'] === 'Upacara' ? 'Upacara Bendera' : 'Apel Pagi')); ?></div>
                                 </td>
                                 <td>
@@ -606,13 +625,13 @@ if ($q_rsg) {
                                     <div class="d-inline-flex flex-wrap justify-content-end gap-1">
                                         <?php if ($bisa_web): ?>
                                             <?php if ($in_window): ?>
-                                                <button type="button" class="btn btn-dark btn-sm fw-semibold" onclick="bukaScannerQrApel()">
-                                                    <i class="bi bi-qr-code-scan me-1"></i>Scan QR Hadir
+                                                <button type="button" class="btn btn-dark btn-sm fw-semibold" onclick="bukaScannerQrApel(<?= (int)$j['id_jadwal']; ?>, <?= ((int)($j['is_online'] ?? 0) === 1) ? 'true' : 'false'; ?>)">
+                                                    <i class="bi bi-qr-code-scan me-1"></i><?= ((int)($j['is_online'] ?? 0) === 1) ? 'Token / QR Zoom' : 'Scan QR Hadir'; ?>
                                                 </button>
                                             <?php endif; ?>
                                             <button type="button"
                                                 class="btn btn-outline-primary btn-sm fw-semibold"
-                                                onclick="bukaModalAbsenApel(<?= (int)$j['id_jadwal']; ?>, '<?= htmlspecialchars(addslashes($j['jenis'] . ' - ' . date('d/m/Y', strtotime($j['tanggal'])))); ?>', 'Izin/Tugas', '<?= htmlspecialchars(addslashes($ov['catatan'] ?? '')); ?>', false)">
+                                                onclick="bukaModalAbsenApel(<?= (int)$j['id_jadwal']; ?>, '<?= htmlspecialchars(addslashes($j['jenis'] . ' - ' . date('d/m/Y', strtotime($j['tanggal'])))); ?>', 'Izin/Tugas', '<?= htmlspecialchars(addslashes($ov['catatan'] ?? '')); ?>', false, <?= ((int)($j['is_online'] ?? 0) === 1) ? 'true' : 'false'; ?>)">
                                                 <i class="bi bi-file-earmark-text me-1"></i>Izin / Tugas
                                             </button>
                                         <?php elseif ($item['libur_shift']): ?>
@@ -809,10 +828,13 @@ if ($q_rsg) {
                     </select>
                 </div>
 
-                <!-- Blok Hadir: Kamera Langsung + Lokasi Kampus -->
+                <!-- Blok Hadir: Kamera Langsung + Lokasi Kampus (atau Mode Online Zoom) -->
                 <div id="blokApelHadir">
+                    <div id="infoApelOnlineBanner" class="alert alert-info py-2 px-3 small d-none mb-3">
+                        <i class="bi bi-camera-video-fill me-1"></i><strong>Mode Apel Online (Zoom):</strong> Bebas radius GPS kampus. Jika kamera HP sedang dipakai Zoom, Anda dapat memilih tombol <strong>Pilih Screenshot Zoom</strong> di bawah.
+                    </div>
                     <?php if ($wajib_lokasi_web === 1 && !empty($list_lokasi_au)): ?>
-                    <div class="mb-3">
+                    <div class="mb-3" id="blokLokasiKampusApel">
                         <label class="form-label small fw-bold">Lokasi Kampus Pelaksanaan</label>
                         <select name="id_lokasi" id="apelLokasi" class="form-select form-select-sm mb-2" onchange="cekJarakApel()">
                             <?php foreach ($list_lokasi_au as $lk):
@@ -834,15 +856,19 @@ if ($q_rsg) {
                     <?php endif; ?>
 
                     <div class="mb-3 text-center">
-                        <label class="form-label small fw-bold d-block text-start">Ambil Foto Langsung di Lapangan Apel</label>
+                        <label class="form-label small fw-bold d-block text-start" id="labelFotoApelHadir">Ambil Foto Langsung di Lapangan Apel</label>
                         <div class="cam-box-apel mb-2">
                             <video id="videoApel" autoplay playsinline muted></video>
                             <img id="previewApel" class="d-none" alt="Preview Foto Apel">
                         </div>
                         <canvas id="canvasApel" class="d-none"></canvas>
-                        <div class="d-flex justify-content-center gap-2">
+                        <input type="file" name="foto_screenshot_zoom" id="apelScreenshotZoomInput" accept="image/*" class="d-none" onchange="pilihScreenshotZoomApel(this)">
+                        <div class="d-flex justify-content-center flex-wrap gap-2">
                             <button type="button" class="btn btn-success btn-sm fw-semibold" onclick="ambilFotoLiveApel()">
-                                <i class="bi bi-camera-fill me-1"></i>Ambil Foto Langsung
+                                <i class="bi bi-camera-fill me-1"></i>Ambil Foto Kamera
+                            </button>
+                            <button type="button" id="btnPilihScreenshotZoom" class="btn btn-primary btn-sm fw-semibold d-none" onclick="document.getElementById('apelScreenshotZoomInput').click()">
+                                <i class="bi bi-image me-1"></i>Pilih Screenshot Zoom
                             </button>
                             <button type="button" id="btnUlangApel" class="btn btn-outline-secondary btn-sm d-none" onclick="ulangFotoApel()">Ulangi</button>
                         </div>
@@ -880,6 +906,18 @@ if ($q_rsg) {
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" onclick="hentikanScannerQrApel()"></button>
             </div>
             <div class="modal-body text-center">
+                <!-- Input Kode Token Cepat (Sangat Mudah untuk Pegawai yang Zoom di HP yang Sama) -->
+                <div class="bg-light border rounded p-2 mb-3 text-start">
+                    <label class="form-label small fw-bold mb-1 text-primary">
+                        <i class="bi bi-key-fill me-1"></i>Sedang Zoom di HP? Ketik Kode Token Apel:
+                    </label>
+                    <div class="input-group input-group-sm">
+                        <input type="text" id="inputManualTokenApel" class="form-control font-monospace" placeholder="Tempel / ketik Kode Token dari Zoom...">
+                        <button type="button" class="btn btn-primary fw-semibold" onclick="submitTokenManualApel()">Verifikasi</button>
+                    </div>
+                    <small class="text-muted d-block mt-1" style="font-size:11px;">Atau klik langsung <b>Link Presensi</b> yang dibagikan Host di kolom Chat Zoom.</small>
+                </div>
+
                 <div id="qrStatusApel" class="small text-primary fw-semibold mb-2">Menyiapkan kamera belakang...</div>
                 <div id="qrReaderApel" style="width:100%;max-width:340px;margin:0 auto;"></div>
                 <div id="qrKameraControls" class="mt-2 d-none">
@@ -888,11 +926,17 @@ if ($q_rsg) {
                     </div>
                 </div>
                 <div class="mt-3 pt-2 border-top">
+                    <input type="file" id="qrGaleriFallback" accept="image/*" class="d-none" onchange="scanQrDariFoto(this)">
                     <input type="file" id="qrFileFallback" accept="image/*" capture="environment" class="d-none" onchange="scanQrDariFoto(this)">
-                    <button type="button" class="btn btn-outline-dark btn-sm fw-semibold" onclick="document.getElementById('qrFileFallback').click()">
-                        <i class="bi bi-camera-fill me-1"></i>Scan QR via Kamera Bawaan HP
-                    </button>
-                    <small class="text-muted d-block mt-1" style="font-size:11px;">Gunakan tombol di atas jika kamera live di browser HP bermasalah / dipakai tab lain.</small>
+                    <div class="d-flex justify-content-center flex-wrap gap-2">
+                        <button type="button" class="btn btn-outline-primary btn-sm fw-semibold" onclick="document.getElementById('qrGaleriFallback').click()">
+                            <i class="bi bi-images me-1"></i>Pilih Screenshot QR dari Galeri
+                        </button>
+                        <button type="button" class="btn btn-outline-dark btn-sm fw-semibold" onclick="document.getElementById('qrFileFallback').click()">
+                            <i class="bi bi-camera-fill me-1"></i>Foto QR via Kamera HP
+                        </button>
+                    </div>
+                    <small class="text-muted d-block mt-1" style="font-size:11px;">Jika Zoom menggunakan HP, cukup <b>screenshot layar QR Zoom</b> lalu klik <b>Pilih Screenshot QR dari Galeri</b>.</small>
                 </div>
             </div>
         </div>
@@ -903,14 +947,35 @@ if ($q_rsg) {
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script>
 let streamApel = null;
+let apelModeOnlineAktif = false;
+let qrTargetJadwalId = 0;
 
-function bukaModalAbsenApel(idJadwal, label, statusNow, catatanNow, inWindow) {
+function bukaModalAbsenApel(idJadwal, label, statusNow, catatanNow, inWindow, isOnline) {
+    apelModeOnlineAktif = !!isOnline;
     document.getElementById('apelIdJadwal').value = idJadwal;
     document.getElementById('apelLabelJadwal').value = label;
     document.getElementById('apelCatatan').value = catatanNow || '';
     document.getElementById('apelFotoLive').value = '';
+    var ssInp = document.getElementById('apelScreenshotZoomInput');
+    if (ssInp) ssInp.value = '';
     var optHadir = document.getElementById('optApelHadir');
-    if (optHadir) optHadir.disabled = !inWindow;
+    if (optHadir) {
+        optHadir.disabled = !inWindow;
+        optHadir.textContent = apelModeOnlineAktif
+            ? 'Hadir Mengikuti Apel Online / Zoom (Foto atau Screenshot Zoom)'
+            : 'Hadir Mengikuti Apel / Upacara (Kamera Langsung & GPS)';
+    }
+
+    var bannerOn = document.getElementById('infoApelOnlineBanner');
+    var blokLok  = document.getElementById('blokLokasiKampusApel');
+    var btnSsZm  = document.getElementById('btnPilihScreenshotZoom');
+    var lblFoto  = document.getElementById('labelFotoApelHadir');
+    if (bannerOn) bannerOn.classList.toggle('d-none', !apelModeOnlineAktif);
+    if (blokLok)  blokLok.classList.toggle('d-none', apelModeOnlineAktif);
+    if (btnSsZm)  btnSsZm.classList.toggle('d-none', !apelModeOnlineAktif);
+    if (lblFoto)  lblFoto.textContent = apelModeOnlineAktif
+        ? 'Bukti Kehadiran Apel Online (Kamera atau Screenshot Layar Zoom)'
+        : 'Ambil Foto Langsung di Lapangan Apel';
 
     var sel = document.getElementById('apelStatusPilih');
     sel.value = (!inWindow || statusNow === 'Izin/Tugas') ? 'Izin/Tugas' : 'Hadir';
@@ -948,7 +1013,9 @@ function toggleModeModalApel() {
         bHadir.classList.remove('d-none');
         bIzin.classList.add('d-none');
         mulaiKameraApel();
-        ambilGpsApel();
+        if (!apelModeOnlineAktif) {
+            ambilGpsApel();
+        }
     } else {
         bHadir.classList.add('d-none');
         bIzin.classList.remove('d-none');
@@ -1030,12 +1097,68 @@ function ulangFotoApel() {
     var img = document.getElementById('previewApel');
     var inp = document.getElementById('apelFotoLive');
     var fileInp = document.getElementById('apelFotoLiveFile');
+    var ssInp = document.getElementById('apelScreenshotZoomInput');
     var btnU = document.getElementById('btnUlangApel');
     inp.value = '';
     if (fileInp) fileInp.value = '';
+    if (ssInp) ssInp.value = '';
     img.classList.add('d-none');
     vid.classList.remove('d-none');
     if (btnU) btnU.classList.add('d-none');
+}
+
+function pilihScreenshotZoomApel(inputEl) {
+    if (!inputEl || !inputEl.files || !inputEl.files[0]) return;
+    var file = inputEl.files[0];
+    var reader = new FileReader();
+    reader.onload = function(ev) {
+        var im = new Image();
+        im.onload = function() {
+            var cvs = document.getElementById('canvasApel');
+            var imgPrev = document.getElementById('previewApel');
+            var vid = document.getElementById('videoApel');
+            var inp = document.getElementById('apelFotoLive');
+            var fileInp = document.getElementById('apelFotoLiveFile');
+            var btnU = document.getElementById('btnUlangApel');
+            var maxW = 960;
+            var w = im.width;
+            var h = im.height;
+            if (w > maxW && h > 0) {
+                h = Math.round(h * (maxW / w));
+                w = maxW;
+            }
+            cvs.width = w;
+            cvs.height = h;
+            var ctx = cvs.getContext('2d');
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.drawImage(im, 0, 0, w, h);
+            var dataUrl = cvs.toDataURL('image/jpeg', 0.82);
+            imgPrev.src = dataUrl;
+            imgPrev.classList.remove('d-none');
+            if (vid) vid.classList.add('d-none');
+            if (btnU) btnU.classList.remove('d-none');
+            if (fileInp && typeof DataTransfer !== 'undefined' && cvs.toBlob) {
+                cvs.toBlob(function(blob) {
+                    try {
+                        if (blob) {
+                            var dt = new DataTransfer();
+                            dt.items.add(new File([blob], 'apel_zoom.jpg', { type: 'image/jpeg' }));
+                            fileInp.files = dt.files;
+                            inp.value = 'FILE_UPLOADED';
+                        } else {
+                            inp.value = dataUrl.replace(/^data:image\/[a-z]+;base64,/i, '');
+                        }
+                    } catch (e) {
+                        inp.value = dataUrl.replace(/^data:image\/[a-z]+;base64,/i, '');
+                    }
+                }, 'image/jpeg', 0.82);
+            } else {
+                inp.value = dataUrl.replace(/^data:image\/[a-z]+;base64,/i, '');
+            }
+        };
+        im.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
 }
 
 function ambilGpsApel() {
@@ -1083,8 +1206,12 @@ function cekJarakApel() {
 
 function validasiSubmitApelWeb() {
     var st = document.getElementById('apelStatusPilih').value;
-    if (st === 'Hadir' && document.getElementById('apelFotoLive').value === '') {
-        alert('Klik tombol "Ambil Foto Langsung" terlebih dahulu sebelum menyimpan.');
+    var ssInp = document.getElementById('apelScreenshotZoomInput');
+    var adaSs = (ssInp && ssInp.files && ssInp.files.length > 0);
+    if (st === 'Hadir' && document.getElementById('apelFotoLive').value === '' && !adaSs) {
+        alert(apelModeOnlineAktif
+            ? 'Ambil foto kamera atau klik "Pilih Screenshot Zoom" terlebih dahulu sebelum menyimpan.'
+            : 'Klik tombol "Ambil Foto Kamera" terlebih dahulu sebelum menyimpan.');
         return false;
     }
     return true;
@@ -1179,12 +1306,37 @@ function isiDropdownKameraQr() {
     }).catch(function() {});
 }
 
-function bukaScannerQrApel() {
+function submitTokenManualApel() {
+    var inp = document.getElementById('inputManualTokenApel');
+    var raw = (inp ? inp.value : '').trim();
+    if (!raw) {
+        alert('Masukkan Kode Token atau tempel Link Presensi Apel terlebih dahulu.');
+        return;
+    }
+    hentikanScannerQrApel();
+    if (raw.indexOf('apel_upacara.php') !== -1) {
+        window.location.href = raw;
+        return;
+    }
+    var urlTujuan = 'apel_upacara.php?periode=<?= urlencode($periode); ?>&qr_token=' + encodeURIComponent(raw);
+    if (qrTargetJadwalId > 0) {
+        urlTujuan += '&qr_id=' + qrTargetJadwalId;
+    }
+    window.location.href = urlTujuan;
+}
+
+function bukaScannerQrApel(idJadwal, isOnline) {
+    qrTargetJadwalId = idJadwal || 0;
     hentikanKameraApel();
     tutupSemuaVideoHalaman();
     var mEl = document.getElementById('modalScanQrApel');
     var m = bootstrap.Modal.getOrCreateInstance(mEl);
     m.show();
+
+    if (isOnline) {
+        var inpTok = document.getElementById('inputManualTokenApel');
+        if (inpTok) setTimeout(function() { inpTok.focus(); }, 250);
+    }
 
     var statusEl = document.getElementById('qrStatusApel');
     if (typeof Html5Qrcode === 'undefined') {
@@ -1292,35 +1444,42 @@ function hentikanScannerQrApel() {
 }
 
 <?php
-if (isset($_GET['qr_id']) && isset($_GET['qr_token'])) {
-    $qr_id_get = (int)$_GET['qr_id'];
+if (isset($_GET['qr_token'])) {
     $qr_tok_get = trim($_GET['qr_token']);
-    if (validasiTokenQrJadwal($koneksi, $qr_id_get, $qr_tok_get)) {
+    $qr_id_get  = (int)($_GET['qr_id'] ?? 0);
+    if ($qr_id_get <= 0 && function_exists('cariJadwalByTokenQr')) {
+        $j_found_tok = cariJadwalByTokenQr($koneksi, $qr_tok_get, $tanggal_hari_ini);
+        if ($j_found_tok) {
+            $qr_id_get = (int)$j_found_tok['id_jadwal'];
+        }
+    }
+    if ($qr_id_get > 0 && validasiTokenQrJadwal($koneksi, $qr_id_get, $qr_tok_get)) {
         $ditemukan_qr = false;
         foreach ($daftar_tampil as $it_qr) {
             if ((int)$it_qr['jadwal']['id_jadwal'] === $qr_id_get) {
                 $ditemukan_qr = true;
                 $j_qr = $it_qr['jadwal'];
+                $is_on_qr = ((int)($j_qr['is_online'] ?? 0) === 1);
                 $bts_qr = !empty($j_qr['batas_jam_finger']) ? $j_qr['batas_jam_finger'] : '08:15:00';
-                $lbl_qr = $j_qr['jenis'] . ' - ' . date('d/m/Y', strtotime($j_qr['tanggal'])) . ' (QR Tervalidasi)';
+                $lbl_qr = $j_qr['jenis'] . ' - ' . date('d/m/Y', strtotime($j_qr['tanggal'])) . ($is_on_qr ? ' (Online Zoom Tervalidasi)' : ' (QR Tervalidasi)');
                 if ($j_qr['tanggal'] !== $tanggal_hari_ini) {
-                    echo "window.addEventListener('DOMContentLoaded', function() { alert('QR Code ini hanya berlaku pada tanggal pelaksanaan (" . date('d/m/Y', strtotime($j_qr['tanggal'])) . "). Silakan ajukan melalui Sanggah Apel & Upacara jika diperlukan.'); });";
+                    echo "window.addEventListener('DOMContentLoaded', function() { alert('Token / QR Code ini hanya berlaku pada tanggal pelaksanaan (" . date('d/m/Y', strtotime($j_qr['tanggal'])) . "). Silakan ajukan melalui Sanggah Apel & Upacara jika diperlukan.'); });";
                 } elseif ($jam_sekarang < $jam_buka_web || $jam_sekarang > $bts_qr) {
-                    echo "window.addEventListener('DOMContentLoaded', function() { alert('Waktu absen QR Code (" . substr($jam_buka_web, 0, 5) . " - " . substr($bts_qr, 0, 5) . ") telah berakhir atau belum dibuka. Silakan ajukan melalui menu Sanggah Apel & Upacara.'); });";
+                    echo "window.addEventListener('DOMContentLoaded', function() { alert('Waktu presensi Apel (" . substr($jam_buka_web, 0, 5) . " - " . substr($bts_qr, 0, 5) . ") telah berakhir atau belum dibuka. Silakan ajukan melalui menu Sanggah Apel & Upacara.'); });";
                 } else {
                     echo "window.addEventListener('DOMContentLoaded', function() {
                         document.getElementById('apelQrToken').value = " . json_encode($qr_tok_get) . ";
-                        bukaModalAbsenApel({$qr_id_get}, " . json_encode($lbl_qr) . ", 'Hadir', '', true);
+                        bukaModalAbsenApel({$qr_id_get}, " . json_encode($lbl_qr) . ", 'Hadir', '', true, " . ($is_on_qr ? 'true' : 'false') . ");
                     });";
                 }
                 break;
             }
         }
         if (!$ditemukan_qr) {
-            echo "window.addEventListener('DOMContentLoaded', function() { alert('Jadwal QR Code tidak ditemukan pada periode ini.'); });";
+            echo "window.addEventListener('DOMContentLoaded', function() { alert('Jadwal Apel/Upacara tidak ditemukan pada periode ini.'); });";
         }
     } else {
-        echo "window.addEventListener('DOMContentLoaded', function() { alert('Token QR Code tidak valid atau sudah diperbarui Admin.'); });";
+        echo "window.addEventListener('DOMContentLoaded', function() { alert('Token / Link QR Apel tidak valid atau sudah ditutup/diperbarui oleh Admin.'); });";
     }
 }
 ?>

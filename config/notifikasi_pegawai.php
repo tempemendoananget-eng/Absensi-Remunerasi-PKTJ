@@ -140,8 +140,15 @@ function generateNotifikasiOtomatisPegawai($koneksi, int $id_pegawai) {
     // 5. Notifikasi Status Tukar Shift
     $cek_ts = @mysqli_query($koneksi, "SHOW TABLES LIKE 'pengajuan_tukar_shift'");
     if ($cek_ts && mysqli_num_rows($cek_ts) > 0) {
+        $cek_c_pgt = @mysqli_query($koneksi, "SHOW COLUMNS FROM pengajuan_tukar_shift LIKE 'id_pengganti'");
+        $has_c_pgt = ($cek_c_pgt && mysqli_num_rows($cek_c_pgt) > 0);
+        $cek_c_rek = @mysqli_query($koneksi, "SHOW COLUMNS FROM pengajuan_tukar_shift LIKE 'id_rekan'");
+        $has_c_rek = ($cek_c_rek && mysqli_num_rows($cek_c_rek) > 0);
+        $cond_ts_peg = "id_pengaju='$id_pegawai'";
+        if ($has_c_pgt) $cond_ts_peg .= " OR id_pengganti='$id_pegawai'";
+        if ($has_c_rek) $cond_ts_peg .= " OR id_rekan='$id_pegawai'";
         $q_ts = @mysqli_query($koneksi, "SELECT id_tukar, tanggal_tukar, status FROM pengajuan_tukar_shift
-            WHERE (id_pengaju='$id_pegawai' OR id_pengganti='$id_pegawai') AND status IN ('Disetujui','Ditolak')
+            WHERE ($cond_ts_peg) AND status IN ('Disetujui','Ditolak')
             AND created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)");
         if ($q_ts) {
             while ($rts = mysqli_fetch_assoc($q_ts)) {

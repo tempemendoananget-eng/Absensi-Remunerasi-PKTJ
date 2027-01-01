@@ -39,10 +39,14 @@ mysqli_query($koneksi, "CREATE TABLE IF NOT EXISTS `jadwal_libur_shift` (
 mysqli_query($koneksi, "CREATE TABLE IF NOT EXISTS `pengajuan_tukar_shift` (
     `id_tukar` INT AUTO_INCREMENT PRIMARY KEY,
     `id_pengaju` INT NOT NULL,
-    `id_rekan` INT NOT NULL,
+    `id_pengganti` INT NOT NULL DEFAULT 0,
+    `id_rekan` INT NOT NULL DEFAULT 0,
     `tanggal_tukar` DATE NOT NULL,
-    `alasan` TEXT,
-    `status` VARCHAR(20) NOT NULL DEFAULT 'Pending',
+    `id_jam_pengaju_baru` INT DEFAULT NULL,
+    `id_jam_pengganti_baru` INT DEFAULT NULL,
+    `alasan` TEXT DEFAULT NULL,
+    `status` VARCHAR(20) NOT NULL DEFAULT 'Menunggu',
+    `catatan_admin` VARCHAR(255) DEFAULT NULL,
     `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP
 )");
 

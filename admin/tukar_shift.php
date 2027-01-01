@@ -7,19 +7,79 @@ wajibAksesMenu($koneksi, 'tukar_shift');
 
 date_default_timezone_set('Asia/Jakarta');
 
-// Pastikan tabel tersedia
+// Pastikan tabel & seluruh kolom pendukung tersedia serta tersinkron otomatis (migrasi aman cPanel)
+$cek_col_unit_ts = @mysqli_query($koneksi, "SHOW COLUMNS FROM `pegawai` LIKE 'unit_shift'");
+if ($cek_col_unit_ts && mysqli_num_rows($cek_col_unit_ts) === 0) {
+    @mysqli_query($koneksi, "ALTER TABLE `pegawai` ADD COLUMN `unit_shift` VARCHAR(30) NOT NULL DEFAULT 'Pusbangkar'");
+}
+@mysqli_query($koneksi, "UPDATE `pegawai` p
+    LEFT JOIN `jabatan` j ON p.id_jabatan = j.id_jabatan
+    SET p.unit_shift = 'Poliklinik'
+    WHERE (p.unit_shift IS NULL OR TRIM(p.unit_shift) = '')
+      AND (
+          LOWER(COALESCE(j.nama_jabatan, '')) LIKE '%dokter%' OR
+          LOWER(COALESCE(j.nama_jabatan, '')) LIKE '%perawat%' OR
+          LOWER(COALESCE(j.nama_jabatan, '')) LIKE '%apoteker%' OR
+          LOWER(COALESCE(j.nama_jabatan, '')) LIKE '%gigi%' OR
+          LOWER(COALESCE(j.nama_jabatan, '')) LIKE '%perekam medis%' OR
+          LOWER(COALESCE(j.nama_jabatan, '')) LIKE '%nutrisionis%' OR
+          LOWER(p.nama) LIKE 'dr.%' OR
+          LOWER(p.nama) LIKE 'drg.%' OR
+          LOWER(p.nama) LIKE 'apt.%' OR
+          LOWER(p.nama) LIKE '%s.kep%' OR
+          LOWER(p.nama) LIKE '%a.mk%' OR
+          LOWER(p.nama) LIKE '%a.md.kep%' OR
+          LOWER(p.nama) LIKE '%a.md.farm%' OR
+          LOWER(p.nama) LIKE '%a.md.kes%'
+      )");
+@mysqli_query($koneksi, "UPDATE `pegawai` SET `unit_shift` = 'Pusbangkar' WHERE `unit_shift` IS NULL OR TRIM(`unit_shift`) = ''");
+
 mysqli_query($koneksi, "CREATE TABLE IF NOT EXISTS `pengajuan_tukar_shift` (
     `id_tukar` INT AUTO_INCREMENT PRIMARY KEY,
     `id_pengaju` INT NOT NULL,
-    `id_pengganti` INT NOT NULL,
+    `id_pengganti` INT NOT NULL DEFAULT 0,
+    `id_rekan` INT NOT NULL DEFAULT 0,
     `tanggal_tukar` DATE NOT NULL,
     `id_jam_pengaju_baru` INT DEFAULT NULL,
     `id_jam_pengganti_baru` INT DEFAULT NULL,
-    `alasan` TEXT NOT NULL,
+    `alasan` TEXT DEFAULT NULL,
     `status` VARCHAR(20) NOT NULL DEFAULT 'Menunggu',
     `catatan_admin` VARCHAR(255) DEFAULT NULL,
     `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP
 )");
+
+$cols_pts_adm = [];
+$q_cols_pts_adm = @mysqli_query($koneksi, "SHOW COLUMNS FROM `pengajuan_tukar_shift`");
+if ($q_cols_pts_adm) {
+    while ($rcp = mysqli_fetch_assoc($q_cols_pts_adm)) {
+        $cols_pts_adm[$rcp['Field']] = $rcp;
+    }
+}
+if (!isset($cols_pts_adm['id_pengganti'])) {
+    @mysqli_query($koneksi, "ALTER TABLE `pengajuan_tukar_shift` ADD COLUMN `id_pengganti` INT NOT NULL DEFAULT 0 AFTER `id_pengaju`");
+} elseif (($cols_pts_adm['id_pengganti']['Default'] ?? null) === null && strtoupper((string)($cols_pts_adm['id_pengganti']['Null'] ?? '')) === 'NO') {
+    @mysqli_query($koneksi, "ALTER TABLE `pengajuan_tukar_shift` MODIFY COLUMN `id_pengganti` INT NOT NULL DEFAULT 0");
+}
+if (!isset($cols_pts_adm['id_rekan'])) {
+    @mysqli_query($koneksi, "ALTER TABLE `pengajuan_tukar_shift` ADD COLUMN `id_rekan` INT NOT NULL DEFAULT 0 AFTER `id_pengganti`");
+} elseif (($cols_pts_adm['id_rekan']['Default'] ?? null) === null && strtoupper((string)($cols_pts_adm['id_rekan']['Null'] ?? '')) === 'NO') {
+    @mysqli_query($koneksi, "ALTER TABLE `pengajuan_tukar_shift` MODIFY COLUMN `id_rekan` INT NOT NULL DEFAULT 0");
+}
+if (!isset($cols_pts_adm['id_jam_pengaju_baru'])) {
+    @mysqli_query($koneksi, "ALTER TABLE `pengajuan_tukar_shift` ADD COLUMN `id_jam_pengaju_baru` INT DEFAULT NULL");
+}
+if (!isset($cols_pts_adm['id_jam_pengganti_baru'])) {
+    @mysqli_query($koneksi, "ALTER TABLE `pengajuan_tukar_shift` ADD COLUMN `id_jam_pengganti_baru` INT DEFAULT NULL");
+}
+if (!isset($cols_pts_adm['catatan_admin'])) {
+    @mysqli_query($koneksi, "ALTER TABLE `pengajuan_tukar_shift` ADD COLUMN `catatan_admin` VARCHAR(255) DEFAULT NULL");
+}
+if (!isset($cols_pts_adm['created_at'])) {
+    @mysqli_query($koneksi, "ALTER TABLE `pengajuan_tukar_shift` ADD COLUMN `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP");
+}
+@mysqli_query($koneksi, "UPDATE `pengajuan_tukar_shift` SET `id_pengganti` = `id_rekan` WHERE (`id_pengganti` IS NULL OR `id_pengganti` = 0) AND `id_rekan` > 0");
+@mysqli_query($koneksi, "UPDATE `pengajuan_tukar_shift` SET `id_rekan` = `id_pengganti` WHERE (`id_rekan` IS NULL OR `id_rekan` = 0) AND `id_pengganti` > 0");
+@mysqli_query($koneksi, "UPDATE `pengajuan_tukar_shift` SET `status` = 'Menunggu' WHERE `status` = 'Pending' OR `status` IS NULL OR TRIM(`status`) = ''");
 
 mysqli_query($koneksi, "CREATE TABLE IF NOT EXISTS `jadwal_shift_pegawai` (
     `id` INT AUTO_INCREMENT PRIMARY KEY,
@@ -37,6 +97,10 @@ mysqli_query($koneksi, "CREATE TABLE IF NOT EXISTS `jadwal_libur_shift` (
     `keterangan` VARCHAR(100) DEFAULT 'Libur Shift',
     UNIQUE KEY `unik_peg_tgl` (`id_pegawai`, `tanggal`)
 )");
+$cek_col_ket_jls = @mysqli_query($koneksi, "SHOW COLUMNS FROM `jadwal_libur_shift` LIKE 'keterangan'");
+if ($cek_col_ket_jls && mysqli_num_rows($cek_col_ket_jls) === 0) {
+    @mysqli_query($koneksi, "ALTER TABLE `jadwal_libur_shift` ADD COLUMN `keterangan` VARCHAR(100) DEFAULT 'Libur Shift'");
+}
 
 // Helper menerapkan jadwal shift baru ke tabel jadwal_shift_pegawai & jadwal_libur_shift
 function terapkanJadwalShift($koneksi, $id_peg, $tgl, $id_jam_baru) {
@@ -50,7 +114,12 @@ function terapkanJadwalShift($koneksi, $id_peg, $tgl, $id_jam_baru) {
 }
 
 $unit_kunci_ts = function_exists('getUnitShiftKhususRole') ? getUnitShiftKhususRole($koneksi) : null;
-$where_unit_ts = ($unit_kunci_ts !== null) ? "WHERE p1.unit_shift = '" . mysqli_real_escape_string($koneksi, $unit_kunci_ts) . "'" : "";
+$expr_u_p1 = "(CASE WHEN LOWER(TRIM(COALESCE(p1.unit_shift,''))) = 'poliklinik' THEN 'Poliklinik' ELSE 'Pusbangkar' END)";
+$expr_u_p2 = "(CASE WHEN LOWER(TRIM(COALESCE(p2.unit_shift,''))) = 'poliklinik' THEN 'Poliklinik' ELSE 'Pusbangkar' END)";
+$unit_kunci_esc = ($unit_kunci_ts !== null) ? mysqli_real_escape_string($koneksi, $unit_kunci_ts) : '';
+$where_unit_ts = ($unit_kunci_ts !== null)
+    ? "WHERE ($expr_u_p1 = '$unit_kunci_esc' OR (p2.id_pegawai IS NOT NULL AND $expr_u_p2 = '$unit_kunci_esc'))"
+    : "";
 
 // Proses Persetujuan / Penolakan Admin (terkunci sesuai hak unit jika Admin Poliklinik / Admin Pusbangkar)
 if (isset($_POST['proses_tukar'])) {
@@ -58,16 +127,17 @@ if (isset($_POST['proses_tukar'])) {
     $aksi     = $_POST['aksi_keputusan'] ?? '';
     $catatan  = mysqli_real_escape_string($koneksi, trim($_POST['catatan_admin'] ?? ''));
     $and_unit_post = ($unit_kunci_ts !== null)
-        ? " AND p1.unit_shift = '" . mysqli_real_escape_string($koneksi, $unit_kunci_ts) . "'"
+        ? " AND ($expr_u_p1 = '$unit_kunci_esc' OR (p2.id_pegawai IS NOT NULL AND $expr_u_p2 = '$unit_kunci_esc'))"
         : "";
 
     $q_tk = mysqli_query($koneksi, "SELECT t.* FROM pengajuan_tukar_shift t
-                                    INNER JOIN pegawai p1 ON t.id_pengaju = p1.id_pegawai
-                                    WHERE t.id_tukar='$id_tukar' AND t.status='Menunggu'{$and_unit_post}");
+                                    LEFT JOIN pegawai p1 ON t.id_pengaju = p1.id_pegawai
+                                    LEFT JOIN pegawai p2 ON COALESCE(NULLIF(t.id_pengganti, 0), t.id_rekan) = p2.id_pegawai
+                                    WHERE t.id_tukar='$id_tukar' AND t.status IN ('Menunggu','Pending'){$and_unit_post}");
     if ($q_tk and $dt = mysqli_fetch_assoc($q_tk)) {
         $tgl   = $dt['tanggal_tukar'];
         $p1    = (int) $dt['id_pengaju'];
-        $p2    = (int) $dt['id_pengganti'];
+        $p2    = (int) (!empty($dt['id_pengganti']) ? $dt['id_pengganti'] : ($dt['id_rekan'] ?? 0));
         $tgl_f = date('d/m/Y', strtotime($tgl));
         $cat_r = trim($_POST['catatan_admin'] ?? '');
         $cat_t = ($cat_r !== '') ? " Catatan Admin: {$cat_r}." : "";
@@ -75,12 +145,23 @@ if (isset($_POST['proses_tukar'])) {
         siapkanTabelNotifikasiPegawai($koneksi);
 
         if ($aksi === 'Disetujui') {
-            $jam1  = (int) $dt['id_jam_pengaju_baru'];
-            $jam2  = (int) $dt['id_jam_pengganti_baru'];
+            $jam1 = ($dt['id_jam_pengaju_baru'] !== null) ? (int)$dt['id_jam_pengaju_baru'] : null;
+            $jam2 = ($dt['id_jam_pengganti_baru'] !== null) ? (int)$dt['id_jam_pengganti_baru'] : null;
+
+            // Fallback ambil dari jadwal_shift_pegawai jika kolom id_jam_*_baru kosong
+            if ($jam1 === null || $jam2 === null) {
+                $tgl_e = mysqli_real_escape_string($koneksi, $tgl);
+                $j_p1 = mysqli_fetch_assoc(mysqli_query($koneksi, "SELECT id_jam, is_libur FROM jadwal_shift_pegawai WHERE id_pegawai='$p1' AND tanggal='$tgl_e' LIMIT 1"));
+                $j_p2 = mysqli_fetch_assoc(mysqli_query($koneksi, "SELECT id_jam, is_libur FROM jadwal_shift_pegawai WHERE id_pegawai='$p2' AND tanggal='$tgl_e' LIMIT 1"));
+                if ($jam1 === null) $jam1 = ($j_p2 && (int)($j_p2['is_libur'] ?? 0) === 0) ? (int)$j_p2['id_jam'] : 0;
+                if ($jam2 === null) $jam2 = ($j_p1 && (int)($j_p1['is_libur'] ?? 0) === 0) ? (int)$j_p1['id_jam'] : 0;
+            }
 
             // Tukar jadwal kedua pegawai di database
-            terapkanJadwalShift($koneksi, $p1, $tgl, $jam1);
-            terapkanJadwalShift($koneksi, $p2, $tgl, $jam2);
+            terapkanJadwalShift($koneksi, $p1, $tgl, (int)$jam1);
+            if ($p2 > 0) {
+                terapkanJadwalShift($koneksi, $p2, $tgl, (int)$jam2);
+            }
 
             mysqli_query($koneksi, "UPDATE pengajuan_tukar_shift SET status='Disetujui', catatan_admin='$catatan' WHERE id_tukar='$id_tukar'");
             foreach (array_unique([$p1, $p2]) as $idp_ts) {
@@ -119,16 +200,16 @@ if (isset($_POST['proses_tukar'])) {
     }
 }
 
-$daftar_pengajuan = mysqli_query($koneksi, "SELECT t.*, p1.nama AS nama_pengaju, p1.nip AS nip_pengaju,
-                                            p2.nama AS nama_pengganti, p2.nip AS nip_pengganti,
+$daftar_pengajuan = mysqli_query($koneksi, "SELECT t.*, COALESCE(p1.nama, CONCAT('Pegawai #', t.id_pengaju)) AS nama_pengaju, COALESCE(p1.nip, '-') AS nip_pengaju,
+                                            COALESCE(p2.nama, '-') AS nama_pengganti, COALESCE(p2.nip, '-') AS nip_pengganti,
                                             jk1.nama_jadwal AS shift_p1_baru, jk2.nama_jadwal AS shift_p2_baru
                                             FROM pengajuan_tukar_shift t
-                                            JOIN pegawai p1 ON t.id_pengaju = p1.id_pegawai
-                                            JOIN pegawai p2 ON t.id_pengganti = p2.id_pegawai
+                                            LEFT JOIN pegawai p1 ON t.id_pengaju = p1.id_pegawai
+                                            LEFT JOIN pegawai p2 ON COALESCE(NULLIF(t.id_pengganti, 0), t.id_rekan) = p2.id_pegawai
                                             LEFT JOIN jam_kerja jk1 ON t.id_jam_pengaju_baru = jk1.id_jam
                                             LEFT JOIN jam_kerja jk2 ON t.id_jam_pengganti_baru = jk2.id_jam
                                             $where_unit_ts
-                                            ORDER BY FIELD(t.status, 'Menunggu', 'Disetujui', 'Ditolak'), t.created_at DESC");
+                                            ORDER BY FIELD(t.status, 'Menunggu', 'Pending', 'Disetujui', 'Ditolak'), t.id_tukar DESC");
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -201,7 +282,7 @@ $daftar_pengajuan = mysqli_query($koneksi, "SELECT t.*, p1.nama AS nama_pengaju,
                                     <td class="small"><?= htmlspecialchars($row['alasan']); ?></td>
                                     <td><span class="badge <?= $badge; ?>"><?= htmlspecialchars($st); ?></span></td>
                                     <td class="pe-3">
-                                        <?php if ($st == 'Menunggu'): ?>
+                                        <?php if (in_array($st, ['Menunggu', 'Pending'], true)): ?>
                                             <form method="POST" class="d-flex flex-column gap-1">
                                                 <input type="hidden" name="id_tukar" value="<?= $row['id_tukar']; ?>">
                                                 <input type="text" name="catatan_admin" class="form-control form-control-sm" placeholder="Catatan admin (opsional)">

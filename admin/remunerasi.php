@@ -575,6 +575,28 @@ if ($q_jk and mysqli_num_rows($q_jk) > 0) {
     $jam_pulang_std = $jk['jam_pulang_senin_kamis'] ?? ($jk['jam_pulang_sen_kam'] ?? ($jk['jam_pulang'] ?? '16:00:00'));
     $jam_masuk_jum  = !empty($jk['jam_masuk_jumat'])  ? $jk['jam_masuk_jumat']  : $jam_masuk_std;
     $jam_pulang_jum = !empty($jk['jam_pulang_jumat']) ? $jk['jam_pulang_jumat'] : $jam_pulang_std;
+    $tol_std_rem    = (int)($jk['toleransi_telat'] ?? ($jk['toleransi'] ?? 0)) * 60;
+} else {
+    $tol_std_rem = 0;
+}
+
+$jk_wfa_rem = null;
+$q_wfa_rem = @mysqli_query($koneksi, "SELECT * FROM jam_kerja WHERE kategori='WFA' ORDER BY id_jam ASC LIMIT 1");
+if ($q_wfa_rem && mysqli_num_rows($q_wfa_rem) > 0) {
+    $jk_wfa_rem = mysqli_fetch_assoc($q_wfa_rem);
+}
+
+$map_jadwal_shift_rem = [];
+$q_jsp_rem = @mysqli_query($koneksi, "SELECT jsp.id_pegawai, jsp.tanggal, jsp.is_libur, jk.*
+                                      FROM jadwal_shift_pegawai jsp
+                                      LEFT JOIN jam_kerja jk ON jsp.id_jam = jk.id_jam
+                                      WHERE jsp.tanggal LIKE '$periode_esc%'");
+if ($q_jsp_rem) {
+    while ($rjsp_r = mysqli_fetch_assoc($q_jsp_rem)) {
+        if ((int)$rjsp_r['is_libur'] === 0 && !empty($rjsp_r['jam_masuk_sen_kam'])) {
+            $map_jadwal_shift_rem[(int)$rjsp_r['id_pegawai']][$rjsp_r['tanggal']] = $rjsp_r;
+        }
+    }
 }
 
 $map_hl_blu = [];
@@ -647,9 +669,23 @@ if ($is_period_archived) {
             if ($q_abs) {
                 while ($a = mysqli_fetch_assoc($q_abs)) {
                     $st = !empty($a['status_kerja']) ? $a['status_kerja'] : ($a['status'] ?? '');
-                    $hari_abs  = date('N', strtotime($a['tanggal']));
-                    $jm_target = ($hari_abs == 5) ? $jam_masuk_jum : $jam_masuk_std;
-                    $jp_target = ($hari_abs == 5) ? $jam_pulang_jum : $jam_pulang_std;
+                    $hari_abs = date('N', strtotime($a['tanggal']));
+                    $sh_rem   = $map_jadwal_shift_rem[$id_p][$a['tanggal']] ?? null;
+                    if ($sh_rem) {
+                        $jm_target = ($hari_abs == 5 && !empty($sh_rem['jam_masuk_jumat'])) ? $sh_rem['jam_masuk_jumat'] : $sh_rem['jam_masuk_sen_kam'];
+                        $jp_target = ($hari_abs == 5 && !empty($sh_rem['jam_pulang_jumat'])) ? $sh_rem['jam_pulang_jumat'] : $sh_rem['jam_pulang_sen_kam'];
+                        $tol_rem_d = ((int)($sh_rem['toleransi_telat'] ?? ($sh_rem['toleransi'] ?? 0))) * 60;
+                    } elseif (in_array($st, ['WFH', 'WFA']) && $jk_wfa_rem !== null) {
+                        $wfa_jms   = $jk_wfa_rem['jam_masuk_senin_kamis'] ?? ($jk_wfa_rem['jam_masuk_sen_kam'] ?? ($jk_wfa_rem['jam_masuk'] ?? $jam_masuk_std));
+                        $wfa_jps   = $jk_wfa_rem['jam_pulang_senin_kamis'] ?? ($jk_wfa_rem['jam_pulang_sen_kam'] ?? ($jk_wfa_rem['jam_pulang'] ?? $jam_pulang_std));
+                        $jm_target = ($hari_abs == 5 && !empty($jk_wfa_rem['jam_masuk_jumat'])) ? $jk_wfa_rem['jam_masuk_jumat'] : $wfa_jms;
+                        $jp_target = ($hari_abs == 5 && !empty($jk_wfa_rem['jam_pulang_jumat'])) ? $jk_wfa_rem['jam_pulang_jumat'] : $wfa_jps;
+                        $tol_rem_d = ((int)($jk_wfa_rem['toleransi_telat'] ?? ($jk_wfa_rem['toleransi'] ?? 0))) * 60;
+                    } else {
+                        $jm_target = ($hari_abs == 5) ? $jam_masuk_jum : $jam_masuk_std;
+                        $jp_target = ($hari_abs == 5) ? $jam_pulang_jum : $jam_pulang_std;
+                        $tol_rem_d = $tol_std_rem;
+                    }
 
                     if ($st == 'WFO' or $st == 'Hadir') $wfo++;
                     elseif ($st == 'WFH' or $st == 'WFA') {
@@ -660,12 +696,14 @@ if ($is_period_archived) {
                     elseif ($st == 'Cuti' or $st == 'Izin') $cuti++;
                     elseif ($st == 'Sakit') $sakit++;
 
-                    if (in_array($st, ['WFO', 'WFH', 'WFA', 'Hadir'])) {
-                        if (!empty($a['jam_masuk']) and strtotime($a['jam_masuk']) > strtotime($jm_target)) {
-                            $detik_telat_pc += (strtotime($a['jam_masuk']) - strtotime($jm_target));
+                    if ($st == 'WFO' or $st == 'Hadir' or (in_array($st, ['WFH', 'WFA']) && !empty($a['jam_masuk']))) {
+                        $batas_m_rem = strtotime($jm_target) + $tol_rem_d;
+                        if (!empty($a['jam_masuk']) and strtotime($a['jam_masuk']) > $batas_m_rem) {
+                            $detik_telat_pc += (strtotime($a['jam_masuk']) - $batas_m_rem);
                         }
                         $jam_keluar_val = !empty($a['jam_keluar']) ? $a['jam_keluar'] : ($a['jam_pulang'] ?? '');
-                        if (!empty($jam_keluar_val) and strtotime($jam_keluar_val) < strtotime($jp_target)) {
+                        $is_lh_rem = ($sh_rem && ((int)($sh_rem['lintas_hari'] ?? 0) === 1 || strtotime($jp_target) < strtotime($jm_target)));
+                        if (!empty($jam_keluar_val) && !$is_lh_rem && strtotime($jam_keluar_val) < strtotime($jp_target)) {
                             $detik_telat_pc += (strtotime($jp_target) - strtotime($jam_keluar_val));
                         }
                     }

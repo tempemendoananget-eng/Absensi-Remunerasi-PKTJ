@@ -107,14 +107,37 @@ if ($cek_col_ket_jls && mysqli_num_rows($cek_col_ket_jls) === 0) {
     @mysqli_query($koneksi, "ALTER TABLE `jadwal_libur_shift` ADD COLUMN `keterangan` VARCHAR(100) DEFAULT 'Libur Shift'");
 }
 
-// Helper menerapkan jadwal shift baru ke tabel jadwal_shift_pegawai & jadwal_libur_shift
+// Helper menerapkan jadwal shift baru ke tabel jadwal_shift_pegawai, jadwal_libur_shift & sinkronkan status_waktu di absensi
 function terapkanJadwalShift($koneksi, $id_peg, $tgl, $id_jam_baru) {
+    $id_peg = (int)$id_peg;
+    $tgl_e  = mysqli_real_escape_string($koneksi, (string)$tgl);
     if ($id_jam_baru <= 0) {
-        mysqli_query($koneksi, "REPLACE INTO jadwal_shift_pegawai (id_pegawai, tanggal, id_jam, is_libur) VALUES ('$id_peg', '$tgl', NULL, 1)");
-        mysqli_query($koneksi, "REPLACE INTO jadwal_libur_shift (id_pegawai, tanggal, keterangan) VALUES ('$id_peg', '$tgl', 'Libur (Tukar Shift)')");
+        mysqli_query($koneksi, "REPLACE INTO jadwal_shift_pegawai (id_pegawai, tanggal, id_jam, is_libur) VALUES ('$id_peg', '$tgl_e', NULL, 1)");
+        mysqli_query($koneksi, "REPLACE INTO jadwal_libur_shift (id_pegawai, tanggal, keterangan) VALUES ('$id_peg', '$tgl_e', 'Libur (Tukar Shift)')");
     } else {
-        mysqli_query($koneksi, "REPLACE INTO jadwal_shift_pegawai (id_pegawai, tanggal, id_jam, is_libur) VALUES ('$id_peg', '$tgl', '$id_jam_baru', 0)");
-        mysqli_query($koneksi, "DELETE FROM jadwal_libur_shift WHERE id_pegawai='$id_peg' AND tanggal='$tgl'");
+        $id_j = (int)$id_jam_baru;
+        mysqli_query($koneksi, "REPLACE INTO jadwal_shift_pegawai (id_pegawai, tanggal, id_jam, is_libur) VALUES ('$id_peg', '$tgl_e', '$id_j', 0)");
+        mysqli_query($koneksi, "DELETE FROM jadwal_libur_shift WHERE id_pegawai='$id_peg' AND tanggal='$tgl_e'");
+        $q_jk_s = @mysqli_query($koneksi, "SELECT * FROM jam_kerja WHERE id_jam='$id_j' LIMIT 1");
+        $r_jk_s = ($q_jk_s && mysqli_num_rows($q_jk_s) > 0) ? mysqli_fetch_assoc($q_jk_s) : null;
+        $q_ab_s = @mysqli_query($koneksi, "SELECT id_absensi, jam_masuk, status_kerja FROM absensi WHERE id_pegawai='$id_peg' AND tanggal='$tgl_e' LIMIT 1");
+        $r_ab_s = ($q_ab_s && mysqli_num_rows($q_ab_s) > 0) ? mysqli_fetch_assoc($q_ab_s) : null;
+        if ($r_jk_s && $r_ab_s) {
+            $upd_s = [];
+            $cek_cj = @mysqli_query($koneksi, "SHOW COLUMNS FROM absensi LIKE 'id_jam'");
+            if ($cek_cj && mysqli_num_rows($cek_cj) > 0) $upd_s[] = "id_jam='$id_j'";
+            if (!empty($r_ab_s['jam_masuk']) && strtoupper(trim((string)($r_ab_s['status_kerja'] ?? 'WFO'))) === 'WFO') {
+                $is_jum = (date('D', strtotime($tgl_e)) === 'Fri');
+                $jm_sk  = $r_jk_s['jam_masuk_sen_kam'] ?? ($r_jk_s['jam_masuk_senin_kamis'] ?? ($r_jk_s['jam_masuk'] ?? '07:30:00'));
+                $jm_tgt = ($is_jum && !empty($r_jk_s['jam_masuk_jumat'])) ? $r_jk_s['jam_masuk_jumat'] : $jm_sk;
+                $tol_m  = (int)($r_jk_s['toleransi_telat'] ?? ($r_jk_s['toleransi'] ?? 0));
+                $sw_new = (strtotime($r_ab_s['jam_masuk']) > (strtotime($jm_tgt) + $tol_m * 60)) ? 'Terlambat' : 'Tepat Waktu';
+                $upd_s[] = "status_waktu='$sw_new'";
+            }
+            if (!empty($upd_s)) {
+                @mysqli_query($koneksi, "UPDATE absensi SET " . implode(', ', $upd_s) . " WHERE id_absensi='" . (int)$r_ab_s['id_absensi'] . "'");
+            }
+        }
     }
 }
 

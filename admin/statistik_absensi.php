@@ -183,6 +183,19 @@ $sumber_data_count = [
     'Lainnya / Manual'      => 0
 ];
 
+$map_jadwal_shift_stat = [];
+$q_jsp_st = @mysqli_query($koneksi, "SELECT jsp.id_pegawai, jsp.tanggal, jsp.is_libur, jk.*
+                                     FROM jadwal_shift_pegawai jsp
+                                     LEFT JOIN jam_kerja jk ON jsp.id_jam = jk.id_jam
+                                     WHERE " . (($mode_laporan === 'bulanan') ? "jsp.tanggal LIKE '{$tahun_pilih}-{$bulan_pilih}%'" : "YEAR(jsp.tanggal) = '$tahun_pilih'"));
+if ($q_jsp_st) {
+    while ($rjsp_s = mysqli_fetch_assoc($q_jsp_st)) {
+        if ((int)$rjsp_s['is_libur'] === 0 && !empty($rjsp_s['jam_masuk_sen_kam'])) {
+            $map_jadwal_shift_stat[(int)$rjsp_s['id_pegawai']][$rjsp_s['tanggal']] = $rjsp_s;
+        }
+    }
+}
+
 $q_abs_all = mysqli_query($koneksi, "SELECT * FROM absensi WHERE $where_abs_tgl AND tanggal <= '$today_str' AND NOT (COALESCE(status_kerja, status, '') IN ('Cuti','Dinas Luar','Dinas Dalam','Izin','Sakit','WFH','WFA') AND status_verif IN ('Menunggu','Ditolak'))");
 if ($q_abs_all) {
     while ($ra = mysqli_fetch_assoc($q_abs_all)) {
@@ -295,7 +308,12 @@ foreach ($pegawai_list as $pid => $p) {
 
             if ($st === 'WFO' || (in_array($st, ['WFH', 'WFA']) && $sudah_presensi_st)) {
                 $hari_n = date('N', strtotime($a['tanggal']));
-                if (in_array($st, ['WFH', 'WFA']) && $jk_wfa !== null) {
+                $sh_st  = $map_jadwal_shift_stat[$pid][$a['tanggal']] ?? null;
+                if ($sh_st) {
+                    $jm_t  = ($hari_n == 5 && !empty($sh_st['jam_masuk_jumat'])) ? $sh_st['jam_masuk_jumat'] : $sh_st['jam_masuk_sen_kam'];
+                    $jp_t  = ($hari_n == 5 && !empty($sh_st['jam_pulang_jumat'])) ? $sh_st['jam_pulang_jumat'] : $sh_st['jam_pulang_sen_kam'];
+                    $tol_d = ((int)($sh_st['toleransi_telat'] ?? ($sh_st['toleransi'] ?? 0))) * 60;
+                } elseif (in_array($st, ['WFH', 'WFA']) && $jk_wfa !== null) {
                     $wfa_jm_s = $jk_wfa['jam_masuk_senin_kamis'] ?? ($jk_wfa['jam_masuk_sen_kam'] ?? ($jk_wfa['jam_masuk'] ?? $jam_masuk_std));
                     $wfa_jp_s = $jk_wfa['jam_pulang_senin_kamis'] ?? ($jk_wfa['jam_pulang_sen_kam'] ?? ($jk_wfa['jam_pulang'] ?? $jam_pulang_std));
                     $jm_t = ($hari_n == 5 && !empty($jk_wfa['jam_masuk_jumat'])) ? $jk_wfa['jam_masuk_jumat'] : $wfa_jm_s;
@@ -313,7 +331,8 @@ foreach ($pegawai_list as $pid => $p) {
                     }
                 }
                 $jk_v = !empty($a['jam_keluar']) ? $a['jam_keluar'] : ($a['jam_pulang'] ?? '');
-                if (!empty($jk_v) && strtotime($jk_v) < strtotime($jp_t)) {
+                $is_lh_st = ($sh_st && ((int)($sh_st['lintas_hari'] ?? 0) === 1 || strtotime($jp_t) < strtotime($jm_t)));
+                if (!empty($jk_v) && !$is_lh_st && strtotime($jk_v) < strtotime($jp_t)) {
                     $b_pc += (strtotime($jp_t) - strtotime($jk_v));
                 }
             }

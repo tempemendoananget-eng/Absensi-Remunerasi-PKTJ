@@ -259,6 +259,34 @@ if (isset($_POST['aksi_massal']) && !empty($_POST['pilih_pegawai']) && is_array(
     }
 }
 
+function sinkronStatusWaktuAbsensiShift($koneksi, int $id_peg, string $tgl_esc, int $id_jam, bool $has_col_id_jam): void {
+    if ($id_peg <= 0 || $id_jam <= 0) return;
+    $q_jk_s = @mysqli_query($koneksi, "SELECT * FROM jam_kerja WHERE id_jam='$id_jam' LIMIT 1");
+    $r_jk_s = ($q_jk_s && mysqli_num_rows($q_jk_s) > 0) ? mysqli_fetch_assoc($q_jk_s) : null;
+    if (!$r_jk_s) return;
+
+    $q_ab_s = @mysqli_query($koneksi, "SELECT id_absensi, jam_masuk, status_kerja FROM absensi WHERE id_pegawai='$id_peg' AND tanggal='$tgl_esc' LIMIT 1");
+    $r_ab_s = ($q_ab_s && mysqli_num_rows($q_ab_s) > 0) ? mysqli_fetch_assoc($q_ab_s) : null;
+    if (!$r_ab_s) return;
+
+    $upd_s = [];
+    if ($has_col_id_jam) {
+        $upd_s[] = "id_jam='$id_jam'";
+    }
+    if (!empty($r_ab_s['jam_masuk']) && strtoupper(trim((string)($r_ab_s['status_kerja'] ?? 'WFO'))) === 'WFO') {
+        $is_jum = (date('D', strtotime($tgl_esc)) === 'Fri');
+        $jm_sk  = $r_jk_s['jam_masuk_sen_kam'] ?? ($r_jk_s['jam_masuk_senin_kamis'] ?? ($r_jk_s['jam_masuk'] ?? '07:30:00'));
+        $jm_tgt = ($is_jum && !empty($r_jk_s['jam_masuk_jumat'])) ? $r_jk_s['jam_masuk_jumat'] : $jm_sk;
+        $tol_m  = (int)($r_jk_s['toleransi_telat'] ?? ($r_jk_s['toleransi'] ?? 0));
+        $batas  = strtotime($jm_tgt) + ($tol_m * 60);
+        $sw_new = (strtotime($r_ab_s['jam_masuk']) > $batas) ? 'Terlambat' : 'Tepat Waktu';
+        $upd_s[] = "status_waktu='$sw_new'";
+    }
+    if (!empty($upd_s)) {
+        @mysqli_query($koneksi, "UPDATE absensi SET " . implode(', ', $upd_s) . " WHERE id_absensi='" . (int)$r_ab_s['id_absensi'] . "'");
+    }
+}
+
 function simpanSatuSelJadwal($koneksi, int $id_peg, string $tgl, string $val, bool $has_col_id_jam): bool {
     $tgl_esc = mysqli_real_escape_string($koneksi, $tgl);
     if ($val === '') {
@@ -277,9 +305,7 @@ function simpanSatuSelJadwal($koneksi, int $id_peg, string $tgl, string $val, bo
                                 VALUES ('$id_peg', '$tgl_esc', '$id_jam', 0) 
                                 ON DUPLICATE KEY UPDATE id_jam='$id_jam', is_libur=0");
         mysqli_query($koneksi, "DELETE FROM jadwal_libur_shift WHERE id_pegawai='$id_peg' AND tanggal='$tgl_esc'");
-        if ($has_col_id_jam) {
-            mysqli_query($koneksi, "UPDATE absensi SET id_jam='$id_jam' WHERE id_pegawai='$id_peg' AND tanggal='$tgl_esc'");
-        }
+        sinkronStatusWaktuAbsensiShift($koneksi, $id_peg, $tgl_esc, $id_jam, $has_col_id_jam);
         return true;
     }
 }

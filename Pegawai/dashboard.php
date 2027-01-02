@@ -922,33 +922,51 @@ if ($cek_tbl_jadwal_au and mysqli_num_rows($cek_tbl_jadwal_au) > 0) {
     }
 }
 
-// Selaraskan total Pengurang P2 di Beranda dengan Daftar Presensi & Admin Remunerasi (termasuk Apel/Upacara, Disiplin Cuti & Arsip Final)
+// Cek apakah admin mengizinkan tampilan Pengurang P2 di Portal Pegawai & ambil bobot default status
+$izin_tampil_p2   = false;
+$bobot_def_pns_d  = 100.0;
+$bobot_def_cpns_d = 80.0;
+$bobot_def_pppk_d = 20.0;
+$bobot_def_blu_d  = 100.0;
+$q_p2v = @mysqli_query($koneksi, "SELECT * FROM pengaturan WHERE id=1 LIMIT 1");
+if ($q_p2v and $rp2v = mysqli_fetch_assoc($q_p2v)) {
+    $izin_tampil_p2   = ((int)($rp2v['tampil_p2_pegawai'] ?? 0) === 1);
+    $bobot_def_pns_d  = isset($rp2v['bobot_default_pns'])  ? (float)$rp2v['bobot_default_pns']  : 100.0;
+    $bobot_def_cpns_d = isset($rp2v['bobot_default_cpns']) ? (float)$rp2v['bobot_default_cpns'] : 80.0;
+    $bobot_def_pppk_d = isset($rp2v['bobot_default_pppk']) ? (float)$rp2v['bobot_default_pppk'] : 20.0;
+    $bobot_def_blu_d  = isset($rp2v['bobot_default_blu'])  ? (float)$rp2v['bobot_default_blu']  : 100.0;
+}
+
+// Selaraskan total Pengurang P2 & Capaian P2 Berjalan di Beranda dengan Daftar Presensi & Admin Remunerasi
+$d_capaian_p2 = 100.00;
 if (!$is_tubel_dash) {
     $arsip_dash_found = false;
-    $q_ars_d = @mysqli_query($koneksi, "SELECT pot_terlambat, pot_disiplin_cuti, pot_apel_upacara FROM arsip_remunerasi WHERE periode='$bln_ini_ym' AND id_pegawai='$id_pegawai' LIMIT 1");
+    $q_ars_d = @mysqli_query($koneksi, "SELECT pot_terlambat, pot_disiplin_cuti, pot_apel_upacara, persen_capaian_p2 FROM arsip_remunerasi WHERE periode='$bln_ini_ym' AND id_pegawai='$id_pegawai' LIMIT 1");
     if ($q_ars_d && mysqli_num_rows($q_ars_d) > 0) {
         $r_ars_d = mysqli_fetch_assoc($q_ars_d);
-        $d_persen_p2 = round((float)$r_ars_d['pot_terlambat'] + (float)$r_ars_d['pot_disiplin_cuti'] + (float)$r_ars_d['pot_apel_upacara'], 2);
+        $d_persen_p2  = round((float)$r_ars_d['pot_terlambat'] + (float)$r_ars_d['pot_disiplin_cuti'] + (float)$r_ars_d['pot_apel_upacara'], 2);
+        $d_capaian_p2 = (float)$r_ars_d['persen_capaian_p2'];
         $arsip_dash_found = true;
     }
     if (!$arsip_dash_found) {
-        $d_pot_apel_au = round(($d_absen_apel * $tarif_p2_dash['apel']) + ($d_absen_upacara * $tarif_p2_dash['upacara']), 2);
+        $d_pot_apel_au  = round(($d_absen_apel * $tarif_p2_dash['apel']) + ($d_absen_upacara * $tarif_p2_dash['upacara']), 2);
         $d_pot_disiplin = 0.00;
-        $q_prp_dash = @mysqli_query($koneksi, "SELECT pot_disiplin_cuti FROM penilaian_remunerasi_pegawai WHERE periode='$bln_ini_ym' AND id_pegawai='$id_pegawai' LIMIT 1");
+        $d_nk_saved     = 0.00;
+        $d_bobot_saved  = null;
+        $q_prp_dash = @mysqli_query($koneksi, "SELECT nilai_kinerja, pot_disiplin_cuti, bobot_pedoman_periode FROM penilaian_remunerasi_pegawai WHERE periode='$bln_ini_ym' AND id_pegawai='$id_pegawai' LIMIT 1");
         if ($q_prp_dash && $r_prp_d = mysqli_fetch_assoc($q_prp_dash)) {
             $d_pot_disiplin = (float)($r_prp_d['pot_disiplin_cuti'] ?? 0);
+            $d_nk_saved     = (float)($r_prp_d['nilai_kinerja'] ?? 0);
+            $d_bobot_saved  = $r_prp_d['bobot_pedoman_periode'];
         }
         $d_persen_p2 = round($d_persen_p2 + $d_pot_disiplin + $d_pot_apel_au, 2);
-    }
-}
 
-// Cek apakah admin mengizinkan tampilan Pengurang P2 di Portal Pegawai
-$izin_tampil_p2 = false;
-$cek_col_p2v = @mysqli_query($koneksi, "SHOW COLUMNS FROM pengaturan LIKE 'tampil_p2_pegawai'");
-if ($cek_col_p2v and mysqli_num_rows($cek_col_p2v) > 0) {
-    $q_p2v = @mysqli_query($koneksi, "SELECT tampil_p2_pegawai FROM pengaturan WHERE id=1 LIMIT 1");
-    if ($q_p2v and $rp2v = mysqli_fetch_assoc($q_p2v)) {
-        $izin_tampil_p2 = ((int)$rp2v['tampil_p2_pegawai'] === 1);
+        $st_kep_d = strtoupper(trim($pegawai['status_kepegawaian'] ?? 'PNS'));
+        $bobot_def_d = ($st_kep_d === 'CPNS') ? $bobot_def_cpns_d : (($st_kep_d === 'PPPK') ? $bobot_def_pppk_d : ((in_array($st_kep_d, ['BLU', 'NON-ASN', 'KONTRAK'])) ? $bobot_def_blu_d : $bobot_def_pns_d));
+        $d_bobot_p2  = ($d_bobot_saved !== null) ? (float)$d_bobot_saved : $bobot_def_d;
+        $d_basis_nk  = ($d_nk_saved > 0) ? $d_nk_saved : 100.00;
+        $d_skor_p2   = max(0, $d_basis_nk - $d_persen_p2);
+        $d_capaian_p2 = round(($d_skor_p2 * $d_bobot_p2) / 100, 2);
     }
 }
 ?>
@@ -1715,10 +1733,11 @@ $peng_beranda = array_slice(array_values(array_filter($peng_beranda_all, fn($pb)
                         </div>
                         <?php if ($izin_tampil_p2): ?>
                         <div class="col-4">
-                            <div class="p-2 bg-light rounded-3 border h-100">
-                                <small class="text-muted d-block">Pengurang P2</small>
-                                <div class="fw-bold <?= $d_persen_p2 >= 5 ? 'text-danger' : 'text-dark'; ?>"><?= number_format($d_persen_p2, 2, ',', '.'); ?>%</div>
-                            </div>
+                            <a href="remunerasi.php" class="text-decoration-none d-block p-2 bg-light rounded-3 border h-100" title="Lihat Rincian Remunerasi (P2)">
+                                <small class="text-muted d-block">Capaian P2</small>
+                                <div class="fw-bold text-primary"><?= number_format($d_capaian_p2, 2, ',', '.'); ?>%</div>
+                                <small class="<?= $d_persen_p2 > 0 ? 'text-danger fw-semibold' : 'text-muted'; ?>" style="font-size: 11px;">Pot: -<?= number_format($d_persen_p2, 2, ',', '.'); ?>%</small>
+                            </a>
                         </div>
                         <?php endif; ?>
                     </div>

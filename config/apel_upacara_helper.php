@@ -233,10 +233,30 @@ function evaluasiKehadiranApelUpacara($jadwal, $ov_row, $ab_row, $metode_global 
         }
     }
 
-    // Jika tanggal jadwal belum terjadi (khusus tampilan portal pegawai)
-    if ($tanggal_sekarang !== null && $tgl > $tanggal_sekarang) {
+    // Cek status Izin / Dinas / Cuti / Sakit yang sudah Disetujui Admin (termasuk yang sudah dijadwalkan jauh-jauh hari)
+    if ($ab_row) {
+        $st_pre = !empty($ab_row['status_kerja']) ? $ab_row['status_kerja'] : ($ab_row['status'] ?? '');
+        $sv_pre = trim((string)($ab_row['status_verif'] ?? ''));
+        if (!in_array($sv_pre, ['Menunggu', 'Ditolak'], true) && in_array($st_pre, ['Dinas Luar', 'Dinas Dalam', 'Cuti', 'Sakit', 'Izin'], true)) {
+            return [
+                'teks'         => strtoupper($st_pre),
+                'status_label' => 'Izin/Tugas (' . $st_pre . ')',
+                'is_potong'    => false,
+                'override'     => $ov_status,
+                'mode'         => $mode,
+                'sumber'       => 'Absensi',
+                'file_dukung'  => $ov_file,
+                'status_verif' => $ov_verif,
+                'jam_absen_web'=> $ov_jam_web
+            ];
+        }
+    }
+
+    // Jika tanggal jadwal belum terjadi (misal dijadwalkan 2 hari atau 1 minggu sebelumnya), tampilkan Terjadwal & bebas potongan (0%) di Admin maupun Pegawai
+    $tgl_acuan_au = ($tanggal_sekarang !== null && $tanggal_sekarang !== '') ? $tanggal_sekarang : date('Y-m-d');
+    if ($tgl > $tgl_acuan_au) {
         return [
-            'teks'         => '-',
+            'teks'         => 'TERJADWAL',
             'status_label' => 'Terjadwal',
             'is_potong'    => false,
             'override'     => $ov_status,

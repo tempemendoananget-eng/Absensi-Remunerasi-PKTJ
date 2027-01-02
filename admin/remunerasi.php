@@ -756,7 +756,8 @@ if ($is_period_archived) {
             $bobot_pedoman     = $is_tubel ? 100.00 : (($saved && $saved['bobot_pedoman_periode'] !== null) ? (float)$saved['bobot_pedoman_periode'] : $bobot_default_status);
 
             $total_pengurang   = $pot_terlambat + $pot_disiplin_cuti + $pot_apel_upacara;
-            $skor_bersih       = max(0, $nilai_kinerja - $total_pengurang);
+            $basis_kinerja_p2  = ($nilai_kinerja > 0) ? $nilai_kinerja : 100.00;
+            $skor_bersih       = max(0, $basis_kinerja_p2 - $total_pengurang);
             $persen_capaian_p2 = $is_tubel ? 100.00 : round(($skor_bersih * $bobot_pedoman) / 100, 2);
 
             $hasil_skpk[] = [
@@ -1453,7 +1454,8 @@ function hitungUlangBaris(tr) {
     }
 
     const totalPengurang = potTelat + pDis + potAu;
-    const skorBersih     = Math.max(0, nKin - totalPengurang);
+    const basisKinerja   = (nKin > 0) ? nKin : 100;
+    const skorBersih     = Math.max(0, basisKinerja - totalPengurang);
     const p2Akhir        = (skorBersih * bPed) / 100;
 
     if (lblP2) {

@@ -562,7 +562,8 @@ if (!$rem_is_archived) {
     $bobot_pedoman_riw = $is_tubel_riw ? 100.00 : (($saved_prp && $saved_prp['bobot_pedoman_periode'] !== null) ? (float)$saved_prp['bobot_pedoman_periode'] : $bobot_def_st);
 
     $tot_pengurang_riw = $pot_telat_riw + $pot_tk_riw + $pot_disiplin_riw + $pot_apel_riw;
-    $skor_bersih_riw   = max(0, $nilai_kinerja_riw - $tot_pengurang_riw);
+    $basis_kinerja_riw = ($nilai_kinerja_riw > 0) ? $nilai_kinerja_riw : 100.00;
+    $skor_bersih_riw   = max(0, $basis_kinerja_riw - $tot_pengurang_riw);
     $capaian_p2_riw    = $is_tubel_riw ? 100.00 : round(($skor_bersih_riw * $bobot_pedoman_riw) / 100, 2);
 
     $rem_detail = [
@@ -743,7 +744,12 @@ $persen_p2_bln = round($rem_detail['pot_terlambat'] + $rem_detail['pot_disiplin_
                         </thead>
                         <tbody>
                             <tr>
-                                <td class="fw-bold text-primary"><?= number_format($rem_detail['nilai_kinerja'], 2, ',', '.'); ?>%</td>
+                                <td class="fw-bold text-primary">
+                                    <?= number_format($rem_detail['nilai_kinerja'], 2, ',', '.'); ?>%
+                                    <?php if (!$rem_is_archived && !$is_tubel_riw && (float)$rem_detail['nilai_kinerja'] <= 0): ?>
+                                        <div class="text-muted fw-normal" style="font-size:10.5px;">(Belum diunggah)</div>
+                                    <?php endif; ?>
+                                </td>
                                 <td class="text-danger fw-semibold">
                                     -<?= number_format($rem_detail['pot_terlambat'], 2, ',', '.'); ?>%
                                     <div class="text-muted" style="font-size:11px;">(<?= $rem_detail['jam_terlambat']; ?>j telat &bull; <?= $tk_bln; ?> hr TK)</div>
@@ -765,8 +771,8 @@ $persen_p2_bln = round($rem_detail['pot_terlambat'] + $rem_detail['pot_disiplin_
                     <div class="mt-2 small text-muted"><i class="bi bi-info-circle me-1"></i>Keterangan: <?= htmlspecialchars($rem_detail['catatan']); ?></div>
                 <?php endif; ?>
                 <?php if (!$rem_is_archived && !$is_tubel_riw && (float)$rem_detail['nilai_kinerja'] <= 0): ?>
-                    <div class="mt-2 py-1 px-2 rounded bg-warning-subtle text-dark border border-warning-subtle" style="font-size: 11.5px;">
-                        <i class="bi bi-clock-history me-1"></i><strong>Info Nilai Kinerja:</strong> Nilai Kinerja masih <strong>0,00%</strong> karena menunggu input/unggah Nilai Kinerja bulanan oleh Admin. Capaian Akhir P2 akan terhitung otomatis setelah Nilai Kinerja diunggah.
+                    <div class="mt-2 py-1 px-2 rounded bg-info-subtle text-dark border border-info-subtle" style="font-size: 11.5px;">
+                        <i class="bi bi-info-circle me-1"></i><strong>Progres Berjalan:</strong> Selama Nilai Kinerja bulanan belum diunggah Admin (masih <strong>0,00%</strong>), <strong>Capaian Akhir P2</strong> dihitung langsung dari plafon awal <strong><?= number_format($rem_detail['bobot_pedoman'], 0, ',', '.'); ?>%</strong> (sesuai bobot status <?= htmlspecialchars($st_kep_riw); ?>) dan otomatis berkurang setiap ada potongan keterlambatan, TK, disiplin, atau apel/upacara.
                     </div>
                 <?php endif; ?>
             <?php else: ?>

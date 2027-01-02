@@ -202,6 +202,11 @@ if (isset($_POST['tambah_tukar_admin'])) {
             if ($langsung) {
                 terapkanJadwalShift($koneksi, $p1_adm, $tgl_adm, $j1_baru);
                 terapkanJadwalShift($koneksi, $p2_adm, $tgl_adm, $j2_baru);
+                include_once '../config/apel_upacara_helper.php';
+                $set_au_ts1 = getPengaturanApelUpacara($koneksi);
+                $per_ts1    = substr($tgl_adm, 0, 7);
+                sinkronApelPegawaiKeRemunerasi($koneksi, $p1_adm, $per_ts1, $set_au_ts1['metode_absen']);
+                sinkronApelPegawaiKeRemunerasi($koneksi, $p2_adm, $per_ts1, $set_au_ts1['metode_absen']);
                 include_once '../config/notifikasi_pegawai.php';
                 siapkanTabelNotifikasiPegawai($koneksi);
                 $tgl_f_adm = date('d/m/Y', strtotime($tgl_adm));
@@ -257,6 +262,13 @@ if (isset($_POST['proses_tukar'])) {
             terapkanJadwalShift($koneksi, $p1, $tgl, (int)$jam1);
             if ($p2 > 0) {
                 terapkanJadwalShift($koneksi, $p2, $tgl, (int)$jam2);
+            }
+            include_once '../config/apel_upacara_helper.php';
+            $set_au_ts2 = getPengaturanApelUpacara($koneksi);
+            $per_ts2    = substr($tgl, 0, 7);
+            sinkronApelPegawaiKeRemunerasi($koneksi, $p1, $per_ts2, $set_au_ts2['metode_absen']);
+            if ($p2 > 0) {
+                sinkronApelPegawaiKeRemunerasi($koneksi, $p2, $per_ts2, $set_au_ts2['metode_absen']);
             }
 
             mysqli_query($koneksi, "UPDATE pengajuan_tukar_shift SET status='Disetujui', catatan_admin='$catatan' WHERE id_tukar='$id_tukar'");

@@ -183,18 +183,10 @@ $sumber_data_count = [
     'Lainnya / Manual'      => 0
 ];
 
-$map_jadwal_shift_stat = [];
-$q_jsp_st = @mysqli_query($koneksi, "SELECT jsp.id_pegawai, jsp.tanggal, jsp.is_libur, jk.*
-                                     FROM jadwal_shift_pegawai jsp
-                                     LEFT JOIN jam_kerja jk ON jsp.id_jam = jk.id_jam
-                                     WHERE " . (($mode_laporan === 'bulanan') ? "jsp.tanggal LIKE '{$tahun_pilih}-{$bulan_pilih}%'" : "YEAR(jsp.tanggal) = '$tahun_pilih'"));
-if ($q_jsp_st) {
-    while ($rjsp_s = mysqli_fetch_assoc($q_jsp_st)) {
-        if ((int)$rjsp_s['is_libur'] === 0 && !empty($rjsp_s['jam_masuk_sen_kam'])) {
-            $map_jadwal_shift_stat[(int)$rjsp_s['id_pegawai']][$rjsp_s['tanggal']] = $rjsp_s;
-        }
-    }
-}
+include_once '../config/jadwal_shift_helper.php';
+$peta_sh_stat          = muatPetaJadwalShift($koneksi, $where_abs_tgl);
+$map_jadwal_shift_stat = $peta_sh_stat['kerja'];
+$map_libur_shift_stat  = $peta_sh_stat['libur'];
 
 $q_abs_all = mysqli_query($koneksi, "SELECT * FROM absensi WHERE $where_abs_tgl AND tanggal <= '$today_str' AND NOT (COALESCE(status_kerja, status, '') IN ('Cuti','Dinas Luar','Dinas Dalam','Izin','Sakit','WFH','WFA') AND status_verif IN ('Menunggu','Ditolak'))");
 if ($q_abs_all) {
@@ -289,22 +281,23 @@ foreach ($pegawai_list as $pid => $p) {
     $p_detik_kerja = 0; $p_detik_telat = 0; $p_detik_pc = 0;
     $p_pot_apel_au = 0.0; $p_absen_apel = 0; $p_absen_upacara = 0;
     $p_sum_persen_p2 = 0.0; $p_cnt_bln_p2 = 0;
+    $p_hk_tot_peg = 0;
 
     foreach ($bulan_loop as $bln_k) {
-        $hk_b = $hari_kerja_per_bulan[$bln_k];
         $rows_b = $absensi_per_peg_bln[$pid][$bln_k] ?? [];
 
         $b_h = 0; $b_csi = 0; $b_telat = 0; $b_pc = 0;
+        $tgl_valid_st = [];
         foreach ($rows_b as $a) {
             $st = getStatusKehadiranStat($a);
             $p_detik_kerja += hitungDetikKerjaStat($a);
             $sudah_presensi_st = (!empty($a['jam_masuk']) || !empty($a['jam_keluar']) || !empty($a['jam_pulang']));
 
-            if ($st === 'WFO') { $p_wfo++; $b_h++; }
-            elseif (($st === 'WFH' || $st === 'WFA') && $sudah_presensi_st) { $p_wfh++; $b_h++; }
-            elseif ($st === 'Dinas Luar') { $p_dl++; $b_h++; }
-            elseif ($st === 'Dinas Dalam') { $p_dd++; $b_h++; }
-            elseif (in_array($st, ['Cuti', 'Sakit', 'Izin'])) { $p_csi++; $b_csi++; }
+            if ($st === 'WFO') { $p_wfo++; $b_h++; $tgl_valid_st[$a['tanggal']] = true; }
+            elseif (($st === 'WFH' || $st === 'WFA') && $sudah_presensi_st) { $p_wfh++; $b_h++; $tgl_valid_st[$a['tanggal']] = true; }
+            elseif ($st === 'Dinas Luar') { $p_dl++; $b_h++; $tgl_valid_st[$a['tanggal']] = true; }
+            elseif ($st === 'Dinas Dalam') { $p_dd++; $b_h++; $tgl_valid_st[$a['tanggal']] = true; }
+            elseif (in_array($st, ['Cuti', 'Sakit', 'Izin'])) { $p_csi++; $b_csi++; $tgl_valid_st[$a['tanggal']] = true; }
 
             if ($st === 'WFO' || (in_array($st, ['WFH', 'WFA']) && $sudah_presensi_st)) {
                 $hari_n = date('N', strtotime($a['tanggal']));
@@ -338,7 +331,19 @@ foreach ($pegawai_list as $pid => $p) {
             }
         }
 
-        $b_tk = $is_tubel ? 0 : max(0, $hk_b - ($b_h + $b_csi));
+        $ym_st_b = sprintf('%04d-%02d', $tahun_pilih, (int)$bln_k);
+        if ($ym_st_b > substr($today_str, 0, 7)) {
+            $hk_b = 0;
+            $b_tk = 0;
+        } else {
+            $batas_st_b = ($ym_st_b === substr($today_str, 0, 7))
+                ? $today_str
+                : sprintf('%04d-%02d-%02d', $tahun_pilih, (int)$bln_k, cal_days_in_month(CAL_GREGORIAN, (int)$bln_k, $tahun_pilih));
+            $res_hk_st = hitungHariWajibDanTkPegawai($tahun_pilih, (int)$bln_k, $batas_st_b, $p['tipe_kerja'] ?? 'Reguler', (int)$pid, $map_libur_tahun, $map_libur_shift_stat, $map_jadwal_shift_stat, $tgl_valid_st);
+            $hk_b = $res_hk_st['hari_wajib'];
+            $b_tk = $is_tubel ? 0 : $res_hk_st['tk'];
+        }
+        $p_hk_tot_peg += $hk_b;
         $p_tk += $b_tk;
         $p_detik_telat += $b_telat;
         $p_detik_pc    += $b_pc;
@@ -368,7 +373,7 @@ foreach ($pegawai_list as $pid => $p) {
         }
     }
 
-    $p_std_detik_tot = $total_hari_kerja_periode * $detik_per_hari_std;
+    $p_std_detik_tot = $p_hk_tot_peg * $detik_per_hari_std;
     $p_kurang_tot    = $is_tubel ? 0 : ($p_detik_telat + $p_detik_pc + ($p_tk * $detik_per_hari_std));
     $p_hadir_detik   = max(0, $p_std_detik_tot - $p_kurang_tot);
     $p_persen_hadir  = ($p_std_detik_tot > 0) ? ($p_hadir_detik / $p_std_detik_tot) * 100 : 100;

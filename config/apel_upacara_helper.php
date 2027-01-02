@@ -142,7 +142,7 @@ function cariJadwalByTokenQr($koneksi, string $token_input, string $tanggal_prio
  * Evaluasi status kehadiran 1 jadwal apel/upacara untuk 1 pegawai secara seragam
  * di Admin Rekap Apel & Upacara, Admin Remunerasi, dan Portal Pegawai.
  */
-function evaluasiKehadiranApelUpacara($jadwal, $ov_row, $ab_row, $metode_global = 'Web & Finger', $is_tubel = false, $tanggal_sekarang = null, $is_libur_shift = false) {
+function evaluasiKehadiranApelUpacara($jadwal, $ov_row, $ab_row, $metode_global = 'Web & Finger', $is_tubel = false, $tanggal_sekarang = null, $is_libur_shift = false, $jam_masuk_shift_hari = null) {
     $tgl        = $jadwal['tanggal'];
     $batas      = !empty($jadwal['batas_jam_finger']) ? $jadwal['batas_jam_finger'] : '08:15:00';
     $mode       = getMetodeJadwalEfektif($jadwal, $metode_global);
@@ -252,6 +252,22 @@ function evaluasiKehadiranApelUpacara($jadwal, $ov_row, $ab_row, $metode_global 
         }
     }
 
+    // Jika pegawai terjadwal Shift Siang / Malam (jam masuk shift > batas jam apel/upacara), otomatis bebas potongan (0%)
+    if ($jam_masuk_shift_hari !== null && $jam_masuk_shift_hari !== '' && strtotime($jam_masuk_shift_hari) > strtotime($batas)) {
+        $jm_lbl_sh = substr($jam_masuk_shift_hari, 0, 5);
+        return [
+            'teks'         => 'SHIFT ' . $jm_lbl_sh,
+            'status_label' => 'Bebas Apel (Shift ' . $jm_lbl_sh . ')',
+            'is_potong'    => false,
+            'override'     => $ov_status,
+            'mode'         => $mode,
+            'sumber'       => 'Shift',
+            'file_dukung'  => $ov_file,
+            'status_verif' => $ov_verif,
+            'jam_absen_web'=> $ov_jam_web
+        ];
+    }
+
     // Jika tanggal jadwal belum terjadi (misal dijadwalkan 2 hari atau 1 minggu sebelumnya), tampilkan Terjadwal & bebas potongan (0%) di Admin maupun Pegawai
     $tgl_acuan_au = ($tanggal_sekarang !== null && $tanggal_sekarang !== '') ? $tanggal_sekarang : date('Y-m-d');
     if ($tgl > $tgl_acuan_au) {
@@ -352,7 +368,7 @@ function sinkronApelPegawaiKeRemunerasi($koneksi, int $id_pegawai, string $perio
         while ($rj = mysqli_fetch_assoc($q_j)) $jad_list[] = $rj;
     }
 
-    $ov_map = []; $ab_map = []; $ls_map = [];
+    $ov_map = []; $ab_map = []; $ls_map = []; $jm_sh_map = [];
     if (!empty($jad_list)) {
         $ids_j = implode(',', array_column($jad_list, 'id_jadwal'));
         $q_ov = @mysqli_query($koneksi, "SELECT * FROM log_apel_upacara_pegawai WHERE id_pegawai='$id_pegawai' AND id_jadwal IN ($ids_j)");
@@ -362,8 +378,21 @@ function sinkronApelPegawaiKeRemunerasi($koneksi, int $id_pegawai, string $perio
         $q_ab = @mysqli_query($koneksi, "SELECT * FROM absensi WHERE id_pegawai='$id_pegawai' AND tanggal IN ($tgl_in)");
         if ($q_ab) { while ($rab = mysqli_fetch_assoc($q_ab)) $ab_map[$rab['tanggal']] = $rab; }
 
-        $q_ls1 = @mysqli_query($koneksi, "SELECT tanggal FROM jadwal_shift_pegawai WHERE id_pegawai='$id_pegawai' AND is_libur=1 AND tanggal IN ($tgl_in)");
-        if ($q_ls1) { while ($rls1 = mysqli_fetch_assoc($q_ls1)) $ls_map[$rls1['tanggal']] = true; }
+        $q_ls1 = @mysqli_query($koneksi, "SELECT jsp.tanggal, jsp.is_libur, jk.jam_masuk_sen_kam, jk.jam_masuk_jumat
+                                          FROM jadwal_shift_pegawai jsp
+                                          LEFT JOIN jam_kerja jk ON jsp.id_jam = jk.id_jam
+                                          WHERE jsp.id_pegawai='$id_pegawai' AND jsp.tanggal IN ($tgl_in)");
+        if ($q_ls1) {
+            while ($rls1 = mysqli_fetch_assoc($q_ls1)) {
+                if ((int)$rls1['is_libur'] === 1) {
+                    $ls_map[$rls1['tanggal']] = true;
+                } else {
+                    $is_j_au = ((int)date('N', strtotime($rls1['tanggal'])) === 5);
+                    $jm_au_s = ($is_j_au && !empty($rls1['jam_masuk_jumat'])) ? $rls1['jam_masuk_jumat'] : ($rls1['jam_masuk_sen_kam'] ?? '');
+                    if (!empty($jm_au_s)) $jm_sh_map[$rls1['tanggal']] = $jm_au_s;
+                }
+            }
+        }
         $q_ls2 = @mysqli_query($koneksi, "SELECT tanggal FROM jadwal_libur_shift WHERE id_pegawai='$id_pegawai' AND tanggal IN ($tgl_in)");
         if ($q_ls2) { while ($rls2 = mysqli_fetch_assoc($q_ls2)) $ls_map[$rls2['tanggal']] = true; }
     }
@@ -371,7 +400,8 @@ function sinkronApelPegawaiKeRemunerasi($koneksi, int $id_pegawai, string $perio
     $absen_apel = 0; $absen_upacara = 0;
     foreach ($jad_list as $j) {
         $id_j = (int)$j['id_jadwal'];
-        $eval = evaluasiKehadiranApelUpacara($j, $ov_map[$id_j] ?? null, $ab_map[$j['tanggal']] ?? null, $metode_global, $is_tubel, null, isset($ls_map[$j['tanggal']]));
+        $tgl_ji = $j['tanggal'];
+        $eval = evaluasiKehadiranApelUpacara($j, $ov_map[$id_j] ?? null, $ab_map[$tgl_ji] ?? null, $metode_global, $is_tubel, null, isset($ls_map[$tgl_ji]), $jm_sh_map[$tgl_ji] ?? null);
         if ($eval['is_potong']) {
             if (($j['jenis'] ?? '') === 'Upacara') $absen_upacara++;
             else $absen_apel++;

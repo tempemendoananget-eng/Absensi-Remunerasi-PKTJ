@@ -259,10 +259,22 @@ if (isset($_POST['aksi_massal']) && !empty($_POST['pilih_pegawai']) && is_array(
     }
 }
 
+include_once '../config/apel_upacara_helper.php';
+
 function sinkronStatusWaktuAbsensiShift($koneksi, int $id_peg, string $tgl_esc, int $id_jam, bool $has_col_id_jam): void {
-    if ($id_peg <= 0 || $id_jam <= 0) return;
-    $q_jk_s = @mysqli_query($koneksi, "SELECT * FROM jam_kerja WHERE id_jam='$id_jam' LIMIT 1");
-    $r_jk_s = ($q_jk_s && mysqli_num_rows($q_jk_s) > 0) ? mysqli_fetch_assoc($q_jk_s) : null;
+    if ($id_peg <= 0) return;
+    if ($id_jam > 0) {
+        $q_jk_s = @mysqli_query($koneksi, "SELECT * FROM jam_kerja WHERE id_jam='$id_jam' LIMIT 1");
+        $r_jk_s = ($q_jk_s && mysqli_num_rows($q_jk_s) > 0) ? mysqli_fetch_assoc($q_jk_s) : null;
+    } else {
+        $kat_def = 'Normal';
+        $q_rm_mj = @mysqli_query($koneksi, "SELECT mode_ramadhan FROM pengaturan WHERE id=1 LIMIT 1");
+        if ($q_rm_mj && ($r_rm_mj = mysqli_fetch_assoc($q_rm_mj)) && (int)($r_rm_mj['mode_ramadhan'] ?? 0) === 1) {
+            $kat_def = 'Ramadhan';
+        }
+        $q_jk_s = @mysqli_query($koneksi, "SELECT * FROM jam_kerja WHERE kategori='$kat_def' ORDER BY id_jam ASC LIMIT 1");
+        $r_jk_s = ($q_jk_s && mysqli_num_rows($q_jk_s) > 0) ? mysqli_fetch_assoc($q_jk_s) : null;
+    }
     if (!$r_jk_s) return;
 
     $q_ab_s = @mysqli_query($koneksi, "SELECT id_absensi, jam_masuk, status_kerja FROM absensi WHERE id_pegawai='$id_peg' AND tanggal='$tgl_esc' LIMIT 1");
@@ -271,7 +283,7 @@ function sinkronStatusWaktuAbsensiShift($koneksi, int $id_peg, string $tgl_esc, 
 
     $upd_s = [];
     if ($has_col_id_jam) {
-        $upd_s[] = "id_jam='$id_jam'";
+        $upd_s[] = ($id_jam > 0) ? "id_jam='$id_jam'" : "id_jam=NULL";
     }
     if (!empty($r_ab_s['jam_masuk']) && strtoupper(trim((string)($r_ab_s['status_kerja'] ?? 'WFO'))) === 'WFO') {
         $is_jum = (date('D', strtotime($tgl_esc)) === 'Fri');
@@ -292,6 +304,7 @@ function simpanSatuSelJadwal($koneksi, int $id_peg, string $tgl, string $val, bo
     if ($val === '') {
         mysqli_query($koneksi, "DELETE FROM jadwal_shift_pegawai WHERE id_pegawai='$id_peg' AND tanggal='$tgl_esc'");
         mysqli_query($koneksi, "DELETE FROM jadwal_libur_shift WHERE id_pegawai='$id_peg' AND tanggal='$tgl_esc'");
+        sinkronStatusWaktuAbsensiShift($koneksi, $id_peg, $tgl_esc, 0, $has_col_id_jam);
         return false;
     } elseif ($val === 'LIBUR') {
         mysqli_query($koneksi, "INSERT INTO jadwal_shift_pegawai (id_pegawai, tanggal, id_jam, is_libur) 
@@ -346,6 +359,8 @@ if (isset($_POST['ajax_autosave_jadwal'])) {
     if ($ada_plot_shift) {
         mysqli_query($koneksi, "UPDATE pegawai SET tipe_kerja='Shift' WHERE id_pegawai='$id_peg'");
     }
+    $set_au_mj = getPengaturanApelUpacara($koneksi);
+    sinkronApelPegawaiKeRemunerasi($koneksi, $id_peg, $bulan_pilih, $set_au_mj['metode_absen']);
     echo json_encode(['ok' => true, 'waktu' => date('H:i:s')]);
     exit;
 }
@@ -353,6 +368,7 @@ if (isset($_POST['ajax_autosave_jadwal'])) {
 // Proses Simpan Jadwal 1 Bulan Penuh (Per Pegawai & Per Tanggal) + Sinkron ke Data Pegawai & Absensi
 if (isset($_POST['simpan_jadwal_bulanan'])) {
     $jadwal_post = $_POST['jadwal'] ?? [];
+    $set_au_mj_b = getPengaturanApelUpacara($koneksi);
     foreach ($jadwal_post as $id_peg => $hari_arr) {
         $id_peg = (int) $id_peg;
         if (!$bolehKelolaPegawaiUnit($id_peg)) continue;
@@ -368,6 +384,7 @@ if (isset($_POST['simpan_jadwal_bulanan'])) {
         if ($ada_plot_shift) {
             mysqli_query($koneksi, "UPDATE pegawai SET tipe_kerja='Shift' WHERE id_pegawai='$id_peg'");
         }
+        sinkronApelPegawaiKeRemunerasi($koneksi, $id_peg, $bulan_pilih, $set_au_mj_b['metode_absen']);
     }
     header("Location: {$redirectBase}&msg=saved");
     exit;
@@ -484,8 +501,11 @@ if (isset($_GET['aksi_tukar']) && isset($_GET['id_tukar'])) {
             }
 
             mysqli_query($koneksi, "UPDATE pengajuan_tukar_shift SET status='Disetujui' WHERE id_tukar='$id_tukar'");
+            $set_au_tk_mj = getPengaturanApelUpacara($koneksi);
+            $per_tk_mj    = substr($dt['tanggal_tukar'], 0, 7);
             foreach (array_unique([$p1, $p2]) as $idp_mj) {
                 if ($idp_mj > 0) {
+                    sinkronApelPegawaiKeRemunerasi($koneksi, $idp_mj, $per_tk_mj, $set_au_tk_mj['metode_absen']);
                     tambahNotifJikaBelumAda($koneksi, $idp_mj, "tukar_{$id_tukar}_Disetujui", "Tukar Shift Disetujui ✓", "Pengajuan tukar shift tanggal {$tgl_f_mj} telah disetujui Admin. Jadwal shift Anda otomatis diperbarui.", 'success', 'tukar_shift.php');
                 }
             }

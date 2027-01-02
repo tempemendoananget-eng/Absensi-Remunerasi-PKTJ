@@ -635,8 +635,10 @@ if ($q_sg_adm) {
     }
 }
 
-$absensi_tgl_map = [];
+include_once '../config/jadwal_shift_helper.php';
+$absensi_tgl_map    = [];
 $libur_shift_au_map = [];
+$kerja_shift_au_map = [];
 if (!empty($jadwal_list)) {
     $tgl_in = "'" . implode("','", array_unique(array_column($jadwal_list, 'tanggal'))) . "'";
     $q_ab = mysqli_query($koneksi, "SELECT * FROM absensi WHERE tanggal IN ($tgl_in)");
@@ -645,13 +647,12 @@ if (!empty($jadwal_list)) {
             $absensi_tgl_map[$rab['tanggal']][(int)$rab['id_pegawai']] = $rab;
         }
     }
-    $q_ls1 = @mysqli_query($koneksi, "SELECT id_pegawai, tanggal FROM jadwal_shift_pegawai WHERE is_libur=1 AND tanggal IN ($tgl_in)");
-    if ($q_ls1) {
-        while ($rls1 = mysqli_fetch_assoc($q_ls1)) $libur_shift_au_map[$rls1['tanggal']][(int)$rls1['id_pegawai']] = true;
-    }
-    $q_ls2 = @mysqli_query($koneksi, "SELECT id_pegawai, tanggal FROM jadwal_libur_shift WHERE tanggal IN ($tgl_in)");
-    if ($q_ls2) {
-        while ($rls2 = mysqli_fetch_assoc($q_ls2)) $libur_shift_au_map[$rls2['tanggal']][(int)$rls2['id_pegawai']] = true;
+    $peta_sh_au         = muatPetaJadwalShift($koneksi, "tanggal IN ($tgl_in)");
+    $kerja_shift_au_map = $peta_sh_au['kerja'];
+    foreach ($peta_sh_au['libur'] as $pid_ls => $tgl_arr_ls) {
+        foreach ($tgl_arr_ls as $t_ls => $_v) {
+            $libur_shift_au_map[$t_ls][$pid_ls] = true;
+        }
     }
 }
 
@@ -677,10 +678,11 @@ foreach ($pegawai_list as $p) {
         $tgl   = $j['tanggal'];
         $jenis = $j['jenis'];
 
-        $ov_data = $override_map[$id_j][$id_p] ?? null;
-        $ab      = $absensi_tgl_map[$tgl][$id_p] ?? null;
-        $is_lsh  = isset($libur_shift_au_map[$tgl][$id_p]);
-        $eval    = evaluasiKehadiranApelUpacara($j, $ov_data, $ab, $metode_global, $is_tubel, null, $is_lsh);
+        $ov_data  = $override_map[$id_j][$id_p] ?? null;
+        $ab       = $absensi_tgl_map[$tgl][$id_p] ?? null;
+        $is_lsh   = isset($libur_shift_au_map[$tgl][$id_p]);
+        $jm_sh_au = ambilJamMasukShiftTanggal($kerja_shift_au_map, $id_p, $tgl);
+        $eval     = evaluasiKehadiranApelUpacara($j, $ov_data, $ab, $metode_global, $is_tubel, null, $is_lsh, $jm_sh_au);
 
         $tampil_teks = $eval['teks'];
         $is_potong   = $eval['is_potong'];

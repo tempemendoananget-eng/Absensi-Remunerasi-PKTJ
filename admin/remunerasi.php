@@ -586,18 +586,10 @@ if ($q_wfa_rem && mysqli_num_rows($q_wfa_rem) > 0) {
     $jk_wfa_rem = mysqli_fetch_assoc($q_wfa_rem);
 }
 
-$map_jadwal_shift_rem = [];
-$q_jsp_rem = @mysqli_query($koneksi, "SELECT jsp.id_pegawai, jsp.tanggal, jsp.is_libur, jk.*
-                                      FROM jadwal_shift_pegawai jsp
-                                      LEFT JOIN jam_kerja jk ON jsp.id_jam = jk.id_jam
-                                      WHERE jsp.tanggal LIKE '$periode_esc%'");
-if ($q_jsp_rem) {
-    while ($rjsp_r = mysqli_fetch_assoc($q_jsp_rem)) {
-        if ((int)$rjsp_r['is_libur'] === 0 && !empty($rjsp_r['jam_masuk_sen_kam'])) {
-            $map_jadwal_shift_rem[(int)$rjsp_r['id_pegawai']][$rjsp_r['tanggal']] = $rjsp_r;
-        }
-    }
-}
+include_once '../config/jadwal_shift_helper.php';
+$peta_sh_rem          = muatPetaJadwalShift($koneksi, "tanggal LIKE '$periode_esc%'");
+$map_jadwal_shift_rem = $peta_sh_rem['kerja'];
+$map_libur_shift_rem  = $peta_sh_rem['libur'];
 
 $map_hl_blu = [];
 $q_hl_blu = @mysqli_query($koneksi, "SELECT tanggal FROM hari_libur WHERE tanggal LIKE '$periode_esc%'");
@@ -665,6 +657,7 @@ if ($is_period_archived) {
             $q_abs = mysqli_query($koneksi, "SELECT * FROM absensi WHERE id_pegawai='$id_p' AND tanggal LIKE '$periode_esc%' AND tanggal <= '$batas_tgl_hitung' AND NOT (COALESCE(status_kerja, status, '') IN ('Cuti','Dinas Luar','Dinas Dalam','Izin','Sakit','WFH','WFA') AND status_verif IN ('Menunggu','Ditolak'))");
             $wfo = 0; $wfh = 0; $dd = 0; $dl = 0; $cuti = 0; $sakit = 0;
             $detik_telat_pc = 0;
+            $tgl_valid_rem  = [];
 
             if ($q_abs) {
                 while ($a = mysqli_fetch_assoc($q_abs)) {
@@ -687,14 +680,14 @@ if ($is_period_archived) {
                         $tol_rem_d = $tol_std_rem;
                     }
 
-                    if ($st == 'WFO' or $st == 'Hadir') $wfo++;
+                    if ($st == 'WFO' or $st == 'Hadir') { $wfo++; $tgl_valid_rem[$a['tanggal']] = true; }
                     elseif ($st == 'WFH' or $st == 'WFA') {
-                        if (!empty($a['jam_masuk'])) $wfh++;
+                        if (!empty($a['jam_masuk'])) { $wfh++; $tgl_valid_rem[$a['tanggal']] = true; }
                     }
-                    elseif ($st == 'Dinas Dalam') $dd++;
-                    elseif ($st == 'Dinas Luar') $dl++;
-                    elseif ($st == 'Cuti' or $st == 'Izin') $cuti++;
-                    elseif ($st == 'Sakit') $sakit++;
+                    elseif ($st == 'Dinas Dalam') { $dd++; $tgl_valid_rem[$a['tanggal']] = true; }
+                    elseif ($st == 'Dinas Luar') { $dl++; $tgl_valid_rem[$a['tanggal']] = true; }
+                    elseif ($st == 'Cuti' or $st == 'Izin') { $cuti++; $tgl_valid_rem[$a['tanggal']] = true; }
+                    elseif ($st == 'Sakit') { $sakit++; $tgl_valid_rem[$a['tanggal']] = true; }
 
                     if ($st == 'WFO' or $st == 'Hadir' or (in_array($st, ['WFH', 'WFA']) && !empty($a['jam_masuk']))) {
                         $batas_m_rem = strtotime($jm_target) + $tol_rem_d;
@@ -710,8 +703,9 @@ if ($is_period_archived) {
                 }
             }
 
-            $h_total = $wfo + $wfh + $dd + $dl;
-            $tk = $is_tubel ? 0 : max(0, $hari_kerja_standar - ($h_total + $cuti + $sakit));
+            $res_hk_rem = hitungHariWajibDanTkPegawai($tahun_num, $bulan_num, $batas_tgl_hitung, $p['tipe_kerja'] ?? 'Reguler', $id_p, $map_hl_blu, $map_libur_shift_rem, $map_jadwal_shift_rem, $tgl_valid_rem);
+            $h_total    = $wfo + $wfh + $dd + $dl;
+            $tk         = $is_tubel ? 0 : $res_hk_rem['tk'];
 
             $jam_terlambat = ($is_tubel || $detik_telat_pc < 3600) ? 0 : (int)floor($detik_telat_pc / 3600);
             $pot_terlambat = $is_tubel ? 0.00 : round(($jam_terlambat * $trf_telat) + ($tk * $trf_tk), 2);
@@ -732,8 +726,9 @@ if ($is_period_archived) {
                         $bts_j = $j_au['batas_jam_finger'] ?: '08:15:00';
                         $ov_row_rem = $override_au_map[$id_j][$id_p] ?? null;
                         $ab_j       = $absensi_au_map[$tgl_j][$id_p] ?? null;
-                        $is_lsh_rem = isset($libur_shift_rem_map[$tgl_j][$id_p]);
-                        $eval_rem   = evaluasiKehadiranApelUpacara($j_au, $ov_row_rem, $ab_j, $metode_global_rem, $is_tubel, null, $is_lsh_rem);
+                        $is_lsh_rem = isset($libur_shift_rem_map[$tgl_j][$id_p]) || isset($map_libur_shift_rem[$id_p][$tgl_j]);
+                        $jm_sh_rem  = ambilJamMasukShiftTanggal($map_jadwal_shift_rem, $id_p, $tgl_j);
+                        $eval_rem   = evaluasiKehadiranApelUpacara($j_au, $ov_row_rem, $ab_j, $metode_global_rem, $is_tubel, null, $is_lsh_rem, $jm_sh_rem);
                         $is_potong_au = $eval_rem['is_potong'];
 
                         if ($is_potong_au) {

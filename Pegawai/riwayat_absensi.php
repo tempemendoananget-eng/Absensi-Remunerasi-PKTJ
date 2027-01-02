@@ -114,6 +114,10 @@ if ($q_wfa_riw && mysqli_num_rows($q_wfa_riw) > 0) {
     $jk_wfa_riw = mysqli_fetch_assoc($q_wfa_riw);
 }
 
+include_once '../config/jadwal_shift_helper.php';
+$periode_sh_init = sprintf('%04d-%02d', (int)$tahun, (int)$bulan);
+$peta_sh_riw     = muatPetaJadwalShift($koneksi, "tanggal LIKE '$periode_sh_init%'", (int)$id_pegawai);
+
 // Ambil plotting jadwal shift pegawai pada bulan & tahun terpilih (jika tipe kerja = Shift)
 $shift_by_tgl = [];
 $q_shf = mysqli_query($koneksi, "SELECT jk.*, jsp.*
@@ -127,6 +131,11 @@ if ($q_shf) {
         $shift_by_tgl[$rs['tanggal']] = $rs;
     }
 }
+foreach (($peta_sh_riw['libur'][(int)$id_pegawai] ?? []) as $tgl_lb_only => $_v) {
+    if (!isset($shift_by_tgl[$tgl_lb_only])) {
+        $shift_by_tgl[$tgl_lb_only] = ['tanggal' => $tgl_lb_only, 'is_libur' => 1];
+    }
+}
 
 // 1. Ambil seluruh record absensi bulan terpilih, diindeks berdasarkan tanggal (Y-m-d)
 $q_abs = mysqli_query($koneksi, "SELECT a.* $sel_jk 
@@ -138,6 +147,7 @@ $q_abs = mysqli_query($koneksi, "SELECT a.* $sel_jk
                                    AND NOT (COALESCE(a.status_kerja, a.status, '') IN ('Cuti','Dinas Luar','Dinas Dalam','Izin','Sakit','WFH','WFA') AND a.status_verif IN ('Menunggu','Ditolak'))");
 
 $absensi_by_tgl = [];
+$tgl_valid_riw  = [];
 $stat = [
     'hadir' => 0, 'tepat' => 0, 'telat' => 0, 'hari_pc' => 0, 'izin_sakit' => 0,
     'wfo' => 0, 'wfh' => 0, 'wfa' => 0, 'dd' => 0, 'dl' => 0, 'cuti' => 0, 'sakit' => 0, 'izin' => 0,
@@ -158,31 +168,39 @@ if ($q_abs) {
         if ($st === 'wfo' or $st === 'hadir') {
             $stat['wfo']++;
             $stat['hadir']++;
+            $tgl_valid_riw[$r['tanggal']] = true;
         } elseif ($st === 'wfh') {
             if ($sudah_presensi_wfa) {
                 $stat['wfh']++;
                 $stat['hadir']++;
+                $tgl_valid_riw[$r['tanggal']] = true;
             }
         } elseif ($st === 'wfa') {
             if ($sudah_presensi_wfa) {
                 $stat['wfa']++;
                 $stat['hadir']++;
+                $tgl_valid_riw[$r['tanggal']] = true;
             }
         } elseif ($st === 'dinas dalam') {
             $stat['dd']++;
             $stat['hadir']++;
+            $tgl_valid_riw[$r['tanggal']] = true;
         } elseif ($st === 'dinas luar') {
             $stat['dl']++;
             $stat['hadir']++;
+            $tgl_valid_riw[$r['tanggal']] = true;
         } elseif ($st === 'cuti') {
             $stat['cuti']++;
             $stat['izin_sakit']++;
+            $tgl_valid_riw[$r['tanggal']] = true;
         } elseif ($st === 'sakit') {
             $stat['sakit']++;
             $stat['izin_sakit']++;
+            $tgl_valid_riw[$r['tanggal']] = true;
         } elseif ($st === 'izin') {
             $stat['izin']++;
             $stat['izin_sakit']++;
+            $tgl_valid_riw[$r['tanggal']] = true;
         }
 
         if (in_array($st, ['dinas luar', 'dinas dalam'])) {
@@ -401,8 +419,19 @@ for ($d = 1; $d <= $jumlah_hari; $d++) {
                     }
                 }
             } else {
-                $jadwal_txt = 'Belum Diplot';
-                $status_txt = ($tgl_str > $hari_ini) ? 'Belum Berlangsung' : (($tgl_str === $hari_ini) ? 'Belum Absen' : 'Tidak Hadir / Alpa');
+                if (isset($libur_nasional[$tgl_str])) {
+                    $jadwal_txt = 'Libur Nasional';
+                    $status_txt = 'Libur Nasional';
+                    $ket_auto   = $libur_nasional[$tgl_str];
+                    $is_libur   = true;
+                } elseif (in_array($day_eng, ['Sat', 'Sun'])) {
+                    $jadwal_txt = 'Akhir Pekan';
+                    $status_txt = 'Libur';
+                    $is_libur   = true;
+                } else {
+                    $jadwal_txt = 'Belum Diplot';
+                    $status_txt = ($tgl_str > $hari_ini) ? 'Belum Berlangsung' : (($tgl_str === $hari_ini) ? 'Belum Absen' : 'Tidak Hadir / Alpa');
+                }
             }
         } else {
             if (isset($libur_nasional[$tgl_str])) {
@@ -451,17 +480,11 @@ $nama_bulan = [
     '09' => 'September', '10' => 'Oktober', '11' => 'November', '12' => 'Desember'
 ];
 
-// Hitung metrik Rekap Kehadiran BLU untuk pegawai pada bulan terpilih (dikurangi Tanggal Merah)
-$hari_kerja_std_bln = 0;
+// Hitung metrik Rekap Kehadiran BLU untuk pegawai pada bulan terpilih (sesuai jadwal shift / hari libur)
 $periode_riw_ym     = sprintf('%04d-%02d', $tahun, (int)$bulan);
 $batas_tgl_riw      = ($periode_riw_ym === date('Y-m')) ? date('Y-m-d') : sprintf('%04d-%02d-%02d', $tahun, (int)$bulan, $jumlah_hari);
-for ($d_s = 1; $d_s <= $jumlah_hari; $d_s++) {
-    $tgl_s = sprintf('%04d-%02d-%02d', $tahun, (int)$bulan, $d_s);
-    if ($tgl_s > $batas_tgl_riw) break;
-    if ((int)date('N', strtotime($tgl_s)) <= 5 and !isset($libur_nasional[$tgl_s])) {
-        $hari_kerja_std_bln++;
-    }
-}
+$res_hk_riw         = hitungHariWajibDanTkPegawai((int)$tahun, (int)$bulan, $batas_tgl_riw, $tipe_kerja, (int)$id_pegawai, $libur_nasional, $peta_sh_riw['libur'], $peta_sh_riw['kerja'], $tgl_valid_riw);
+$hari_kerja_std_bln = $res_hk_riw['hari_wajib'];
 // Ambil Detail Pegawai & Data Remunerasi (SKPK) untuk Rincian Pegawai
 $q_peg_det = mysqli_query($koneksi, "SELECT p.*, j.nama_jabatan, j.kelas_jabatan FROM pegawai p LEFT JOIN jabatan j ON p.id_jabatan = j.id_jabatan WHERE p.id_pegawai='$id_pegawai' LIMIT 1");
 $peg_det   = ($q_peg_det && mysqli_num_rows($q_peg_det) > 0) ? mysqli_fetch_assoc($q_peg_det) : [];
@@ -474,7 +497,7 @@ $nama_jab_riw  = $peg_det['nama_jabatan'] ?? '-';
 
 $detik_per_hari_riw  = ($kat_std_riw === 'Ramadhan') ? 23400 : 27000;
 $total_detik_std_bln = $hari_kerja_std_bln * $detik_per_hari_riw;
-$tk_bln              = $is_tubel_riw ? 0 : max(0, $hari_kerja_std_bln - ($stat['hadir'] + $stat['izin_sakit']));
+$tk_bln              = $is_tubel_riw ? 0 : $res_hk_riw['tk'];
 $total_detik_kurang  = $is_tubel_riw ? 0 : ($stat['detik_telat_pc'] + ($tk_bln * $detik_per_hari_riw));
 $detik_kehadiran_bln = max(0, $total_detik_std_bln - $total_detik_kurang);
 $persen_hadir_bln    = ($total_detik_std_bln > 0) ? ($detik_kehadiran_bln / $total_detik_std_bln) * 100 : 100;
@@ -537,9 +560,10 @@ if (!$rem_is_archived) {
             $tgl_jr = $jr['tanggal'];
             $q_ovr = @mysqli_query($koneksi, "SELECT * FROM log_apel_upacara_pegawai WHERE id_jadwal='$id_jr' AND id_pegawai='$id_pegawai' LIMIT 1");
             $ov_r  = ($q_ovr && mysqli_num_rows($q_ovr) > 0) ? mysqli_fetch_assoc($q_ovr) : null;
-            $ab_r  = $absensi_by_tgl[$tgl_jr] ?? null;
-            $lsh_r = isset($shift_by_tgl[$tgl_jr]) && ((int)($shift_by_tgl[$tgl_jr]['is_libur'] ?? 0) === 1);
-            $ev_r  = evaluasiKehadiranApelUpacara($jr, $ov_r, $ab_r, $set_au_riw['metode_absen'], $is_tubel_riw, null, $lsh_r);
+            $ab_r    = $absensi_by_tgl[$tgl_jr] ?? null;
+            $lsh_r   = isset($peta_sh_riw['libur'][(int)$id_pegawai][$tgl_jr]);
+            $jm_sh_r = ambilJamMasukShiftTanggal($peta_sh_riw['kerja'], (int)$id_pegawai, $tgl_jr);
+            $ev_r    = evaluasiKehadiranApelUpacara($jr, $ov_r, $ab_r, $set_au_riw['metode_absen'], $is_tubel_riw, null, $lsh_r, $jm_sh_r);
             if ($ev_r['is_potong']) {
                 if (($jr['jenis'] ?? '') === 'Upacara') $au_absen_upacara++;
                 else $au_absen_apel++;

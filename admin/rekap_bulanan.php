@@ -190,18 +190,10 @@ if ($q_hl_blu) {
     }
 }
 
-$map_jadwal_shift_blu = [];
-$q_jsp_blu = @mysqli_query($koneksi, "SELECT jsp.id_pegawai, jsp.tanggal, jsp.is_libur, jk.* 
-                                      FROM jadwal_shift_pegawai jsp 
-                                      LEFT JOIN jam_kerja jk ON jsp.id_jam = jk.id_jam 
-                                      WHERE jsp.tanggal LIKE '$bulan_safe%'");
-if ($q_jsp_blu) {
-    while ($rjsp_b = mysqli_fetch_assoc($q_jsp_blu)) {
-        if ((int)$rjsp_b['is_libur'] === 0 and !empty($rjsp_b['jam_masuk_sen_kam'])) {
-            $map_jadwal_shift_blu[$rjsp_b['id_pegawai']][$rjsp_b['tanggal']] = $rjsp_b;
-        }
-    }
-}
+include_once '../config/jadwal_shift_helper.php';
+$peta_sh_blu          = muatPetaJadwalShift($koneksi, "tanggal LIKE '$bulan_safe%'");
+$map_jadwal_shift_blu = $peta_sh_blu['kerja'];
+$map_libur_shift_blu  = $peta_sh_blu['libur'];
 
 $jumlah_hari_bulan  = cal_days_in_month(CAL_GREGORIAN, $bulan_num, $tahun_num);
 $batas_tgl_hitung_blu = ($bulan_input === date('Y-m')) ? date('Y-m-d') : sprintf('%04d-%02d-%02d', $tahun_num, $bulan_num, $jumlah_hari_bulan);
@@ -441,6 +433,7 @@ $q_pegawai = mysqli_query($koneksi, "SELECT p.*, j.nama_jabatan, j.kelas_jabatan
                                 $detik_telat_pc   = 0;
                                 $detik_telat_saja = 0;
                                 $detik_pc_saja    = 0;
+                                $tgl_valid_blu    = [];
 
                                 foreach (($absensi_by_peg[$idp] ?? []) as $a) {
                                         $st = getStatusKehadiranTerpadu($a);
@@ -467,16 +460,24 @@ $q_pegawai = mysqli_query($koneksi, "SELECT p.*, j.nama_jabatan, j.kelas_jabatan
 
                                         if ($st == 'WFO' or $st == 'Hadir') {
                                             $wfo++;
+                                            $tgl_valid_blu[$tgl_a] = true;
                                         } elseif ($st == 'WFH' or $st == 'WFA') {
-                                            if (!empty($a['jam_masuk'])) $wfh++;
+                                            if (!empty($a['jam_masuk'])) {
+                                                $wfh++;
+                                                $tgl_valid_blu[$tgl_a] = true;
+                                            }
                                         } elseif ($st == 'Dinas Dalam') {
                                             $dd++;
+                                            $tgl_valid_blu[$tgl_a] = true;
                                         } elseif ($st == 'Dinas Luar') {
                                             $dl++;
+                                            $tgl_valid_blu[$tgl_a] = true;
                                         } elseif ($st == 'Cuti' or $st == 'Izin') {
                                             $cuti++;
+                                            $tgl_valid_blu[$tgl_a] = true;
                                         } elseif ($st == 'Sakit') {
                                             $sakit++;
+                                            $tgl_valid_blu[$tgl_a] = true;
                                         }
 
                                         if ($st == 'WFO' or $st == 'Hadir' or (in_array($st, ['WFH', 'WFA']) && !empty($a['jam_masuk']))) {
@@ -500,15 +501,18 @@ $q_pegawai = mysqli_query($koneksi, "SELECT p.*, j.nama_jabatan, j.kelas_jabatan
                                         }
                                 }
 
-                                $h_total = $wfo + $wfh + $dd + $dl;
-                                $tk = $is_tubel ? 0 : max(0, $hari_kerja_standar - ($h_total + $cuti + $sakit));
+                                $res_hk_blu         = hitungHariWajibDanTkPegawai($tahun_num, $bulan_num, $batas_tgl_hitung_blu, $p['tipe_kerja'] ?? 'Reguler', (int)$idp, $map_hl_blu, $map_libur_shift_blu, $map_jadwal_shift_blu, $tgl_valid_blu);
+                                $hk_peg_blu         = $res_hk_blu['hari_wajib'];
+                                $dtk_std_peg_blu    = $hk_peg_blu * $detik_per_hari_std;
+                                $h_total            = $wfo + $wfh + $dd + $dl;
+                                $tk                 = $is_tubel ? 0 : $res_hk_blu['tk'];
 
                                 $total_detik_kurang = $is_tubel ? 0 : ($detik_telat_pc + ($tk * $detik_per_hari_std));
-                                $detik_kehadiran    = max(0, $total_detik_standar - $total_detik_kurang);
+                                $detik_kehadiran    = max(0, $dtk_std_peg_blu - $total_detik_kurang);
 
-                                $persen_kehadiran = ($total_detik_standar > 0)
-                                    ? ($detik_kehadiran / $total_detik_standar) * 100
-                                    : 0;
+                                $persen_kehadiran = ($dtk_std_peg_blu > 0)
+                                    ? ($detik_kehadiran / $dtk_std_peg_blu) * 100
+                                    : 100;
 
                                 // Rumus: 0,5% setiap genap 1 jam (60 menit) akumulasi terlambat/pulang cepat (setelah toleransi) + 4,5% setiap hari TK
                                 $jam_telat_pc_bulat = ($detik_telat_pc >= 3600) ? (int)floor($detik_telat_pc / 3600) : 0;
@@ -537,12 +541,12 @@ $q_pegawai = mysqli_query($koneksi, "SELECT p.*, j.nama_jabatan, j.kelas_jabatan
                                     <td class='sticky-col-no'>{$no}</td>
                                     <td class='sticky-col-nama text-kiri'><strong>" . htmlspecialchars($p['nama']) . "</strong><br><small>" . htmlspecialchars($p['nip']) . "</small></td>
                                     <td><strong>{$kelas_jab}</strong></td>
-                                    <td>" . formatDurasiDetik($total_detik_standar) . "</td>
+                                    <td>" . formatDurasiDetik($dtk_std_peg_blu) . "</td>
                                     <td>" . formatDurasiDetik($detik_telat_pc) . " ({$jam_telat_pc_bulat} jam)<br><small>Telat: {$mnt_telat_blu}m | PC: {$mnt_pc_blu}m</small></td>
                                     <td class='{$cls_p2}'>" . number_format($persen_p2, 2, ',', '.') . "%</td>
                                     <td>" . formatDurasiDetik($detik_kehadiran) . "</td>
                                     <td class='{$cls_persen}'>" . number_format($persen_kehadiran, 2, ',', '.') . "%</td>
-                                    <td>{$hari_kerja_standar}</td>
+                                    <td>{$hk_peg_blu}</td>
                                     <td>{$wfo}</td>
                                     <td>{$wfh}</td>
                                     <td>{$dd}</td>

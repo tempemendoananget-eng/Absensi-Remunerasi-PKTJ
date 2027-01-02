@@ -353,16 +353,10 @@ if (empty($jadwal_sanggah_opts)) {
     }
 }
 
-// Cek jadwal Libur Shift pegawai pada tanggal-tanggal tersebut
-$map_libur_shift_pgw = [];
-$q_ls1 = @mysqli_query($koneksi, "SELECT tanggal FROM jadwal_shift_pegawai WHERE id_pegawai='$id_pegawai' AND is_libur=1 AND tanggal LIKE '$periode_esc%'");
-if ($q_ls1) {
-    while ($rls1 = mysqli_fetch_assoc($q_ls1)) $map_libur_shift_pgw[$rls1['tanggal']] = true;
-}
-$q_ls2 = @mysqli_query($koneksi, "SELECT tanggal FROM jadwal_libur_shift WHERE id_pegawai='$id_pegawai' AND tanggal LIKE '$periode_esc%'");
-if ($q_ls2) {
-    while ($rls2 = mysqli_fetch_assoc($q_ls2)) $map_libur_shift_pgw[$rls2['tanggal']] = true;
-}
+// Cek jadwal Libur Shift & jam masuk shift pegawai pada tanggal-tanggal tersebut
+include_once '../config/jadwal_shift_helper.php';
+$peta_sh_ap          = muatPetaJadwalShift($koneksi, "tanggal LIKE '$periode_esc%'", (int)$id_pegawai);
+$map_libur_shift_pgw = $peta_sh_ap['libur'][(int)$id_pegawai] ?? [];
 
 // Ambil Log Pegawai & Data Absensi pada tanggal-tanggal jadwal
 $log_map = [];
@@ -395,8 +389,9 @@ foreach ($jadwal_list as $j) {
     $id_j   = (int)$j['id_jadwal'];
     $ov_row = $log_map[$id_j] ?? null;
     $ab_row = $absensi_map[$j['tanggal']] ?? null;
-    $is_lsh = isset($map_libur_shift_pgw[$j['tanggal']]);
-    $eval   = evaluasiKehadiranApelUpacara($j, $ov_row, $ab_row, $metode_global, $is_tubel, $tanggal_hari_ini, $is_lsh);
+    $is_lsh   = isset($map_libur_shift_pgw[$j['tanggal']]);
+    $jm_sh_ap = ambilJamMasukShiftTanggal($peta_sh_ap['kerja'], (int)$id_pegawai, $j['tanggal']);
+    $eval     = evaluasiKehadiranApelUpacara($j, $ov_row, $ab_row, $metode_global, $is_tubel, $tanggal_hari_ini, $is_lsh, $jm_sh_ap);
 
     if ($eval['is_potong']) {
         if ($j['jenis'] === 'Upacara') $jml_absen_upacara++;

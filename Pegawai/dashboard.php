@@ -767,16 +767,9 @@ if ($q_wfa_dash && mysqli_num_rows($q_wfa_dash) > 0) {
     $jk_wfa_dash = mysqli_fetch_assoc($q_wfa_dash);
 }
 
-$shift_by_tgl_dash = [];
-$q_shf_dash = @mysqli_query($koneksi, "SELECT jsp.tanggal, jsp.is_libur, jk.*
-                                       FROM jadwal_shift_pegawai jsp
-                                       LEFT JOIN jam_kerja jk ON jsp.id_jam = jk.id_jam
-                                       WHERE jsp.id_pegawai='$id_pegawai' AND jsp.tanggal LIKE '$bln_ini_ym%'");
-if ($q_shf_dash) {
-    while ($rsd = mysqli_fetch_assoc($q_shf_dash)) {
-        $shift_by_tgl_dash[$rsd['tanggal']] = $rsd;
-    }
-}
+include_once '../config/jadwal_shift_helper.php';
+$peta_sh_dash      = muatPetaJadwalShift($koneksi, "tanggal LIKE '$bln_ini_ym%'", (int)$id_pegawai);
+$shift_by_tgl_dash = $peta_sh_dash['kerja'][(int)$id_pegawai] ?? [];
 
 $is_tubel_dash = ((int)($pegawai['is_tugas_belajar'] ?? 0) === 1);
 
@@ -798,6 +791,7 @@ $detik_per_hari_d = ($kat_dash_std === 'Ramadhan') ? 23400 : 27000;
 $detik_std_d = $hari_std_d * $detik_per_hari_d;
 
 $d_hadir = 0; $d_telat = 0; $d_hari_pc = 0; $d_isc = 0; $d_detik_telat_m = 0; $d_detik_pc_m = 0; $d_detik_telat = 0;
+$tgl_valid_dash = [];
 $q_bln_ini = mysqli_query($koneksi, "SELECT * FROM absensi WHERE id_pegawai='$id_pegawai' AND tanggal LIKE '$bln_ini_ym%' AND tanggal <= '$tanggal' AND NOT (COALESCE(status_kerja, status, '') IN ('Cuti','Dinas Luar','Dinas Dalam','Izin','Sakit','WFH','WFA') AND status_verif IN ('Menunggu','Ditolak'))");
 if ($q_bln_ini) {
     while ($ab = mysqli_fetch_assoc($q_bln_ini)) {
@@ -805,8 +799,10 @@ if ($q_bln_ini) {
         $sudah_in_d = !empty($ab['jam_masuk']);
         if (in_array($st_ab, ['wfo', 'hadir', 'dinas luar', 'dinas dalam']) || (in_array($st_ab, ['wfh', 'wfa']) && $sudah_in_d)) {
             $d_hadir++;
+            $tgl_valid_dash[$ab['tanggal']] = true;
         } elseif (in_array($st_ab, ['izin', 'sakit', 'cuti'])) {
             $d_isc++;
+            $tgl_valid_dash[$ab['tanggal']] = true;
         }
         if ($st_ab === 'wfo' || $st_ab === 'hadir' || (in_array($st_ab, ['wfh', 'wfa']) && $sudah_in_d)) {
             $h_ab = date('N', strtotime($ab['tanggal']));
@@ -848,7 +844,10 @@ if ($q_bln_ini) {
         }
     }
 }
-$d_tk = $is_tubel_dash ? 0 : max(0, $hari_std_d - ($d_hadir + $d_isc));
+$res_hk_dash  = hitungHariWajibDanTkPegawai((int)$thn_ini_num, (int)$bln_ini_num, $tanggal, $pegawai['tipe_kerja'] ?? 'Reguler', (int)$id_pegawai, $map_hl_dash, $peta_sh_dash['libur'], $peta_sh_dash['kerja'], $tgl_valid_dash);
+$hari_std_d   = $res_hk_dash['hari_wajib'];
+$detik_std_d  = $hari_std_d * $detik_per_hari_d;
+$d_tk         = $is_tubel_dash ? 0 : $res_hk_dash['tk'];
 $d_tot_kurang = $is_tubel_dash ? 0 : ($d_detik_telat + ($d_tk * $detik_per_hari_d));
 $d_detik_hadir = max(0, $detik_std_d - $d_tot_kurang);
 $d_persen_hadir = ($detik_std_d > 0) ? ($d_detik_hadir / $detik_std_d) * 100 : 100;
@@ -891,16 +890,10 @@ if ($cek_tbl_jadwal_au and mysqli_num_rows($cek_tbl_jadwal_au) > 0) {
             // Cek catatan absensi & jadwal Libur Shift pada tanggal jadwal
             $q_ab_au = mysqli_query($koneksi, "SELECT status_kerja, status, jam_masuk, status_verif FROM absensi WHERE id_pegawai='$id_pegawai' AND tanggal='$tgl_j' LIMIT 1");
             $ab_au   = ($q_ab_au and mysqli_num_rows($q_ab_au) > 0) ? mysqli_fetch_assoc($q_ab_au) : null;
-            $is_lsh_d = false;
-            $q_ls_d1 = @mysqli_query($koneksi, "SELECT 1 FROM jadwal_shift_pegawai WHERE id_pegawai='$id_pegawai' AND tanggal='$tgl_j' AND is_libur=1 LIMIT 1");
-            if ($q_ls_d1 && mysqli_num_rows($q_ls_d1) > 0) $is_lsh_d = true;
-            if (!$is_lsh_d) {
-                $q_ls_d2 = @mysqli_query($koneksi, "SELECT 1 FROM jadwal_libur_shift WHERE id_pegawai='$id_pegawai' AND tanggal='$tgl_j' LIMIT 1");
-                if ($q_ls_d2 && mysqli_num_rows($q_ls_d2) > 0) $is_lsh_d = true;
-            }
-
+            $is_lsh_d    = isset($peta_sh_dash['libur'][(int)$id_pegawai][$tgl_j]);
+            $jm_sh_au_d  = ambilJamMasukShiftTanggal($peta_sh_dash['kerja'], (int)$id_pegawai, $tgl_j);
             $jam_finger_au = !empty($ab_au['jam_masuk']) ? substr($ab_au['jam_masuk'], 0, 5) : '-';
-            $eval_dash     = evaluasiKehadiranApelUpacara($j, $ov_row_dash, $ab_au, $metode_global_dash, $is_tubel_dash, $tanggal, $is_lsh_d);
+            $eval_dash     = evaluasiKehadiranApelUpacara($j, $ov_row_dash, $ab_au, $metode_global_dash, $is_tubel_dash, $tanggal, $is_lsh_d, $jm_sh_au_d);
             $status_au_txt = $eval_dash['status_label'];
             $is_tidak_hadir = $eval_dash['is_potong'];
 

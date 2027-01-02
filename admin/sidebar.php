@@ -264,6 +264,56 @@ $nama_role_tampil = isset($koneksi) ? getNamaRoleAktif($koneksi) : 'Super Admin'
         overflow: auto;
         position: relative;
         scrollbar-width: thin;
+        -webkit-overflow-scrolling: touch;
+        touch-action: pan-x pan-y;
+    }
+    .matrix-wrapper,
+    .table-responsive {
+        -webkit-overflow-scrolling: touch;
+        touch-action: pan-x pan-y;
+    }
+    @media (max-width: 767.98px) {
+        .container-fluid > .row > .col-md-10.p-4 {
+            padding: 0.75rem !important;
+        }
+        .matrix-wrapper {
+            max-height: 66vh !important;
+        }
+        .matrix-wrapper:not(#matrixWrapperShift) .sticky-col-no {
+            display: none !important;
+        }
+        .matrix-wrapper:not(#matrixWrapperShift) .sticky-col-nama {
+            left: 0 !important;
+            min-width: 135px !important;
+            max-width: 155px !important;
+            white-space: normal !important;
+            word-break: break-word;
+            font-size: 11px !important;
+        }
+        .matrix-wrapper:not(#matrixWrapperShift) .sticky-freeze-foot {
+            left: 0 !important;
+        }
+    }
+    @media (orientation: landscape) and (max-height: 550px) {
+        .sidebar,
+        div.sidebar {
+            width: 195px !important;
+            min-width: 195px !important;
+            max-width: 195px !important;
+            flex: 0 0 195px !important;
+        }
+        .container-fluid > .row > .col-md-10.p-4 {
+            padding: 0.75rem !important;
+        }
+        .matrix-wrapper {
+            max-height: 76vh !important;
+        }
+        .matrix-wrapper:not(#matrixWrapperShift) .sticky-col-nama {
+            min-width: 155px !important;
+            max-width: 175px !important;
+            white-space: normal !important;
+            font-size: 11.5px !important;
+        }
     }
     .table-scroll-sticky thead th {
         position: sticky;

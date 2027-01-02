@@ -185,9 +185,8 @@ if ($q_abs) {
             $stat['izin_sakit']++;
         }
 
-        if (in_array($st, ['dinas luar', 'dinas dalam']) || $st === 'wfo' || $st === 'hadir' || (in_array($st, ['wfh', 'wfa']) && $sudah_presensi_wfa)) {
-            if ($sw === 'terlambat') $stat['telat']++;
-            else $stat['tepat']++;
+        if (in_array($st, ['dinas luar', 'dinas dalam'])) {
+            $stat['tepat']++;
         }
 
         // Hitung keterlambatan, pulang cepat, & durasi kerja aktual (selaras dengan Rekap Absensi & Rekap BLU)
@@ -219,6 +218,9 @@ if ($q_abs) {
                 $dt_t = (strtotime($r['jam_masuk']) - $batas_m_riw);
                 $stat['detik_telat'] += $dt_t;
                 $stat['detik_telat_pc'] += $dt_t;
+                $stat['telat']++;
+            } else {
+                $stat['tepat']++;
             }
             $jp_r_val = !empty($r[$col_pulang]) ? $r[$col_pulang] : ($r['jam_keluar'] ?? '');
             if (!empty($jp_r_val) && !$is_lh_riw && strtotime($jp_r_val) < strtotime($jp_target)) {

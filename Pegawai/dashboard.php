@@ -756,7 +756,29 @@ if ($q_jks_d and mysqli_num_rows($q_jks_d) > 0) {
     $jp_std_d = $jks_d['jam_pulang_senin_kamis'] ?? ($jks_d['jam_pulang_sen_kam'] ?? ($jks_d['jam_pulang'] ?? '16:00:00'));
     $jm_jum_d = !empty($jks_d['jam_masuk_jumat']) ? $jks_d['jam_masuk_jumat'] : $jm_std_d;
     $jp_jum_d = !empty($jks_d['jam_pulang_jumat']) ? $jks_d['jam_pulang_jumat'] : $jp_std_d;
+    $tol_std_d = (int)($jks_d['toleransi_telat'] ?? ($jks_d['toleransi'] ?? 0)) * 60;
+} else {
+    $tol_std_d = 0;
 }
+
+$jk_wfa_dash = null;
+$q_wfa_dash = @mysqli_query($koneksi, "SELECT * FROM jam_kerja WHERE kategori='WFA' ORDER BY id_jam ASC LIMIT 1");
+if ($q_wfa_dash && mysqli_num_rows($q_wfa_dash) > 0) {
+    $jk_wfa_dash = mysqli_fetch_assoc($q_wfa_dash);
+}
+
+$shift_by_tgl_dash = [];
+$q_shf_dash = @mysqli_query($koneksi, "SELECT jsp.tanggal, jsp.is_libur, jk.*
+                                       FROM jadwal_shift_pegawai jsp
+                                       LEFT JOIN jam_kerja jk ON jsp.id_jam = jk.id_jam
+                                       WHERE jsp.id_pegawai='$id_pegawai' AND jsp.tanggal LIKE '$bln_ini_ym%'");
+if ($q_shf_dash) {
+    while ($rsd = mysqli_fetch_assoc($q_shf_dash)) {
+        $shift_by_tgl_dash[$rsd['tanggal']] = $rsd;
+    }
+}
+
+$is_tubel_dash = ((int)($pegawai['is_tugas_belajar'] ?? 0) === 1);
 
 $map_hl_dash = [];
 $q_hl_dash = @mysqli_query($koneksi, "SELECT tanggal FROM hari_libur WHERE tanggal LIKE '$bln_ini_ym%'");
@@ -783,21 +805,41 @@ if ($q_bln_ini) {
         $sudah_in_d = !empty($ab['jam_masuk']);
         if (in_array($st_ab, ['wfo', 'hadir', 'dinas luar', 'dinas dalam']) || (in_array($st_ab, ['wfh', 'wfa']) && $sudah_in_d)) {
             $d_hadir++;
-            if (strtolower($ab['status_waktu'] ?? '') === 'terlambat') $d_telat++;
         } elseif (in_array($st_ab, ['izin', 'sakit', 'cuti'])) {
             $d_isc++;
         }
-        if (in_array($st_ab, ['wfo', 'wfh', 'wfa', 'hadir'])) {
+        if ($st_ab === 'wfo' || $st_ab === 'hadir' || (in_array($st_ab, ['wfh', 'wfa']) && $sudah_in_d)) {
             $h_ab = date('N', strtotime($ab['tanggal']));
-            $jmt = ($h_ab == 5) ? $jm_jum_d : $jm_std_d;
-            $jpt = ($h_ab == 5) ? $jp_jum_d : $jp_std_d;
-            if (!empty($ab['jam_masuk']) and strtotime($ab['jam_masuk']) > strtotime($jmt)) {
-                $dt_tm = (strtotime($ab['jam_masuk']) - strtotime($jmt));
+            $sh_d = $shift_by_tgl_dash[$ab['tanggal']] ?? null;
+            $sh_d_jm_sk = $sh_d ? ($sh_d['jam_masuk_senin_kamis'] ?? ($sh_d['jam_masuk_sen_kam'] ?? ($sh_d['jam_masuk'] ?? ''))) : '';
+            $sh_d_jp_sk = $sh_d ? ($sh_d['jam_pulang_senin_kamis'] ?? ($sh_d['jam_pulang_sen_kam'] ?? ($sh_d['jam_pulang'] ?? ''))) : '';
+            $is_lh_d = false;
+            if ($sh_d && (int)($sh_d['is_libur'] ?? 0) === 0 && !empty($sh_d_jm_sk)) {
+                $jmt = ($h_ab == 5 && !empty($sh_d['jam_masuk_jumat'])) ? $sh_d['jam_masuk_jumat'] : $sh_d_jm_sk;
+                $jpt = ($h_ab == 5 && !empty($sh_d['jam_pulang_jumat'])) ? $sh_d['jam_pulang_jumat'] : ($sh_d_jp_sk ?: $jp_std_d);
+                $tol_d_sec = (int)($sh_d['toleransi_telat'] ?? ($sh_d['toleransi'] ?? 0)) * 60;
+                $is_lh_d = ((int)($sh_d['lintas_hari'] ?? 0) === 1 || strtotime($jpt) < strtotime($jmt));
+            } elseif (in_array($st_ab, ['wfh', 'wfa']) && $jk_wfa_dash !== null) {
+                $wfa_jms = $jk_wfa_dash['jam_masuk_senin_kamis'] ?? ($jk_wfa_dash['jam_masuk_sen_kam'] ?? ($jk_wfa_dash['jam_masuk'] ?? $jm_std_d));
+                $wfa_jps = $jk_wfa_dash['jam_pulang_senin_kamis'] ?? ($jk_wfa_dash['jam_pulang_sen_kam'] ?? ($jk_wfa_dash['jam_pulang'] ?? $jp_std_d));
+                $jmt = ($h_ab == 5 && !empty($jk_wfa_dash['jam_masuk_jumat'])) ? $jk_wfa_dash['jam_masuk_jumat'] : $wfa_jms;
+                $jpt = ($h_ab == 5 && !empty($jk_wfa_dash['jam_pulang_jumat'])) ? $jk_wfa_dash['jam_pulang_jumat'] : $wfa_jps;
+                $tol_d_sec = (int)($jk_wfa_dash['toleransi_telat'] ?? ($jk_wfa_dash['toleransi'] ?? 0)) * 60;
+            } else {
+                $jmt = ($h_ab == 5) ? $jm_jum_d : $jm_std_d;
+                $jpt = ($h_ab == 5) ? $jp_jum_d : $jp_std_d;
+                $tol_d_sec = $tol_std_d;
+            }
+
+            $batas_m_d = strtotime($jmt) + $tol_d_sec;
+            if (!empty($ab['jam_masuk']) and strtotime($ab['jam_masuk']) > $batas_m_d) {
+                $dt_tm = (strtotime($ab['jam_masuk']) - $batas_m_d);
                 $d_detik_telat_m += $dt_tm;
                 $d_detik_telat += $dt_tm;
+                $d_telat++;
             }
             $jp_ab_d = !empty($ab[$col_pulang]) ? $ab[$col_pulang] : ($ab['jam_keluar'] ?? '');
-            if (!empty($jp_ab_d) and strtotime($jp_ab_d) < strtotime($jpt)) {
+            if (!empty($jp_ab_d) && !$is_lh_d && strtotime($jp_ab_d) < strtotime($jpt)) {
                 $dt_pm = (strtotime($jpt) - strtotime($jp_ab_d));
                 $d_detik_pc_m += $dt_pm;
                 $d_detik_telat += $dt_pm;
@@ -806,14 +848,14 @@ if ($q_bln_ini) {
         }
     }
 }
-$d_tk = max(0, $hari_std_d - ($d_hadir + $d_isc));
-$d_tot_kurang = $d_detik_telat + ($d_tk * $detik_per_hari_d);
+$d_tk = $is_tubel_dash ? 0 : max(0, $hari_std_d - ($d_hadir + $d_isc));
+$d_tot_kurang = $is_tubel_dash ? 0 : ($d_detik_telat + ($d_tk * $detik_per_hari_d));
 $d_detik_hadir = max(0, $detik_std_d - $d_tot_kurang);
-$d_persen_hadir = ($detik_std_d > 0) ? ($d_detik_hadir / $detik_std_d) * 100 : 0;
+$d_persen_hadir = ($detik_std_d > 0) ? ($d_detik_hadir / $detik_std_d) * 100 : 100;
 include_once '../config/tarif_potongan.php';
 $tarif_p2_dash = getTarifPotonganP2($koneksi);
-$d_jam_telat = ($d_detik_telat > 0) ? (int)ceil($d_detik_telat / 3600) : 0;
-$d_persen_p2 = ($d_jam_telat * $tarif_p2_dash['telat_jam']) + ($d_tk * $tarif_p2_dash['tk_hari']);
+$d_jam_telat = ($is_tubel_dash || $d_detik_telat <= 0) ? 0 : (int)ceil($d_detik_telat / 3600);
+$d_persen_p2 = $is_tubel_dash ? 0.00 : (($d_jam_telat * $tarif_p2_dash['telat_jam']) + ($d_tk * $tarif_p2_dash['tk_hari']));
 
 function fmtDurasiDash($detik) {
     $detik = max(0, (int) round($detik));
@@ -824,7 +866,6 @@ function fmtDurasiDash($detik) {
 $list_rekap_au_dash = [];
 $d_absen_apel       = 0;
 $d_absen_upacara    = 0;
-$is_tubel_dash      = ((int)($pegawai['is_tugas_belajar'] ?? 0) === 1);
 $set_au_dash        = getPengaturanApelUpacara($koneksi);
 $metode_global_dash = $set_au_dash['metode_absen'];
 
@@ -848,7 +889,7 @@ if ($cek_tbl_jadwal_au and mysqli_num_rows($cek_tbl_jadwal_au) > 0) {
             }
 
             // Cek catatan absensi & jadwal Libur Shift pada tanggal jadwal
-            $q_ab_au = mysqli_query($koneksi, "SELECT status_kerja, status, jam_masuk FROM absensi WHERE id_pegawai='$id_pegawai' AND tanggal='$tgl_j' LIMIT 1");
+            $q_ab_au = mysqli_query($koneksi, "SELECT status_kerja, status, jam_masuk, status_verif FROM absensi WHERE id_pegawai='$id_pegawai' AND tanggal='$tgl_j' LIMIT 1");
             $ab_au   = ($q_ab_au and mysqli_num_rows($q_ab_au) > 0) ? mysqli_fetch_assoc($q_ab_au) : null;
             $is_lsh_d = false;
             $q_ls_d1 = @mysqli_query($koneksi, "SELECT 1 FROM jadwal_shift_pegawai WHERE id_pegawai='$id_pegawai' AND tanggal='$tgl_j' AND is_libur=1 LIMIT 1");
@@ -879,6 +920,17 @@ if ($cek_tbl_jadwal_au and mysqli_num_rows($cek_tbl_jadwal_au) > 0) {
             ];
         }
     }
+}
+
+// Selaraskan total Pengurang P2 di Beranda dengan Daftar Presensi & Admin Remunerasi (termasuk Apel/Upacara & Disiplin Cuti)
+if (!$is_tubel_dash) {
+    $d_pot_apel_au = round(($d_absen_apel * $tarif_p2_dash['apel']) + ($d_absen_upacara * $tarif_p2_dash['upacara']), 2);
+    $d_pot_disiplin = 0.00;
+    $q_prp_dash = @mysqli_query($koneksi, "SELECT pot_disiplin_cuti FROM penilaian_remunerasi_pegawai WHERE periode='$bln_ini_ym' AND id_pegawai='$id_pegawai' LIMIT 1");
+    if ($q_prp_dash && $r_prp_d = mysqli_fetch_assoc($q_prp_dash)) {
+        $d_pot_disiplin = (float)($r_prp_d['pot_disiplin_cuti'] ?? 0);
+    }
+    $d_persen_p2 = round($d_persen_p2 + $d_pot_disiplin + $d_pot_apel_au, 2);
 }
 
 // Cek apakah admin mengizinkan tampilan Pengurang P2 di Portal Pegawai

@@ -447,11 +447,21 @@ if (isset($_POST['aksi_sanggah_au']) || isset($_POST['proses_sanggah_au'])) {
     $cat_esc    = mysqli_real_escape_string($koneksi, $cat_adm);
     $adm_nama   = mysqli_real_escape_string($koneksi, $_SESSION['nama'] ?? 'Admin');
 
-    $q_sg_row = mysqli_query($koneksi, "SELECT * FROM sanggah_apel_upacara WHERE id_sanggah_au='$id_sg_au' LIMIT 1");
+    $q_sg_row = mysqli_query($koneksi, "SELECT s.*, j.periode AS periode_jadwal, j.tanggal AS tanggal_jadwal, j.jenis AS jenis_jadwal
+        FROM sanggah_apel_upacara s
+        INNER JOIN jadwal_apel_upacara j ON s.id_jadwal = j.id_jadwal
+        WHERE s.id_sanggah_au='$id_sg_au' LIMIT 1");
     if ($q_sg_row && $rsg = mysqli_fetch_assoc($q_sg_row)) {
+        $id_j_sg  = (int)$rsg['id_jadwal'];
+        $id_p_sg  = (int)$rsg['id_pegawai'];
+        $per_sg   = $rsg['periode_jadwal'] ?: $periode;
+        $jns_au   = $rsg['jenis_jadwal'] ?: 'Apel';
+        $tgl_au   = !empty($rsg['tanggal_jadwal']) ? date('d/m/Y', strtotime($rsg['tanggal_jadwal'])) : '';
+        $cat_au_t = ($cat_adm !== '') ? " Catatan Admin: {$cat_adm}." : "";
+        include_once '../config/notifikasi_pegawai.php';
+        siapkanTabelNotifikasiPegawai($koneksi);
+
         if ($aksi_sg_au === 'Disetujui') {
-            $id_j_sg  = (int)$rsg['id_jadwal'];
-            $id_p_sg  = (int)$rsg['id_pegawai'];
             $st_us_sg = mysqli_real_escape_string($koneksi, $rsg['status_usulan']);
             $fl_sg    = mysqli_real_escape_string($koneksi, $rsg['file_dukung'] ?? '');
             $ket_log  = mysqli_real_escape_string($koneksi, 'Sanggah Disetujui (' . ($rsg['jenis_kendala'] ?? '') . ')');
@@ -468,9 +478,29 @@ if (isset($_POST['aksi_sanggah_au']) || isset($_POST['proses_sanggah_au'])) {
                     status_verif='Disetujui'");
 
             mysqli_query($koneksi, "UPDATE sanggah_apel_upacara SET status='Disetujui', catatan_admin='$cat_esc', diproses_oleh='$adm_nama' WHERE id_sanggah_au='$id_sg_au'");
+            sinkronApelPegawaiKeRemunerasi($koneksi, $id_p_sg, $per_sg, $metode_global);
+            tambahNotifJikaBelumAda(
+                $koneksi,
+                $id_p_sg,
+                "sg_au_{$id_sg_au}_Disetujui",
+                "Sanggah {$jns_au} Disetujui ✓",
+                "Pengajuan sanggah {$jns_au} tanggal {$tgl_au} telah disetujui oleh Admin dan otomatis disinkronkan ke Rekap & Remunerasi.{$cat_au_t}",
+                'success',
+                'apel_upacara.php#sanggah'
+            );
             $_SESSION['flash_sukses'] = "Sanggah Apel/Upacara disetujui dan otomatis memperbarui Rekap & Remunerasi pegawai.";
         } else {
             mysqli_query($koneksi, "UPDATE sanggah_apel_upacara SET status='Ditolak', catatan_admin='$cat_esc', diproses_oleh='$adm_nama' WHERE id_sanggah_au='$id_sg_au'");
+            sinkronApelPegawaiKeRemunerasi($koneksi, $id_p_sg, $per_sg, $metode_global);
+            tambahNotifJikaBelumAda(
+                $koneksi,
+                $id_p_sg,
+                "sg_au_{$id_sg_au}_Ditolak",
+                "Sanggah {$jns_au} Ditolak",
+                "Pengajuan sanggah {$jns_au} tanggal {$tgl_au} ditolak oleh Admin.{$cat_au_t}",
+                'danger',
+                'apel_upacara.php#sanggah'
+            );
             $_SESSION['flash_sukses'] = "Pengajuan sanggah Apel/Upacara ditolak.";
         }
     }

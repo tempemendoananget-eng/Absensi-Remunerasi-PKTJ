@@ -84,7 +84,7 @@ if (isset($_POST['proses_sanggah'])) {
 
                 if (in_array('status_kerja', $cols_abs_sg)) {
                     $sk_old = $abs_old['status_kerja'] ?? '';
-                    if ($sk_old === '' || in_array($sk_old, ['Alpha', 'Tidak Hadir', 'Izin', 'Sakit', 'Cuti'])) {
+                    if ($sk_old === '' || in_array($sk_old, ['Alpha', 'Tidak Hadir', 'Izin', 'Sakit', 'Cuti', 'TK'])) {
                         $set_upd[] = "status_kerja='WFO'";
                     }
                 }

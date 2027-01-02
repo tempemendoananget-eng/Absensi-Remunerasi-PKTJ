@@ -8,7 +8,7 @@
 // Sinkronisasi & Penjaga Skema Otomatis Global (cPanel Strict SQL Mode & pembersihan data yatim)
 // Berjalan 1x per versi skema (disimpan di pengaturan.schema_version & sesi) sehingga 0ms overhead di request berikutnya.
 if (isset($koneksi) && $koneksi) {
-    $target_schema_ver = '2027_01_01_v4';
+    $target_schema_ver = '2027_01_01_v5';
     $sess_ver_ok = (session_status() === PHP_SESSION_ACTIVE && ($_SESSION['siap_schema_v'] ?? '') === $target_schema_ver);
     if (!$sess_ver_ok) {
         $db_ver_now = '';
@@ -106,6 +106,19 @@ if (isset($koneksi) && $koneksi) {
             $ensureCol('jadwal_apel_upacara', 'is_online', "TINYINT(1) NOT NULL DEFAULT 0");
             $ensureCol('jadwal_apel_upacara', 'qr_token', "VARCHAR(64) DEFAULT NULL");
             $ensureCol('jadwal_apel_upacara', 'qr_updated_at', "DATETIME DEFAULT NULL");
+
+            // Pastikan default nilai_kinerja pada penilaian_remunerasi_pegawai adalah 0.00 (bukan 100.00)
+            $q_nk_col = @mysqli_query($koneksi, "SHOW COLUMNS FROM `penilaian_remunerasi_pegawai` LIKE 'nilai_kinerja'");
+            if ($q_nk_col && mysqli_num_rows($q_nk_col) > 0) {
+                @mysqli_query($koneksi, "ALTER TABLE `penilaian_remunerasi_pegawai` MODIFY COLUMN `nilai_kinerja` DECIMAL(6,2) NOT NULL DEFAULT 0.00");
+                @mysqli_query($koneksi, "UPDATE `penilaian_remunerasi_pegawai` prp
+                    LEFT JOIN `pengaturan_remunerasi_periode` pr ON prp.periode = pr.periode
+                    SET prp.nilai_kinerja = 0.00
+                    WHERE prp.periode >= '2027-01'
+                      AND COALESCE(pr.status_arsip, 'Draft') != 'Diarsipkan'
+                      AND prp.nilai_kinerja = 100.00
+                      AND (prp.catatan IS NULL OR TRIM(prp.catatan) = '')");
+            }
             $ensureCol('log_apel_upacara_pegawai', 'metode_absen', "VARCHAR(20) DEFAULT NULL");
             $ensureCol('log_apel_upacara_pegawai', 'jam_absen_web', "DATETIME DEFAULT NULL");
             $ensureCol('log_apel_upacara_pegawai', 'file_dukung', "VARCHAR(255) DEFAULT NULL");

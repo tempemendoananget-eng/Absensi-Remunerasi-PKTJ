@@ -1518,7 +1518,7 @@ function autoSaveBarisSkpk(tr) {
     fd.append('periode', '<?= htmlspecialchars($periode, ENT_QUOTES, "UTF-8"); ?>');
     fd.append('id_pegawai', pid);
     fd.append('kategori', tr.querySelector('input[name^="kategori_pegawai_hidden"]')?.value || 'Tendik');
-    fd.append('nilai_kinerja', tr.querySelector('.inp-kinerja')?.value || '100');
+    fd.append('nilai_kinerja', tr.querySelector('.inp-kinerja')?.value || '0');
     fd.append('pot_disiplin_cuti', tr.querySelector('.inp-disiplin')?.value || '0');
     fd.append('absen_apel', tr.querySelector('.inp-apel')?.value || '0');
     fd.append('absen_upacara', tr.querySelector('.inp-upacara')?.value || '0');

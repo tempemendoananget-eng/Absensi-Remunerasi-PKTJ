@@ -415,7 +415,7 @@ if (isset($_POST['ajax_autosave_kinerja']) && !$is_archived) {
     }
     $is_tubel   = ((int)($_POST['tubel'] ?? 0) === 1);
     $max_plafon = (($_POST['kategori'] ?? 'Tendik') === 'Dosen') ? 200.00 : 150.00;
-    $n_kin      = $is_tubel ? 100.00 : min($max_plafon, max(0, (float)($_POST['nilai_kinerja'] ?? 100)));
+    $n_kin      = $is_tubel ? 100.00 : min($max_plafon, max(0, (float)($_POST['nilai_kinerja'] ?? 0)));
     $p_dis      = $is_tubel ? 0.00   : min(100, max(0, (float)($_POST['pot_disiplin_cuti'] ?? 0)));
     $b_ped      = $is_tubel ? 100.00 : min(100, max(0, (float)($_POST['bobot_pedoman_periode'] ?? 100)));
     $cat_s      = mysqli_real_escape_string($koneksi, trim((string)($_POST['catatan'] ?? '')));
@@ -830,7 +830,7 @@ function autoSaveBarisKinerja(tr) {
     fd.append('id_pegawai', pid);
     fd.append('kategori', tr.querySelector('input[name^="kategori_hidden"]')?.value || 'Tendik');
     fd.append('tubel', tr.querySelector('input[name^="tubel_hidden"]')?.value || '0');
-    fd.append('nilai_kinerja', tr.querySelector('input[name^="nilai_kinerja"]')?.value || '100');
+    fd.append('nilai_kinerja', tr.querySelector('input[name^="nilai_kinerja"]')?.value || '0');
     fd.append('pot_disiplin_cuti', tr.querySelector('input[name^="pot_disiplin_cuti"]')?.value || '0');
     fd.append('bobot_pedoman_periode', tr.querySelector('input[name^="bobot_pedoman_periode"]')?.value || '100');
     fd.append('catatan', tr.querySelector('input[name^="catatan"]')?.value || '');

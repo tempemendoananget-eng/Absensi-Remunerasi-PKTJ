@@ -715,9 +715,10 @@ foreach ($pegawai_list as $p) {
     ];
 
     $total_absen_gabungan = $absen_apel + $absen_upacara;
+    $nk_init_au = $is_tubel ? 100.00 : 0.00;
     mysqli_query($koneksi, "INSERT INTO penilaian_remunerasi_pegawai 
-                            (periode, id_pegawai, absen_apel, absen_upacara, absen_apel_upacara, pot_apel_upacara)
-                            VALUES ('$periode_esc', '$id_p', '$absen_apel', '$absen_upacara', '$total_absen_gabungan', '$total_pot')
+                            (periode, id_pegawai, nilai_kinerja, absen_apel, absen_upacara, absen_apel_upacara, pot_apel_upacara)
+                            VALUES ('$periode_esc', '$id_p', '$nk_init_au', '$absen_apel', '$absen_upacara', '$total_absen_gabungan', '$total_pot')
                             ON DUPLICATE KEY UPDATE
                                 absen_apel='$absen_apel',
                                 absen_upacara='$absen_upacara',

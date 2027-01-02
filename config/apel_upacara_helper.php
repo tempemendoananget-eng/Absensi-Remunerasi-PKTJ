@@ -383,9 +383,10 @@ function sinkronApelPegawaiKeRemunerasi($koneksi, int $id_pegawai, string $perio
     $total_gab = $absen_apel + $absen_upacara;
     $total_pot = $is_tubel ? 0.00 : round(($absen_apel * $trf_au['apel']) + ($absen_upacara * $trf_au['upacara']), 2);
 
+    $nk_init_au = $is_tubel ? 100.00 : 0.00;
     mysqli_query($koneksi, "INSERT INTO penilaian_remunerasi_pegawai
-        (periode, id_pegawai, absen_apel, absen_upacara, absen_apel_upacara, pot_apel_upacara)
-        VALUES ('$per_esc', '$id_pegawai', '$absen_apel', '$absen_upacara', '$total_gab', '$total_pot')
+        (periode, id_pegawai, nilai_kinerja, absen_apel, absen_upacara, absen_apel_upacara, pot_apel_upacara)
+        VALUES ('$per_esc', '$id_pegawai', '$nk_init_au', '$absen_apel', '$absen_upacara', '$total_gab', '$total_pot')
         ON DUPLICATE KEY UPDATE
             absen_apel='$absen_apel',
             absen_upacara='$absen_upacara',

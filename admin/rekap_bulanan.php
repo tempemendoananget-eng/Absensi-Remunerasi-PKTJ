@@ -510,8 +510,8 @@ $q_pegawai = mysqli_query($koneksi, "SELECT p.*, j.nama_jabatan, j.kelas_jabatan
                                     ? ($detik_kehadiran / $total_detik_standar) * 100
                                     : 0;
 
-                                // Rumus Resmi: 0,5% setiap 1 jam (atau bagian dari jam) terlambat/pulang cepat (setelah toleransi) + 4,5% setiap hari TK
-                                $jam_telat_pc_bulat = ($detik_telat_pc > 0) ? (int)ceil($detik_telat_pc / 3600) : 0;
+                                // Rumus: 0,5% setiap genap 1 jam (60 menit) akumulasi terlambat/pulang cepat (setelah toleransi) + 4,5% setiap hari TK
+                                $jam_telat_pc_bulat = ($detik_telat_pc >= 3600) ? (int)floor($detik_telat_pc / 3600) : 0;
                                 $potongan_jam       = $is_tubel ? 0.0 : ($jam_telat_pc_bulat * $trf_telat_blu);
                                 $potongan_tk        = $is_tubel ? 0.0 : ($tk * $trf_tk_blu);
                                 $persen_p2          = $potongan_jam + $potongan_tk;

@@ -1470,7 +1470,7 @@ $daftar_pegawai = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nama, p.nip, p.
                             $detik_hadir_p  = max(0, $total_detik_standar - $tot_kurang_p);
                             $persen_hadir_p = ($total_detik_standar > 0) ? ($detik_hadir_p / $total_detik_standar) * 100 : 0;
 
-                            $jam_telat_p1 = ($detik_telat_pc_peg > 0) ? (int)ceil($detik_telat_pc_peg / 3600) : 0;
+                            $jam_telat_p1 = ($detik_telat_pc_peg >= 3600) ? (int)floor($detik_telat_pc_peg / 3600) : 0;
                             $pot_jam_p1   = $is_tubel_sel ? 0.0 : ($jam_telat_p1 * $trf_telat_rk);
                             $pot_tk_p1    = $is_tubel_sel ? 0.0 : ($tk_blu_p * $trf_tk_rk);
                             $persen_p2_p  = $pot_jam_p1 + $pot_tk_p1;
@@ -1533,7 +1533,7 @@ $daftar_pegawai = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nama, p.nip, p.
                                 ✎ Klik pada kotak tanggal (Masuk / Pulang) untuk mengedit kehadiran
                             </span>
                         <?php } ?>
-                        <small class="text-muted fw-normal">Toleransi: <b><?= $toleransi_telat_m; ?> mnt</b> | Rumus P2: <b><?= number_format($trf_telat_rk, 2, ',', '.'); ?>%/jam</b> telat/PC (dibulatkan ke atas) + <b><?= number_format($trf_tk_rk, 2, ',', '.'); ?>%/hari</b> TK</small>
+                        <small class="text-muted fw-normal">Toleransi: <b><?= $toleransi_telat_m; ?> mnt</b> | Rumus P2: <b><?= number_format($trf_telat_rk, 2, ',', '.'); ?>%/jam</b> telat/PC (genap per 60 menit) + <b><?= number_format($trf_tk_rk, 2, ',', '.'); ?>%/hari</b> TK</small>
                     </div>
                 </div>
                 <div class="card-body p-0">
@@ -1790,7 +1790,7 @@ $daftar_pegawai = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nama, p.nip, p.
                                     $detik_kehadiran    = max(0, $total_detik_standar - $total_detik_kurang);
                                     $persen_kehadiran   = ($total_detik_standar > 0) ? ($detik_kehadiran / $total_detik_standar) * 100 : 0;
 
-                                    $jam_telat_bulat = ($detik_telat_pc > 0) ? (int)ceil($detik_telat_pc / 3600) : 0;
+                                    $jam_telat_bulat = ($detik_telat_pc >= 3600) ? (int)floor($detik_telat_pc / 3600) : 0;
                                     $pot_jam         = $is_tubel ? 0.0 : ($jam_telat_bulat * $trf_telat_rk);
                                     $pot_tk          = $is_tubel ? 0.0 : ($tk_blu * $trf_tk_rk);
                                     $persen_p2       = $pot_jam + $pot_tk;

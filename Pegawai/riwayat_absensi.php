@@ -549,7 +549,7 @@ if (!$rem_is_archived) {
 
     include_once '../config/tarif_potongan.php';
     $tarif_p2_riw      = getTarifPotonganP2($koneksi);
-    $jam_telat_riw     = ($is_tubel_riw || $stat['detik_telat_pc'] <= 0) ? 0 : (int)ceil($stat['detik_telat_pc'] / 3600);
+    $jam_telat_riw     = ($is_tubel_riw || $stat['detik_telat_pc'] < 3600) ? 0 : (int)floor($stat['detik_telat_pc'] / 3600);
     $pot_telat_riw     = $is_tubel_riw ? 0.00 : round($jam_telat_riw * $tarif_p2_riw['telat_jam'], 2);
     $pot_tk_riw        = $is_tubel_riw ? 0.00 : round($tk_bln * $tarif_p2_riw['tk_hari'], 2);
     $nilai_kinerja_riw = $is_tubel_riw ? 100.00 : ($saved_prp ? (float)$saved_prp['nilai_kinerja'] : 0.00);
@@ -776,7 +776,7 @@ $persen_p2_bln = round($rem_detail['pot_terlambat'] + $rem_detail['pot_disiplin_
                 <b>DD</b> = Dinas Dalam &bull;
                 <b>DL</b> = Dinas Luar &bull;
                 <b>TK</b> = Tanpa Keterangan (-4,5%/hari) &bull;
-                <b>Telat/PC</b> = Terlambat &amp; Pulang Cepat (-0,5%/jam akumulasi, dibulatkan ke atas) &bull;
+                <b>Telat/PC</b> = Terlambat &amp; Pulang Cepat (-0,5%/jam akumulasi genap 60 menit) &bull;
                 <b>Apel/Upc</b> = Tidak Ikut Apel (-0,5%) / Upacara (-1%).
                 Data bulan berjalan dihitung otomatis hingga hari ini.
             </div>

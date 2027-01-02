@@ -713,7 +713,7 @@ if ($is_period_archived) {
             $h_total = $wfo + $wfh + $dd + $dl;
             $tk = $is_tubel ? 0 : max(0, $hari_kerja_standar - ($h_total + $cuti + $sakit));
 
-            $jam_terlambat = ($is_tubel || $detik_telat_pc <= 0) ? 0 : (int)ceil($detik_telat_pc / 3600);
+            $jam_terlambat = ($is_tubel || $detik_telat_pc < 3600) ? 0 : (int)floor($detik_telat_pc / 3600);
             $pot_terlambat = $is_tubel ? 0.00 : round(($jam_terlambat * $trf_telat) + ($tk * $trf_tk), 2);
 
             $saved = $nilai_map[$id_p] ?? null;

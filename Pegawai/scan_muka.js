@@ -403,7 +403,11 @@ function kunciHasilScan(mode, video, c, badge, teks, line, preview, btnSub, btnU
         if (line) line.style.display = 'none';
 
         if (badge) { badge.className = 'badge bg-success'; badge.innerText = labelCocok || '✓ Wajah Terverifikasi'; }
-        if (teks) teks.innerHTML = '<span class="text-success fw-semibold">Wajah valid &amp; berada tepat di lingkaran. Silakan klik tombol simpan di bawah.</span>';
+        if (teks) {
+            teks.innerHTML = (mode === 'master')
+                ? '<span class="text-success fw-semibold">Foto wajah siap! Klik tombol biru <b>"Kirim Data Wajah untuk Verifikasi Admin"</b> di bawah untuk mengirim.</span>'
+                : '<span class="text-success fw-semibold">Wajah valid &amp; berada tepat di lingkaran. Silakan klik tombol simpan di bawah.</span>';
+        }
         if (btnUlang) btnUlang.classList.remove('d-none');
         if (btnSub) {
             btnSub.disabled = false;
@@ -414,7 +418,12 @@ function kunciHasilScan(mode, video, c, badge, teks, line, preview, btnSub, btnU
         }
     };
 
-    // Kirim sebagai file JPEG biner (multipart/form-data) agar tidak diblokir ModSecurity (403)
+    // Selalu isi cadangan base64 (~25 KB) pada input hidden agar tetap tersimpan walau multipart DataTransfer gagal di iOS/WebView
+    if (inp) {
+        inp.value = fotoB64.replace(/^data:image\/[a-z]+;base64,/i, '');
+    }
+
+    // Kirim juga sebagai file JPEG biner (multipart/form-data) agar prioritas utama aman dari ModSecurity (403)
     if (fileInp && typeof DataTransfer !== 'undefined' && c.toBlob) {
         c.toBlob(function(blob) {
             try {
@@ -422,17 +431,11 @@ function kunciHasilScan(mode, video, c, badge, teks, line, preview, btnSub, btnU
                     var dt = new DataTransfer();
                     dt.items.add(new File([blob], 'wajah_' + mode + '.jpg', { type: 'image/jpeg' }));
                     fileInp.files = dt.files;
-                    if (inp) inp.value = 'FILE_UPLOADED';
-                } else if (inp) {
-                    inp.value = fotoB64.replace(/^data:image\/[a-z]+;base64,/i, '');
                 }
-            } catch (e) {
-                if (inp) inp.value = fotoB64.replace(/^data:image\/[a-z]+;base64,/i, '');
-            }
+            } catch (e) {}
             selesaiSetInput();
         }, 'image/jpeg', 0.80);
     } else {
-        if (inp) inp.value = fotoB64.replace(/^data:image\/[a-z]+;base64,/i, '');
         selesaiSetInput();
     }
 }

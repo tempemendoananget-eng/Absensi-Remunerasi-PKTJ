@@ -509,7 +509,7 @@ if ($q_rsg) {
                 </span>
             <?php endif; ?>
         </div>
-        <span class="badge bg-light text-dark border">Bobot: Apel 0,5% &bull; Upacara 1,0%</span>
+        <span class="badge bg-light text-dark border">Bobot: Apel <?= number_format($tarif_p2_ap['apel'], 2, ',', '.'); ?>% &bull; Upacara <?= number_format($tarif_p2_ap['upacara'], 2, ',', '.'); ?>%</span>
     </div>
 
     <!-- Ringkasan Bulan Terpilih -->

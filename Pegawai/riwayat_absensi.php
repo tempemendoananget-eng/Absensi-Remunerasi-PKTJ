@@ -491,6 +491,9 @@ if ($q_p2v and $rp2v = mysqli_fetch_assoc($q_p2v)) {
     $bobot_def_blu  = isset($rp2v['bobot_default_blu'])  ? (float)$rp2v['bobot_default_blu']  : 100.0;
 }
 
+include_once '../config/tarif_potongan.php';
+$tarif_p2_riw = getTarifPotonganP2($koneksi);
+
 $rem_is_archived = false;
 $cek_tbl_arsip = @mysqli_query($koneksi, "SHOW TABLES LIKE 'arsip_remunerasi'");
 if ($cek_tbl_arsip && mysqli_num_rows($cek_tbl_arsip) > 0) {
@@ -547,8 +550,6 @@ if (!$rem_is_archived) {
         $au_absen_upacara = $is_tubel_riw ? 0 : (int)($saved_prp['absen_upacara'] ?? 0);
     }
 
-    include_once '../config/tarif_potongan.php';
-    $tarif_p2_riw      = getTarifPotonganP2($koneksi);
     $jam_telat_riw     = ($is_tubel_riw || $stat['detik_telat_pc'] < 3600) ? 0 : (int)floor($stat['detik_telat_pc'] / 3600);
     $pot_telat_riw     = $is_tubel_riw ? 0.00 : round($jam_telat_riw * $tarif_p2_riw['telat_jam'], 2);
     $pot_tk_riw        = $is_tubel_riw ? 0.00 : round($tk_bln * $tarif_p2_riw['tk_hari'], 2);
@@ -763,6 +764,11 @@ $persen_p2_bln = round($rem_detail['pot_terlambat'] + $rem_detail['pot_disiplin_
                 <?php if (!empty($rem_detail['catatan'])): ?>
                     <div class="mt-2 small text-muted"><i class="bi bi-info-circle me-1"></i>Keterangan: <?= htmlspecialchars($rem_detail['catatan']); ?></div>
                 <?php endif; ?>
+                <?php if (!$rem_is_archived && !$is_tubel_riw && (float)$rem_detail['nilai_kinerja'] <= 0): ?>
+                    <div class="mt-2 py-1 px-2 rounded bg-warning-subtle text-dark border border-warning-subtle" style="font-size: 11.5px;">
+                        <i class="bi bi-clock-history me-1"></i><strong>Info Nilai Kinerja:</strong> Nilai Kinerja masih <strong>0,00%</strong> karena menunggu input/unggah Nilai Kinerja bulanan oleh Admin. Capaian Akhir P2 akan terhitung otomatis setelah Nilai Kinerja diunggah.
+                    </div>
+                <?php endif; ?>
             <?php else: ?>
                 <div class="alert alert-light border small mb-0 text-muted">
                     <i class="bi bi-eye-slash me-1"></i>Rincian persentase pengurang &amp; capaian P2 saat ini ditutup oleh Admin (akan tampil otomatis saat Admin membuka akses tampilan P2 pada menu Remunerasi).
@@ -775,9 +781,9 @@ $persen_p2_bln = round($rem_detail['pot_terlambat'] + $rem_detail['pot_disiplin_
                 <b>WFA</b> = Kerja dari Mana Saja &bull;
                 <b>DD</b> = Dinas Dalam &bull;
                 <b>DL</b> = Dinas Luar &bull;
-                <b>TK</b> = Tanpa Keterangan (-4,5%/hari) &bull;
-                <b>Telat/PC</b> = Terlambat &amp; Pulang Cepat (-0,5%/jam akumulasi genap 60 menit) &bull;
-                <b>Apel/Upc</b> = Tidak Ikut Apel (-0,5%) / Upacara (-1%).
+                <b>TK</b> = Tanpa Keterangan (-<?= number_format($tarif_p2_riw['tk_hari'], 2, ',', '.'); ?>%/hari) &bull;
+                <b>Telat/PC</b> = Terlambat &amp; Pulang Cepat (-<?= number_format($tarif_p2_riw['telat_jam'], 2, ',', '.'); ?>%/jam akumulasi genap 60 menit) &bull;
+                <b>Apel/Upc</b> = Tidak Ikut Apel (-<?= number_format($tarif_p2_riw['apel'], 2, ',', '.'); ?>%) / Upacara (-<?= number_format($tarif_p2_riw['upacara'], 2, ',', '.'); ?>%).
                 Data bulan berjalan dihitung otomatis hingga hari ini.
             </div>
         </div>

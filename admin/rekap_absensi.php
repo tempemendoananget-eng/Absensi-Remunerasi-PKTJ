@@ -1945,7 +1945,7 @@ $daftar_pegawai = mysqli_query($koneksi, "SELECT p.id_pegawai, p.nama, p.nip, p.
                             <option value="Sakit">Sakit</option>
                             <option value="Izin">Izin</option>
                             <option value="Libur">Libur Shift / Libur Khusus</option>
-                            <option value="TK">TK (Tanpa Keterangan - Potongan 4,5%)</option>
+                            <option value="TK">TK (Tanpa Keterangan - Potongan <?= number_format($tarif_p2_rk['tk_hari'], 2, ',', '.'); ?>%)</option>
                         </select>
                     </div>
                     <div class="row g-2 mb-2">

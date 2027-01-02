@@ -1259,9 +1259,9 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                                         <th rowspan="2" style="min-width: 120px;">P2 AKHIR (%)</th>
                                     </tr>
                                     <tr>
-                                        <th style="min-width: 130px;">Terlambat &amp; TK (0,5%/jam &amp; 4,5%/hr)</th>
+                                        <th style="min-width: 130px;">Terlambat &amp; TK (<?= number_format($tarif_p2['telat_jam'], 2, ',', '.'); ?>%/jam &amp; <?= number_format($tarif_p2['tk_hari'], 2, ',', '.'); ?>%/hr)</th>
                                         <th style="min-width: 125px;">Hukuman Disiplin + Cuti (%)</th>
-                                        <th style="min-width: 185px;">Apel (0,5%) &amp; Upacara (1,0%)</th>
+                                        <th style="min-width: 185px;">Apel (<?= number_format($tarif_p2['apel'], 2, ',', '.'); ?>%) &amp; Upacara (<?= number_format($tarif_p2['upacara'], 2, ',', '.'); ?>%)</th>
                                     </tr>
                                 </thead>
                                 <tbody>

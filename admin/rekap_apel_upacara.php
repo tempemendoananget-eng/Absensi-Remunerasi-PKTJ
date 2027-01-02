@@ -1146,8 +1146,8 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                                         <?php } else { ?>
                                             <th>TANGGAL PELAKSANAAN</th>
                                         <?php } ?>
-                                        <th colspan="2" style="background:#fef3c7;">APEL (0,5%)</th>
-                                        <th colspan="2" style="background:#fee2e2;">UPACARA (1,0%)</th>
+                                        <th colspan="2" style="background:#fef3c7;">APEL (<?= number_format($trf_apel_au, 2, ',', '.'); ?>%)</th>
+                                        <th colspan="2" style="background:#fee2e2;">UPACARA (<?= number_format($trf_upc_au, 2, ',', '.'); ?>%)</th>
                                         <th rowspan="2" style="background:#dcfce7;min-width:110px;">TOTAL<br>POTONGAN (%)</th>
                                     </tr>
                                     <tr>

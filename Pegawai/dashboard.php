@@ -922,15 +922,24 @@ if ($cek_tbl_jadwal_au and mysqli_num_rows($cek_tbl_jadwal_au) > 0) {
     }
 }
 
-// Selaraskan total Pengurang P2 di Beranda dengan Daftar Presensi & Admin Remunerasi (termasuk Apel/Upacara & Disiplin Cuti)
+// Selaraskan total Pengurang P2 di Beranda dengan Daftar Presensi & Admin Remunerasi (termasuk Apel/Upacara, Disiplin Cuti & Arsip Final)
 if (!$is_tubel_dash) {
-    $d_pot_apel_au = round(($d_absen_apel * $tarif_p2_dash['apel']) + ($d_absen_upacara * $tarif_p2_dash['upacara']), 2);
-    $d_pot_disiplin = 0.00;
-    $q_prp_dash = @mysqli_query($koneksi, "SELECT pot_disiplin_cuti FROM penilaian_remunerasi_pegawai WHERE periode='$bln_ini_ym' AND id_pegawai='$id_pegawai' LIMIT 1");
-    if ($q_prp_dash && $r_prp_d = mysqli_fetch_assoc($q_prp_dash)) {
-        $d_pot_disiplin = (float)($r_prp_d['pot_disiplin_cuti'] ?? 0);
+    $arsip_dash_found = false;
+    $q_ars_d = @mysqli_query($koneksi, "SELECT pot_terlambat, pot_disiplin_cuti, pot_apel_upacara FROM arsip_remunerasi WHERE periode='$bln_ini_ym' AND id_pegawai='$id_pegawai' LIMIT 1");
+    if ($q_ars_d && mysqli_num_rows($q_ars_d) > 0) {
+        $r_ars_d = mysqli_fetch_assoc($q_ars_d);
+        $d_persen_p2 = round((float)$r_ars_d['pot_terlambat'] + (float)$r_ars_d['pot_disiplin_cuti'] + (float)$r_ars_d['pot_apel_upacara'], 2);
+        $arsip_dash_found = true;
     }
-    $d_persen_p2 = round($d_persen_p2 + $d_pot_disiplin + $d_pot_apel_au, 2);
+    if (!$arsip_dash_found) {
+        $d_pot_apel_au = round(($d_absen_apel * $tarif_p2_dash['apel']) + ($d_absen_upacara * $tarif_p2_dash['upacara']), 2);
+        $d_pot_disiplin = 0.00;
+        $q_prp_dash = @mysqli_query($koneksi, "SELECT pot_disiplin_cuti FROM penilaian_remunerasi_pegawai WHERE periode='$bln_ini_ym' AND id_pegawai='$id_pegawai' LIMIT 1");
+        if ($q_prp_dash && $r_prp_d = mysqli_fetch_assoc($q_prp_dash)) {
+            $d_pot_disiplin = (float)($r_prp_d['pot_disiplin_cuti'] ?? 0);
+        }
+        $d_persen_p2 = round($d_persen_p2 + $d_pot_disiplin + $d_pot_apel_au, 2);
+    }
 }
 
 // Cek apakah admin mengizinkan tampilan Pengurang P2 di Portal Pegawai

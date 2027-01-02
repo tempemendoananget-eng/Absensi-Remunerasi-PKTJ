@@ -2,6 +2,9 @@
 session_start();
 include '../config/koneksi.php';
 include '../config/akses_role.php';
+include_once '../config/tarif_potongan.php';
+$tarif_p2_an = getTarifPotonganP2($koneksi);
+$lbl_tk_an   = number_format($tarif_p2_an['tk_hari'], 2, ',', '.');
 
 wajibAksesMenu($koneksi, 'radar_anomali');
 $is_super_admin = isSuperAdmin($koneksi);
@@ -63,7 +66,7 @@ if (isset($_POST['aksi_anomali'])) {
                 $ket_log = mysqli_real_escape_string($koneksi, "Dibatalkan ke TK dari Radar Anomali (" . ($r_old['catatan_anomali'] ?? 'Indikasi Fake GPS') . ")");
                 @mysqli_query($koneksi, "INSERT INTO log_audit_absensi (id_pegawai, tanggal, status_lama, status_baru, jam_masuk_lama, jam_masuk_baru, jam_keluar_lama, jam_keluar_baru, diubah_oleh, catatan)
                                          VALUES ('" . (int)$r_old['id_pegawai'] . "', '" . mysqli_real_escape_string($koneksi, $r_old['tanggal']) . "', '$st_l_an', 'TK', '$jm_l_an', '-', '-', '-', '$adm_u', '$ket_log')");
-                $_SESSION['flash_sukses'] = "Absensi terindikasi curang atas nama <b>" . htmlspecialchars($r_old['nama']) . "</b> (" . date('d/m/Y', strtotime($r_old['tanggal'])) . ") telah dibatalkan menjadi <b>TK (-4,5%)</b>.";
+                $_SESSION['flash_sukses'] = "Absensi terindikasi curang atas nama <b>" . htmlspecialchars($r_old['nama']) . "</b> (" . date('d/m/Y', strtotime($r_old['tanggal'])) . ") telah dibatalkan menjadi <b>TK (-{$lbl_tk_an}%)</b>.";
             }
         }
     }
@@ -394,7 +397,7 @@ unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
                                             <form method="POST" class="d-inline">
                                                 <input type="hidden" name="bulan" value="<?= htmlspecialchars($bulan_pilih); ?>">
                                                 <input type="hidden" name="id_absensi" value="<?= (int)$an['id_absensi']; ?>">
-                                                <button type="submit" name="aksi_anomali" value="batalkan_tk" class="btn btn-danger btn-sm fw-semibold" onclick="return confirm('Batalkan absensi ini menjadi TK (-4,5%)?')">Batalkan (TK)</button>
+                                                <button type="submit" name="aksi_anomali" value="batalkan_tk" class="btn btn-danger btn-sm fw-semibold" onclick="return confirm('Batalkan absensi ini menjadi TK (-<?= $lbl_tk_an; ?>%)?')">Batalkan (TK)</button>
                                             </form>
                                         </td>
                                         <?php } ?>

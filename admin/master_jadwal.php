@@ -603,7 +603,7 @@ $nama_hari_id = ['Sun' => 'Min', 'Mon' => 'Sen', 'Tue' => 'Sel', 'Wed' => 'Rab',
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
     <style>
         body { background-color: #f4f6f9; }
-        .matrix-wrapper { overflow-x: auto; overflow-y: auto; max-height: 72vh; position: relative; }
+        .matrix-wrapper { overflow-x: auto; overflow-y: auto; max-height: 72vh; position: relative; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y; }
         .matrix-table { border-collapse: separate; border-spacing: 0; }
         .matrix-table th, .matrix-table td { white-space: nowrap; font-size: 0.8rem; vertical-align: middle; padding: 5px 6px; border-right: 1px solid #dee2e6; border-bottom: 1px solid #dee2e6; }
         .matrix-table thead th { position: sticky; top: 0; z-index: 3; background-color: #f8f9fa; border-top: 1px solid #dee2e6; }
@@ -613,12 +613,25 @@ $nama_hari_id = ['Sun' => 'Min', 'Mon' => 'Sen', 'Tue' => 'Sel', 'Wed' => 'Rab',
         .matrix-table thead th.sticky-col-chk,
         .matrix-table thead th.sticky-col-no,
         .matrix-table thead th.sticky-col-nama { background: #f8f9fa; z-index: 5; }
+        .no-freeze-cols .sticky-col-chk,
+        .no-freeze-cols .sticky-col-no,
+        .no-freeze-cols .sticky-col-nama { position: static !important; left: auto !important; z-index: auto !important; }
         .select-shift { min-width: 96px; font-size: 0.76rem; padding: 3px 5px; border-radius: 6px; font-weight: 600; cursor: pointer; }
         .bg-libur-cell { background-color: #fee2e2 !important; color: #b91c1c !important; border-color: #fca5a5 !important; }
         .bg-shift-cell { background-color: #e0f2fe !important; color: #0369a1 !important; border-color: #7dd3fc !important; }
         .weekend-head { background-color: #fff1f2 !important; color: #be123c; }
         .nav-unit-tabs .nav-link { font-weight: 600; color: #475569; border-radius: 10px; padding: 8px 16px; }
         .nav-unit-tabs .nav-link.active { background-color: #0d6efd; color: #fff; box-shadow: 0 3px 10px rgba(13, 110, 253, 0.25); }
+        @media (max-width: 991.98px) {
+            .sticky-col-chk { min-width: 28px; width: 28px; }
+            .sticky-col-no { display: none; }
+            .sticky-col-nama { left: 28px; min-width: 145px; max-width: 160px; }
+            .sticky-col-nama .nama-peg-txt { max-width: 90px !important; font-size: 0.74rem; }
+            .matrix-wrapper { max-height: 68vh; }
+        }
+        @media (orientation: landscape) and (max-height: 550px) {
+            .matrix-wrapper { max-height: 78vh; }
+        }
     </style>
 </head>
 <body>
@@ -878,7 +891,21 @@ $nama_hari_id = ['Sun' => 'Min', 'Mon' => 'Sen', 'Tue' => 'Sel', 'Wed' => 'Rab',
                             <span id="statusAutoSaveJadwal" class="badge bg-success-subtle text-success border border-success-subtle py-2 px-2">
                                 <i class="bi bi-cloud-check me-1"></i>Auto-Save Aktif
                             </span>
-                            <input type="text" id="cariPegawaiShift" class="form-control form-control-sm" style="width: 195px;" placeholder="Cari nama / NIP...">
+                            <div class="btn-group btn-group-sm" role="group" aria-label="Mode Tampilan Jadwal">
+                                <button type="button" class="btn btn-outline-primary active" id="btnModeMatriks" onclick="gantiModeTampilJadwal('matriks')">
+                                    <i class="bi bi-table me-1"></i>Matriks
+                                </button>
+                                <button type="button" class="btn btn-outline-primary" id="btnModeHarian" onclick="gantiModeTampilJadwal('harian')">
+                                    <i class="bi bi-calendar-day me-1"></i>Per Tanggal
+                                </button>
+                                <button type="button" class="btn btn-outline-primary" id="btnModePegawai" onclick="gantiModeTampilJadwal('pegawai')">
+                                    <i class="bi bi-person-lines-fill me-1"></i>Per Pegawai
+                                </button>
+                            </div>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" id="btnToggleFreeze" onclick="toggleFreezeKolomNama()" title="Kunci atau lepas kolom nama saat geser tanggal di layar kecil">
+                                <i class="bi bi-pin-angle me-1"></i><span>Lepas Kunci Nama</span>
+                            </button>
+                            <input type="text" id="cariPegawaiShift" class="form-control form-control-sm" style="width: 175px;" placeholder="Cari nama / NIP...">
                             <button type="submit" name="simpan_jadwal_bulanan" class="btn btn-warning text-dark btn-sm fw-bold px-3">
                                 <i class="bi bi-save me-1"></i> Simpan Semua Jadwal Bulan Ini
                             </button>
@@ -913,7 +940,45 @@ $nama_hari_id = ['Sun' => 'Min', 'Mon' => 'Sen', 'Tue' => 'Sel', 'Wed' => 'Rab',
                                 Belum ada pegawai shift pada unit <b><?= ($unit_pilih === 'ALL') ? 'Semua Shift' : htmlspecialchars($unit_pilih); ?></b>. Pilih pegawai pada dropdown <b>+ Tambah Pegawai ke Shift</b> di atas.
                             </div>
                         <?php else: ?>
-                            <div class="matrix-wrapper">
+                            <!-- Mode Ringkas Per Tanggal (Nyaman untuk HP Portrait & Landscape) -->
+                            <div id="panelModeHarian" class="d-none p-3 bg-light">
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <label for="pilihTanggalMobile" class="fw-bold small mb-0 text-nowrap">Pilih Tanggal:</label>
+                                        <select id="pilihTanggalMobile" class="form-select form-select-sm fw-semibold" style="width: auto;" onchange="renderModeHarian()">
+                                            <?php for ($d = 1; $d <= $jumlah_hari; $d++):
+                                                $tgl_opt = $bulan_pilih . '-' . str_pad($d, 2, '0', STR_PAD_LEFT);
+                                                $eng_opt = date('D', strtotime($tgl_opt));
+                                                $sel_opt = ($tgl_opt === date('Y-m-d')) ? 'selected' : '';
+                                            ?>
+                                                <option value="<?= $tgl_opt; ?>" <?= $sel_opt; ?>>
+                                                    <?= str_pad($d, 2, '0', STR_PAD_LEFT); ?> <?= $nama_hari_id[$eng_opt]; ?> (<?= date('d/m/Y', strtotime($tgl_opt)); ?>)
+                                                </option>
+                                            <?php endfor; ?>
+                                        </select>
+                                    </div>
+                                    <small class="text-muted">Perubahan otomatis tersimpan &amp; langsung sinkron ke Matriks.</small>
+                                </div>
+                                <div id="listKartuHarian" class="row g-2"></div>
+                            </div>
+
+                            <!-- Mode Ringkas Per Pegawai (1 Bulan Vertikal) -->
+                            <div id="panelModePegawai" class="d-none p-3 bg-light">
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <label for="pilihPegawaiMobile" class="fw-bold small mb-0 text-nowrap">Pilih Pegawai:</label>
+                                        <select id="pilihPegawaiMobile" class="form-select form-select-sm fw-semibold" style="max-width: 280px;" onchange="renderModePegawai()">
+                                            <?php foreach ($pegawai_shift as $ps_m): ?>
+                                                <option value="<?= (int)$ps_m['id_pegawai']; ?>"><?= htmlspecialchars($ps_m['nama']); ?> (<?= htmlspecialchars($ps_m['unit_shift']); ?>)</option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    </div>
+                                    <small class="text-muted">Atur seluruh tanggal pegawai terpilih dalam 1 layar.</small>
+                                </div>
+                                <div id="listKartuPegawai" class="row g-2"></div>
+                            </div>
+
+                            <div class="matrix-wrapper" id="matrixWrapperShift">
                                 <table class="table table-bordered table-hover matrix-table mb-0" id="tabelMatrixShift">
                                     <thead class="table-light">
                                         <tr>
@@ -948,7 +1013,7 @@ $nama_hari_id = ['Sun' => 'Min', 'Mon' => 'Sen', 'Tue' => 'Sel', 'Wed' => 'Rab',
                                                 <td class="sticky-col-no text-center fw-semibold"><?= $idx + 1; ?></td>
                                                 <td class="sticky-col-nama">
                                                     <div class="d-flex justify-content-between align-items-center gap-1">
-                                                        <div class="fw-bold text-truncate" style="max-width: 165px;" title="<?= htmlspecialchars($ps['nama']); ?>">
+                                                        <div class="fw-bold text-truncate nama-peg-txt" style="max-width: 165px;" title="<?= htmlspecialchars($ps['nama']); ?>">
                                                             <?= htmlspecialchars($ps['nama']); ?>
                                                         </div>
                                                         <div class="d-flex align-items-center gap-1">
@@ -1091,8 +1156,123 @@ if (inputCariShift) {
             const cocok = tr.getAttribute('data-search').includes(q);
             tr.style.display = cocok ? '' : 'none';
         });
+        if (!document.getElementById('panelModeHarian')?.classList.contains('d-none')) {
+            renderModeHarian();
+        }
     });
 }
+
+let modeTampilAktif = 'matriks';
+function gantiModeTampilJadwal(mode) {
+    modeTampilAktif = mode;
+    const wMat = document.getElementById('matrixWrapperShift');
+    const pHar = document.getElementById('panelModeHarian');
+    const pPeg = document.getElementById('panelModePegawai');
+    const bFrz = document.getElementById('btnToggleFreeze');
+    ['btnModeMatriks', 'btnModeHarian', 'btnModePegawai'].forEach(id => {
+        document.getElementById(id)?.classList.remove('active');
+    });
+    if (wMat) wMat.classList.toggle('d-none', mode !== 'matriks');
+    if (pHar) pHar.classList.toggle('d-none', mode !== 'harian');
+    if (pPeg) pPeg.classList.toggle('d-none', mode !== 'pegawai');
+    if (bFrz) bFrz.classList.toggle('d-none', mode !== 'matriks');
+
+    if (mode === 'harian') {
+        document.getElementById('btnModeHarian')?.classList.add('active');
+        renderModeHarian();
+    } else if (mode === 'pegawai') {
+        document.getElementById('btnModePegawai')?.classList.add('active');
+        renderModePegawai();
+    } else {
+        document.getElementById('btnModeMatriks')?.classList.add('active');
+    }
+}
+
+function toggleFreezeKolomNama() {
+    const wMat = document.getElementById('matrixWrapperShift');
+    const btn = document.getElementById('btnToggleFreeze');
+    if (!wMat || !btn) return;
+    const dilepas = wMat.classList.toggle('no-freeze-cols');
+    btn.querySelector('span').textContent = dilepas ? 'Kunci Kolom Nama' : 'Lepas Kunci Nama';
+    btn.classList.toggle('btn-secondary', dilepas);
+    btn.classList.toggle('btn-outline-secondary', !dilepas);
+}
+
+function buatSelectSinkronMobile(selAsli, labelTeks, subTeks) {
+    const col = document.createElement('div');
+    col.className = 'col-12 col-sm-6 col-lg-4';
+    const card = document.createElement('div');
+    card.className = 'card border-0 shadow-sm h-100';
+    const body = document.createElement('div');
+    body.className = 'card-body p-2 d-flex justify-content-between align-items-center gap-2';
+
+    const info = document.createElement('div');
+    info.style.minWidth = '0';
+    const judul = document.createElement('div');
+    judul.className = 'fw-bold small text-truncate';
+    judul.textContent = labelTeks;
+    const sub = document.createElement('div');
+    sub.className = 'text-muted';
+    sub.style.fontSize = '11px';
+    sub.textContent = subTeks;
+    info.appendChild(judul);
+    info.appendChild(sub);
+
+    const clone = selAsli.cloneNode(true);
+    clone.removeAttribute('name');
+    clone.className = 'form-select form-select-sm fw-semibold';
+    clone.style.width = 'auto';
+    clone.style.minWidth = '125px';
+    clone.value = selAsli.value;
+    warnaiSel(clone);
+    clone.addEventListener('change', () => {
+        selAsli.value = clone.value;
+        warnaiSel(clone);
+        ubahJadwalSel(selAsli);
+    });
+
+    body.appendChild(info);
+    body.appendChild(clone);
+    card.appendChild(body);
+    col.appendChild(card);
+    return col;
+}
+
+function renderModeHarian() {
+    const tgl = document.getElementById('pilihTanggalMobile')?.value;
+    const box = document.getElementById('listKartuHarian');
+    if (!tgl || !box) return;
+    box.innerHTML = '';
+    const q = (document.getElementById('cariPegawaiShift')?.value || '').toLowerCase().trim();
+    document.querySelectorAll('.baris-pegawai-shift').forEach(tr => {
+        if (q && !(tr.getAttribute('data-search') || '').includes(q)) return;
+        const nama = tr.querySelector('.nama-peg-txt')?.textContent?.trim() || 'Pegawai';
+        const nip  = tr.querySelector('.sticky-col-nama small.text-muted')?.textContent?.trim() || '';
+        const sel  = tr.querySelector('select.select-shift[data-tanggal="' + tgl + '"]');
+        if (sel) box.appendChild(buatSelectSinkronMobile(sel, nama, nip));
+    });
+}
+
+function renderModePegawai() {
+    const pid = document.getElementById('pilihPegawaiMobile')?.value;
+    const box = document.getElementById('listKartuPegawai');
+    if (!pid || !box) return;
+    box.innerHTML = '';
+    document.querySelectorAll('select.select-shift[data-pegawai="' + pid + '"]').forEach(sel => {
+        const tgl = sel.getAttribute('data-tanggal') || '';
+        const dt = new Date(tgl + 'T00:00:00');
+        const hari = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'][dt.getDay()] || '';
+        const tglFmt = tgl.split('-').reverse().join('/');
+        box.appendChild(buatSelectSinkronMobile(sel, tglFmt, hari));
+    });
+}
+
+// Otomatis pilih mode Per Tanggal saat dibuka pertama kali di layar HP (< 768px)
+document.addEventListener('DOMContentLoaded', () => {
+    if (window.innerWidth < 768 && document.getElementById('panelModeHarian')) {
+        gantiModeTampilJadwal('harian');
+    }
+});
 
 // Kontrol checkbox & bar aksi massal
 const cekSemua = document.getElementById('cekSemuaPegawai');

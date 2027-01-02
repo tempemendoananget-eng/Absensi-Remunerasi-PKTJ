@@ -261,24 +261,31 @@ if ($q_jm) {
     }
 }
 
-$tgl_pilih = trim((string)($_GET['tanggal'] ?? ($list_jadwal_massal[0]['tanggal'] ?? date('Y-m-d'))));
+$tgl_pilih   = trim((string)($_GET['tanggal'] ?? ($list_jadwal_massal[0]['tanggal'] ?? date('Y-m-d'))));
 if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl_pilih)) $tgl_pilih = date('Y-m-d');
 $cari_q      = trim((string)($_GET['cari'] ?? ''));
 $filter_mode = trim((string)($_GET['mode'] ?? 'Semua'));
+$filter_pola = trim((string)($_GET['pola'] ?? 'Semua'));
+if (!in_array($filter_pola, ['Semua', 'Reguler', 'Shift'], true)) $filter_pola = 'Semua';
 
-// Ambil daftar seluruh pegawai Reguler + status absensi pada $tgl_pilih
+// Ambil daftar seluruh pegawai (Reguler & Shift) + status absensi pada $tgl_pilih agar Admin bisa set WFA/WFH individu baik Reguler maupun Shift
 $where_cari = '';
 if ($cari_q !== '') {
     $cq = mysqli_real_escape_string($koneksi, $cari_q);
-    $where_cari = " AND (p.nama LIKE '%$cq%' OR p.nip LIKE '%$cq%' OR j.nama_jabatan LIKE '%$cq%')";
+    $where_cari .= " AND (p.nama LIKE '%$cq%' OR p.nip LIKE '%$cq%' OR j.nama_jabatan LIKE '%$cq%')";
+}
+if ($filter_pola === 'Reguler') {
+    $where_cari .= " AND LOWER(TRIM(COALESCE(p.tipe_kerja, 'Reguler'))) != 'shift'";
+} elseif ($filter_pola === 'Shift') {
+    $where_cari .= " AND LOWER(TRIM(COALESCE(p.tipe_kerja, ''))) = 'shift'";
 }
 $q_pgw = mysqli_query($koneksi, "
-    SELECT p.id_pegawai, p.nip, p.nama, j.nama_jabatan,
+    SELECT p.id_pegawai, p.nip, p.nama, p.tipe_kerja, j.nama_jabatan,
            a.id_absensi, a.status_kerja, a.jam_masuk, a.status_verif, a.keterangan
     FROM pegawai p
     LEFT JOIN jabatan j ON p.id_jabatan = j.id_jabatan
     LEFT JOIN absensi a ON a.id_pegawai = p.id_pegawai AND a.tanggal = '$tgl_pilih'
-    WHERE COALESCE(p.tipe_kerja, 'Reguler') != 'Shift'
+    WHERE 1=1
     $where_cari
     ORDER BY p.nama ASC
 ");
@@ -457,7 +464,7 @@ if ($q_pgw) {
     <div class="card border-0 shadow-sm">
         <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div>
-                <h6 class="fw-bold mb-0"><i class="bi bi-people-fill text-primary me-2"></i>Daftar Pegawai Reguler — Tanggal <?= date('d/m/Y', strtotime($tgl_pilih)); ?></h6>
+                <h6 class="fw-bold mb-0"><i class="bi bi-people-fill text-primary me-2"></i>Daftar Pegawai (Reguler &amp; Shift) — Tanggal <?= date('d/m/Y', strtotime($tgl_pilih)); ?></h6>
                 <div class="small text-muted mt-1">
                     <span class="badge bg-primary me-1">WFA: <?= $cnt_wfa; ?></span>
                     <span class="badge bg-info text-dark me-1">WFH: <?= $cnt_wfh; ?></span>
@@ -467,6 +474,11 @@ if ($q_pgw) {
             </div>
             <form method="GET" class="d-flex flex-wrap gap-2">
                 <input type="date" name="tanggal" class="form-control form-control-sm" style="width:auto;" value="<?= htmlspecialchars($tgl_pilih); ?>" onchange="this.form.submit()">
+                <select name="pola" class="form-select form-select-sm" style="width:auto;" onchange="this.form.submit()">
+                    <option value="Semua" <?= ($filter_pola === 'Semua') ? 'selected' : ''; ?>>Semua Pola (Reguler &amp; Shift)</option>
+                    <option value="Reguler" <?= ($filter_pola === 'Reguler') ? 'selected' : ''; ?>>Pegawai Reguler</option>
+                    <option value="Shift" <?= ($filter_pola === 'Shift') ? 'selected' : ''; ?>>Pegawai Shift</option>
+                </select>
                 <select name="mode" class="form-select form-select-sm" style="width:auto;" onchange="this.form.submit()">
                     <option value="Semua" <?= ($filter_mode === 'Semua') ? 'selected' : ''; ?>>Semua Status</option>
                     <option value="WFA_WFH" <?= ($filter_mode === 'WFA_WFH') ? 'selected' : ''; ?>>Hanya WFA / WFH</option>
@@ -499,7 +511,12 @@ if ($q_pgw) {
                                 <tr>
                                     <td class="ps-3 text-muted"><?= $no++; ?></td>
                                     <td>
-                                        <div class="fw-semibold"><?= htmlspecialchars($rp['nama']); ?></div>
+                                        <div class="fw-semibold">
+                                            <?= htmlspecialchars($rp['nama']); ?>
+                                            <?php if (strtolower(trim((string)($rp['tipe_kerja'] ?? ''))) === 'shift'): ?>
+                                                <span class="badge bg-warning text-dark ms-1" style="font-size:10px;">Shift</span>
+                                            <?php endif; ?>
+                                        </div>
                                         <div class="text-muted" style="font-size:11px;"><?= htmlspecialchars($rp['nip']); ?></div>
                                     </td>
                                     <td><?= htmlspecialchars($rp['nama_jabatan'] ?? '-'); ?></td>

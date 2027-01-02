@@ -136,11 +136,12 @@ $q_riwayat = mysqli_query($koneksi, "
                                 <div class="d-flex flex-wrap gap-1 mb-2">
                                     <?php
                                     $nama_hari_id = [1 => 'Sen', 2 => 'Sel', 3 => 'Rab', 4 => 'Kam', 5 => 'Jum', 6 => 'Sab', 7 => 'Min'];
+                                    $is_shift_pgw = (strtolower(trim((string)($pegawai['tipe_kerja'] ?? ''))) === 'shift');
                                     $cnt_btn = 0;
                                     for ($off = 0; $off < 21 && $cnt_btn < 6; $off++) {
                                         $ts_btn = strtotime("+$off day", strtotime($tanggal));
                                         $n_hari = (int)date('N', $ts_btn);
-                                        if ($n_hari > 5) continue;
+                                        if (!$is_shift_pgw && $n_hari > 5) continue;
                                         $tgl_btn = date('Y-m-d', $ts_btn);
                                         $cnt_btn++;
                                     ?>

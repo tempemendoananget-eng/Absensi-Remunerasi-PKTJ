@@ -161,11 +161,12 @@ if (isset($_POST['simpan_wajah_awal'])) {
 // Cek absensi hari ini & absensi shift lintas hari kemarin yang belum pulang
 $absen_hari_ini = mysqli_fetch_assoc(mysqli_query($koneksi, "SELECT * FROM absensi WHERE id_pegawai='$id_pegawai' AND tanggal='$tanggal'"));
 $absen_lintas_kemarin = null;
-if (!$absen_hari_ini and $jam_sekarang < '12:00:00' and (int)$aturan_kemarin['lintas_hari'] === 1) {
+if ((!$absen_hari_ini || empty($absen_hari_ini['jam_masuk'])) and $jam_sekarang < '12:00:00' and (int)$aturan_kemarin['lintas_hari'] === 1) {
     $qa_kmrn = mysqli_query($koneksi, "SELECT * FROM absensi WHERE id_pegawai='$id_pegawai' AND tanggal='$kemarin' LIMIT 1");
     if ($qa_kmrn and $rk = mysqli_fetch_assoc($qa_kmrn)) {
         $jp_kmrn = $rk[$col_pulang] ?? null;
-        if (empty($jp_kmrn) and in_array($rk['status_kerja'] ?? '', ['WFO', 'WFH', 'WFA', 'Dinas Luar', 'Dinas Dalam'])) {
+        $st_kmrn = strtoupper(trim($rk['status_kerja'] ?? ($rk['status'] ?? '')));
+        if (empty($jp_kmrn) and !empty($rk['jam_masuk']) and in_array($st_kmrn, ['WFO', 'HADIR', 'WFH', 'WFA', 'DINAS LUAR', 'DINAS DALAM'], true)) {
             $absen_lintas_kemarin = $rk;
         }
     }
@@ -564,16 +565,20 @@ if (isset($_POST['absen_masuk_wfh_wfa'])) {
     } else {
         $q_ab_wfh = mysqli_query($koneksi, "SELECT * FROM absensi WHERE id_pegawai='$id_pegawai' AND tanggal='$tanggal' LIMIT 1");
         $r_ab_wfh = ($q_ab_wfh && mysqli_num_rows($q_ab_wfh) > 0) ? mysqli_fetch_assoc($q_ab_wfh) : null;
-        if (!$r_ab_wfh || !in_array($r_ab_wfh['status_kerja'], ['WFH', 'WFA'], true)) {
+        $st_wfh_db = strtoupper(trim($r_ab_wfh['status_kerja'] ?? ($r_ab_wfh['status'] ?? '')));
+        $sv_wfh_raw = trim((string)($r_ab_wfh['status_verif'] ?? ''));
+        $sv_wfh_ok  = ($sv_wfh_raw === 'Disetujui' || ($sv_wfh_raw === '' && empty($r_ab_wfh['file_dukung'])));
+        if (!$r_ab_wfh || !in_array($st_wfh_db, ['WFH', 'WFA'], true)) {
             $error = "Data izin WFH/WFA untuk hari ini tidak ditemukan.";
-        } elseif (($r_ab_wfh['status_verif'] ?? 'Menunggu') !== 'Disetujui') {
-            $error = "Pengajuan WFH/WFA Anda belum disetujui oleh Admin.";
+        } elseif (!$sv_wfh_ok) {
+            $error = ($sv_wfh_raw === 'Ditolak') ? "Pengajuan WFH/WFA Anda ditolak oleh Admin." : "Pengajuan WFH/WFA Anda belum disetujui oleh Admin.";
         } elseif (!empty($r_ab_wfh['jam_masuk'])) {
             $error = "Anda sudah mencatat absen masuk WFH/WFA hari ini.";
         } else {
             $lat_w = (float)($_POST['lat_user'] ?? 0);
             $lng_w = (float)($_POST['lng_user'] ?? 0);
             $b64_w = $_POST['foto_wajah'] ?? '';
+            $ada_file_w = !empty($_FILES['foto_wajah_file']['tmp_name']);
             $akr_w = (isset($_POST['akurasi_gps']) && $_POST['akurasi_gps'] !== '') ? (int)$_POST['akurasi_gps'] : null;
 
             $dev_raw_w      = trim($_POST['device_token_harian'] ?? ($_COOKIE['siap_dev_token'] ?? ''));
@@ -600,16 +605,25 @@ if (isset($_POST['absen_masuk_wfh_wfa'])) {
             }
             if ($dev_blocked_w) {
                 $error = "Perangkat ini sudah mencapai batas maksimal ({$maks_dev_w} akun/hari) karena telah dipakai oleh <b>" . htmlspecialchars($dev_names_w) . "</b> hari ini.";
-            } elseif ($lat_w == 0 || $lng_w == 0) {
-                $error = "Koordinat GPS belum terbaca! Aktifkan izin lokasi lalu klik <b>Refresh GPS</b> agar titik lokasi WFH/WFA Anda tercatat.";
-            } elseif (empty($b64_w)) {
+            } elseif (empty($b64_w) && !$ada_file_w) {
                 $error = "Scan muka belum terbaca! Nyalakan kamera dan posisikan wajah di dalam bingkai.";
             } else {
                 $f_masuk_w = simpanFotoWajah($b64_w, 'absensi', 'masuk', $id_pegawai);
                 $st_wkt_w  = 'Tepat Waktu';
-                if (!empty($aturan_hari_ini['jam_masuk'])) {
-                    $tol_w = (int)($aturan_hari_ini['toleransi'] ?? 0);
-                    if ($jam_sekarang > date('H:i:s', strtotime($aturan_hari_ini['jam_masuk'] . " +{$tol_w} minutes"))) {
+                $jma_w     = $aturan_hari_ini['jam_masuk'] ?? '';
+                $tol_w     = (int)($aturan_hari_ini['toleransi'] ?? 0);
+                // Jika pegawai Reguler (bukan Shift terjadwal), gunakan jam kerja kategori WFA bila tersedia (selaras 6 menu rekap)
+                if (($aturan_hari_ini['tipe_kerja'] ?? 'Reguler') !== 'Shift') {
+                    $q_jkw_in = @mysqli_query($koneksi, "SELECT * FROM jam_kerja WHERE kategori='WFA' ORDER BY id_jam ASC LIMIT 1");
+                    if ($q_jkw_in && mysqli_num_rows($q_jkw_in) > 0) {
+                        $r_jkw_in = mysqli_fetch_assoc($q_jkw_in);
+                        $jma_w_sk = $r_jkw_in['jam_masuk_senin_kamis'] ?? ($r_jkw_in['jam_masuk_sen_kam'] ?? ($r_jkw_in['jam_masuk'] ?? $jma_w));
+                        $jma_w    = ($hari_ini === 'Friday' && !empty($r_jkw_in['jam_masuk_jumat'])) ? $r_jkw_in['jam_masuk_jumat'] : $jma_w_sk;
+                        $tol_w    = (int)($r_jkw_in['toleransi_telat'] ?? ($r_jkw_in['toleransi'] ?? $tol_w));
+                    }
+                }
+                if (!empty($jma_w)) {
+                    if ($jam_sekarang > date('H:i:s', strtotime($jma_w . " +{$tol_w} minutes"))) {
                         $st_wkt_w = 'Terlambat';
                     }
                 }
@@ -619,8 +633,12 @@ if (isset($_POST['absen_masuk_wfh_wfa'])) {
                 $fm_sql_w  = ($f_masuk_w !== '') ? ", foto_masuk='$f_masuk_w'" : "";
 
                 mysqli_query($koneksi, "UPDATE absensi SET
+                                        status='Hadir',
+                                        status_kerja='$st_wfh_db',
+                                        status_verif='Disetujui',
                                         jam_masuk='$jam_sekarang',
                                         status_waktu='$st_wkt_w',
+                                        id_lokasi=NULL,
                                         lat_absen='$lat_w',
                                         lng_absen='$lng_w',
                                         jarak_meter='0',
@@ -1475,32 +1493,36 @@ $peng_beranda = array_slice(array_values(array_filter($peng_beranda_all, fn($pb)
                                     <i class="bi bi-check2-circle me-1"></i>Kirim Absensi Masuk
                                 </button>
                             </form>
-                        <?php elseif (in_array($absen_hari_ini['status_kerja'], ['WFH', 'WFA'], true) && empty($absen_hari_ini['jam_masuk'])): ?>
-                            <?php $sv_wfh = $absen_hari_ini['status_verif'] ?? 'Menunggu'; ?>
+                        <?php elseif (in_array(strtoupper(trim($absen_hari_ini['status_kerja'] ?? ($absen_hari_ini['status'] ?? ''))), ['WFH', 'WFA'], true) && empty($absen_hari_ini['jam_masuk'])): ?>
+                            <?php
+                            $st_hi_wfa  = strtoupper(trim($absen_hari_ini['status_kerja'] ?? ($absen_hari_ini['status'] ?? 'WFA')));
+                            $sv_wfh_raw = trim((string)($absen_hari_ini['status_verif'] ?? ''));
+                            $sv_wfh     = ($sv_wfh_raw === '' && empty($absen_hari_ini['file_dukung'])) ? 'Disetujui' : ($sv_wfh_raw !== '' ? $sv_wfh_raw : 'Menunggu');
+                            ?>
                             <?php if ($sv_wfh === 'Menunggu'): ?>
                                 <div class="alert alert-warning mb-0">
-                                    <div class="fw-bold"><i class="bi bi-hourglass-split me-1"></i>Pengajuan <?= htmlspecialchars($absen_hari_ini['status_kerja']); ?> Menunggu Verifikasi Admin</div>
-                                    <small>Setelah disetujui Admin, Anda dapat langsung melakukan <b>Absen Masuk &amp; Pulang</b> dari lokasi Anda dengan perekaman titik GPS otomatis.</small>
+                                    <div class="fw-bold"><i class="bi bi-hourglass-split me-1"></i>Pengajuan <?= htmlspecialchars($st_hi_wfa); ?> Menunggu Verifikasi Admin</div>
+                                    <small>Setelah disetujui Admin, Anda dapat langsung melakukan <b>Absen Masuk &amp; Pulang</b> dari mana saja tanpa batas radius lokasi kampus.</small>
                                 </div>
                             <?php elseif ($sv_wfh === 'Ditolak'): ?>
                                 <div class="alert alert-danger mb-0">
-                                    <div class="fw-bold">Pengajuan <?= htmlspecialchars($absen_hari_ini['status_kerja']); ?> Ditolak</div>
+                                    <div class="fw-bold">Pengajuan <?= htmlspecialchars($st_hi_wfa); ?> Ditolak</div>
                                     <small><?= !empty($absen_hari_ini['catatan_verif']) ? htmlspecialchars($absen_hari_ini['catatan_verif']) : 'Silakan hubungi Admin/Kepegawaian.'; ?></small>
                                 </div>
                             <?php else: ?>
                                 <div class="alert alert-info mb-3 small">
-                                    <div class="fw-bold"><i class="bi bi-check-circle-fill me-1 text-success"></i>Izin <?= htmlspecialchars($absen_hari_ini['status_kerja']); ?> Disetujui Admin</div>
-                                    Silakan lakukan <b>Absen Masuk</b> seperti biasa (kamera wajah + GPS aktif; bebas dari batas radius kampus).
+                                    <div class="fw-bold"><i class="bi bi-check-circle-fill me-1 text-success"></i>Mode <?= htmlspecialchars($st_hi_wfa); ?> Aktif — Bebas Radius Lokasi Kampus</div>
+                                    Silakan lakukan <b>Absen Masuk</b> dari lokasi Anda sekarang (verifikasi wajah kamera langsung; tidak dibatasi radius kampus).
                                 </div>
                                 <form method="POST" enctype="multipart/form-data">
                                     <div class="mb-3 p-3 bg-light border rounded-3 small">
                                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
-                                            <span>Status GPS Lokasi Anda: <b id="status_gps" class="text-warning">Mencari lokasi...</b></span>
+                                            <span>Titik Lokasi Perangkat (Opsional): <b id="status_gps" class="text-warning">Mendeteksi lokasi...</b></span>
                                             <button type="button" class="btn btn-outline-primary btn-sm" onclick="ambilGPS()">
                                                 <i class="bi bi-geo-alt-fill me-1"></i>Refresh GPS
                                             </button>
                                         </div>
-                                        <div id="info_jarak" class="text-muted">Titik koordinat GPS akan direkam ke Rekap Absensi Admin.</div>
+                                        <div id="info_jarak" class="text-success fw-semibold">Bebas radius lokasi kampus (<?= htmlspecialchars($st_hi_wfa); ?>).</div>
                                     </div>
                                     <div class="mb-3">
                                         <label class="form-label fw-semibold d-flex justify-content-between align-items-center">
@@ -1617,7 +1639,7 @@ $peng_beranda = array_slice(array_values(array_filter($peng_beranda_all, fn($pb)
                                 </div>
                             <?php endif; ?>
 
-                            <?php if (empty($absen_hari_ini[$col_pulang]) and in_array($absen_hari_ini['status_kerja'], ['WFO', 'WFH', 'WFA', 'Dinas Luar', 'Dinas Dalam'])): ?>
+                            <?php if (empty($absen_hari_ini[$col_pulang]) and in_array(strtoupper(trim($absen_hari_ini['status_kerja'] ?? '')), ['WFO', 'WFH', 'WFA', 'DINAS LUAR', 'DINAS DALAM'], true)): ?>
                                 <form method="POST" enctype="multipart/form-data">
                                     <input type="hidden" name="tanggal_target_pulang" value="<?= $tanggal; ?>">
                                     <?php if (strtoupper(trim($absen_hari_ini['status_kerja'] ?? 'WFO')) === 'WFO' && !empty($list_lokasi_arr)): ?>
@@ -1639,6 +1661,10 @@ $peng_beranda = array_slice(array_values(array_filter($peng_beranda_all, fn($pb)
                                         </div>
                                         <input type="hidden" name="lat_user" id="lat_user" value="0">
                                         <input type="hidden" name="lng_user" id="lng_user" value="0">
+                                    </div>
+                                    <?php elseif (in_array(strtoupper(trim($absen_hari_ini['status_kerja'] ?? '')), ['WFH', 'WFA'], true)): ?>
+                                    <div class="alert alert-light border border-success-subtle text-success small py-2 px-3 mb-3">
+                                        <i class="bi bi-geo-alt-fill me-1"></i><strong>Absen Pulang <?= htmlspecialchars(strtoupper(trim($absen_hari_ini['status_kerja']))); ?>:</strong> Bebas radius lokasi kampus (dapat dilakukan dari mana saja).
                                     </div>
                                     <?php endif; ?>
                                     <div class="mb-3">

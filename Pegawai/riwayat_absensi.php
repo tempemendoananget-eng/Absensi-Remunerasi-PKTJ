@@ -340,7 +340,7 @@ for ($d = 1; $d <= $jumlah_hari; $d++) {
             if (!empty($row['jam_masuk']) and strtotime($row['jam_masuk']) > $batas_mh) {
                 $telat_mnt_h = (int)floor((strtotime($row['jam_masuk']) - $batas_mh) / 60);
             }
-            if (!empty($row[$col_pulang]) and strtotime($row[$col_pulang]) < strtotime($jp_t_h)) {
+            if (!empty($row[$col_pulang]) && !$is_lh && strtotime($row[$col_pulang]) < strtotime($jp_t_h)) {
                 $pc_mnt_h = (int)floor((strtotime($jp_t_h) - strtotime($row[$col_pulang])) / 60);
             }
         }
